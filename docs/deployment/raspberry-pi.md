@@ -17,7 +17,7 @@ The MVP runs on a single Raspberry Pi (Debian 13, arm64, Docker 26 with Compose 
 ```
 COMPOSE_PROJECT_NAME=brightflow
 COMPOSE_FILE=app/docker-compose.yml:app/deployments/docker/compose.jira.yml
-BRIGHTFLOW_PORT=8090
+BRIGHTFLOW_PORT=18080
 BRIGHTFLOW_WORKERS=4
 BRIGHTFLOW_SECURE_COOKIE=false
 BRIGHTFLOW_CREDENTIAL_KEY_PATH=/home/<user>/work/brightflow/secrets/credential-key
@@ -25,13 +25,21 @@ BRIGHTFLOW_CREDENTIAL_KEY_PATH=/home/<user>/work/brightflow/secrets/credential-k
 
 The key file is mode 0644 so the container user (65532) can read the bind-mounted secret; the 0700 directory keeps other host users out. Losing the key makes stored Jira secrets unreadable: back it up together with the `brightflow_database` and `brightflow_credentials` volumes.
 
-The application listens on `127.0.0.1:8090` only (8080 and 8081 are used by other services). Open it through an SSH tunnel:
+The application listens on `127.0.0.1:18080` only. 8080, 8081 and 8090 are used or referenced by other services: check `grep -rhoE "127\.0\.0\.1:[0-9]+" /etc/nginx` before choosing a port, because a port that nginx already proxies to is exposed as soon as BrightFlow listens on it. Open it through an SSH tunnel:
 
 ```
-ssh -L 8090:127.0.0.1:8090 pi-local-server   # then browse http://localhost:8090
+ssh -L 18080:127.0.0.1:18080 pi-local-server   # then browse http://localhost:18080
 ```
 
-Exposing it through the Pi's nginx with HTTPS requires `BRIGHTFLOW_SECURE_COOKIE=true` and a separate decision.
+## Public access
+
+`https://app.brightnetworks.kr` reaches BrightFlow through the existing Cloudflare proxy (TLS at the edge) and the Pi's nginx HTTP origin. The server block lives in `/etc/nginx/sites-available/default`; the previous BrightRelay/memo block is kept in `default.bak-20261125-brightflow-app`. Because browsers see HTTPS, `.env` sets `BRIGHTFLOW_SECURE_COOKIE=true` (browsers also accept secure cookies on `http://localhost` through the tunnel).
+
+- nginx denies every method except GET on `/api/v1/setup`, so the first administrator can only be created through the SSH tunnel. After setup the endpoint returns 409 regardless.
+- `proxy_buffering off` and a 300 s read timeout keep execution Server-Sent Events flowing.
+- Known limitation: login throttling is keyed by the connecting address, which is nginx (127.0.0.1) for all public users. Trusted-proxy client addresses (Cloudflare `CF-Connecting-IP` via nginx `real_ip`) are a follow-up.
+
+Change nginx with a dated backup, `sudo nginx -t`, then `sudo nginx -s reload`.
 
 ## First install
 
