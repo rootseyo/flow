@@ -45,6 +45,7 @@ export interface paths {
     };
     get: operations["setupStatus"];
     put?: never;
+    /** @description First-run setup. Returns 403 setup_disabled when Bright SSO is enabled. */
     post: operations["createAdministrator"];
     delete?: never;
     options?: never;
@@ -367,6 +368,40 @@ export interface paths {
     put?: never;
     /** @description Queues an execution pinned to this version. Requires the Administrator, Operator or Editor role. */
     post: operations["executeWorkflow"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/sso/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Hosted operation only. Stores a pending login, sets a short-lived HttpOnly binding cookie and redirects (303) to the Bright SSO authorize endpoint with state and an S256 PKCE challenge. */
+    get: operations["startSSO"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/sso/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Consumes the pending login, verifies the browser binding, state and issuer, exchanges the code on the server and reads the profile. A new SSO subject gets a user and a workspace (Administrator); emails are never used to match accounts. Redirects to / with a session cookie, or to /?sso_error=<code> with one of sso_failed, sso_invalid_request, access_denied, consent_outdated, account_disabled, workspace_suspended. */
+    get: operations["completeSSO"];
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1098,6 +1133,8 @@ export interface operations {
         content: {
           "application/json": {
             configured: boolean;
+            /** @description Sign-in uses Bright SSO; first-run setup is disabled (hosted operation) */
+            sso: boolean;
           };
         };
       };
@@ -1802,6 +1839,49 @@ export interface operations {
       };
       /** @description Input is not a supported JSON object */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  startSSO: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to Bright SSO */
+      303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Too many attempts from this address */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  completeSSO: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to the application */
+      303: {
         headers: {
           [name: string]: unknown;
         };

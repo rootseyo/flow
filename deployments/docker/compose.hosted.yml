@@ -1,0 +1,15 @@
+# Operator API for the Bright admin console (hosted operation). It listens on a
+# separate port published on the host loopback only; never route it through the
+# public reverse proxy.
+services:
+  brightflow:
+    environment:
+      BRIGHTFLOW_OPERATOR_ADDR: ":9090"
+      BRIGHTFLOW_OPERATOR_TOKEN_FILE: /run/secrets/brightflow_operator_token
+    ports:
+      - "127.0.0.1:${BRIGHTFLOW_OPERATOR_PORT:-18081}:9090"
+    secrets:
+      - brightflow_operator_token
+secrets:
+  brightflow_operator_token:
+    file: ${BRIGHTFLOW_OPERATOR_TOKEN_PATH:?Set BRIGHTFLOW_OPERATOR_TOKEN_PATH to the protected operator token file}

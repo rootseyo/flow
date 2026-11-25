@@ -13,8 +13,11 @@ SELECT * FROM schedule_subscriptions WHERE workspace_id = $1 AND workflow_id = $
 DELETE FROM schedule_subscriptions WHERE workspace_id = $1 AND workflow_id = $2;
 
 -- name: ClaimDueSchedules :many
-SELECT * FROM schedule_subscriptions WHERE next_run_at <= now()
-ORDER BY next_run_at LIMIT sqlc.arg(max_schedules)::int FOR UPDATE SKIP LOCKED;
+-- Suspended workspaces are skipped; their due ticks run once after resumption.
+SELECT sub.* FROM schedule_subscriptions sub
+WHERE sub.next_run_at <= now()
+  AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = sub.workspace_id AND w.suspended_at IS NOT NULL)
+ORDER BY sub.next_run_at LIMIT sqlc.arg(max_schedules)::int FOR UPDATE OF sub SKIP LOCKED;
 
 -- name: AdvanceSchedule :exec
 UPDATE schedule_subscriptions SET next_run_at = $2, last_run_at = $3 WHERE workflow_id = $1;

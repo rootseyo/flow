@@ -19,6 +19,7 @@ WHERE p.id IN (
       AND (s.lease_until IS NULL OR s.lease_until < now())
       AND (c.rate_limited_until IS NULL OR c.rate_limited_until < now())
       AND EXISTS (SELECT 1 FROM polling_subscriptions x WHERE x.stream_id = s.id)
+      AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = s.workspace_id AND w.suspended_at IS NOT NULL)
     ORDER BY s.next_poll_at LIMIT $2::int
     FOR UPDATE OF s SKIP LOCKED)
 RETURNING p.id, p.lease_token

@@ -71,7 +71,7 @@ INSERT INTO audit_logs(workspace_id, actor_id, action, resource_id) VALUES ($1,$
 
 type AuditResourceParams struct {
 	WorkspaceID string
-	ActorID     string
+	ActorID     pgtype.UUID
 	Action      string
 	ResourceID  pgtype.UUID
 }

@@ -27,10 +27,13 @@ func (q *Queries) AdvanceSchedule(ctx context.Context, arg AdvanceScheduleParams
 }
 
 const claimDueSchedules = `-- name: ClaimDueSchedules :many
-SELECT workflow_id, workspace_id, version, node_id, cron, time_zone, next_run_at, last_run_at, activated_by, activated_at FROM schedule_subscriptions WHERE next_run_at <= now()
-ORDER BY next_run_at LIMIT $1::int FOR UPDATE SKIP LOCKED
+SELECT sub.workflow_id, sub.workspace_id, sub.version, sub.node_id, sub.cron, sub.time_zone, sub.next_run_at, sub.last_run_at, sub.activated_by, sub.activated_at FROM schedule_subscriptions sub
+WHERE sub.next_run_at <= now()
+  AND NOT EXISTS (SELECT 1 FROM workspaces w WHERE w.id = sub.workspace_id AND w.suspended_at IS NOT NULL)
+ORDER BY sub.next_run_at LIMIT $1::int FOR UPDATE OF sub SKIP LOCKED
 `
 
+// Suspended workspaces are skipped; their due ticks run once after resumption.
 func (q *Queries) ClaimDueSchedules(ctx context.Context, maxSchedules int32) ([]ScheduleSubscription, error) {
 	rows, err := q.db.Query(ctx, claimDueSchedules, maxSchedules)
 	if err != nil {

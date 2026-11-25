@@ -19,9 +19,12 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
 	"github.com/BrightNetworks-kr/B-Flow/internal/integrations"
+	"github.com/BrightNetworks-kr/B-Flow/internal/operator"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
 	"github.com/BrightNetworks-kr/B-Flow/internal/server"
+	"github.com/BrightNetworks-kr/B-Flow/internal/sso"
+	"github.com/BrightNetworks-kr/B-Flow/internal/system"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/BrightNetworks-kr/B-Flow/web"
 	"github.com/jackc/pgx/v5"
@@ -157,38 +160,94 @@ func Run(ctx context.Context, args []string) error {
 	} else if jobs, err = queue.Inserter(pool); err != nil {
 		return err
 	}
-	var handler http.Handler
+	var handler, operatorHandler http.Handler
+	operatorAddr := os.Getenv("BRIGHTFLOW_OPERATOR_ADDR")
 	if mode == "worker" || mode == "poller" {
 		handler = server.Health(pool)
+		operatorAddr = ""
 	} else {
 		secure, err := strconv.ParseBool(env("BRIGHTFLOW_SECURE_COOKIE", "true"))
 		if err != nil {
 			return errors.New("invalid BRIGHTFLOW_SECURE_COOKIE")
 		}
+		store := auth.NewStore(pool)
+		var options []server.Option
+		ssoConfig, err := sso.FromEnvironment()
+		if err != nil {
+			return err
+		}
+		if ssoConfig != nil {
+			// Hosted operation: accounts come from Bright SSO and API tokens are not collected.
+			options = append(options, server.WithSSO(sso.New(*ssoConfig, pool, store, nil)))
+			if connections != nil {
+				connections.Hosted = true
+			}
+			slog.Info("Bright SSO sign-in enabled; first-run setup is disabled", "issuer", ssoConfig.Issuer)
+		}
 		manager := polling.NewManager(pool, engine, jobs)
-		handler = server.New(auth.NewStore(pool), web.Assets(), secure, connections, workflow.New(pool, jobs), manager)
+		handler = server.New(store, web.Assets(), secure, connections, workflow.New(pool, jobs), manager, options...)
+		if operatorAddr != "" {
+			token, err := operatorToken()
+			if err != nil {
+				return err
+			}
+			health := system.New(pool, engine != nil)
+			operatorHandler = operator.Handler(operator.New(pool, health), token)
+		}
 	}
-	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 16384}
-	listener, err := net.Listen("tcp", addr)
-	if err != nil {
-		return err
+	servers := []*http.Server{{Addr: addr, Handler: handler}}
+	if operatorHandler != nil {
+		servers = append(servers, &http.Server{Addr: operatorAddr, Handler: operatorHandler})
 	}
-	slog.Info("HTTP server listening", "address", listener.Addr().String(), "role", mode)
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(listener) }()
+	done := make(chan error, len(servers))
+	for i, srv := range servers {
+		srv.ReadHeaderTimeout, srv.ReadTimeout, srv.WriteTimeout, srv.IdleTimeout, srv.MaxHeaderBytes = 5*time.Second, 10*time.Second, 30*time.Second, time.Minute, 16384
+		listener, err := net.Listen("tcp", srv.Addr)
+		if err != nil {
+			for _, started := range servers[:i] {
+				_ = started.Close()
+			}
+			return err
+		}
+		name := "HTTP server listening"
+		if i == 1 {
+			name = "Operator API listening"
+		}
+		slog.Info(name, "address", listener.Addr().String(), "role", mode)
+		go func() { done <- srv.Serve(listener) }()
+	}
+	var failure error
 	select {
-	case err := <-done:
-		return err
+	case failure = <-done:
 	case <-ctx.Done():
 	}
 	stop, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(stop); err != nil {
-		_ = srv.Close()
-		return err
+	for _, srv := range servers {
+		if err := srv.Shutdown(stop); err != nil {
+			_ = srv.Close()
+			failure = errors.Join(failure, err)
+		}
 	}
-	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
-		return err
+	if failure != nil && !errors.Is(failure, http.ErrServerClosed) {
+		return failure
 	}
 	return nil
+}
+
+// operatorToken reads the operator API bearer token from BRIGHTFLOW_OPERATOR_TOKEN_FILE.
+func operatorToken() (string, error) {
+	path := os.Getenv("BRIGHTFLOW_OPERATOR_TOKEN_FILE")
+	if path == "" {
+		return "", errors.New("BRIGHTFLOW_OPERATOR_ADDR requires BRIGHTFLOW_OPERATOR_TOKEN_FILE")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read operator token: %w", err)
+	}
+	token := strings.TrimSpace(string(data))
+	if len(token) < operator.MinTokenLength {
+		return "", fmt.Errorf("the operator token must be at least %d characters", operator.MinTokenLength)
+	}
+	return token, nil
 }

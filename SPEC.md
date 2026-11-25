@@ -3,7 +3,7 @@
 ## Product
 
 - **Name**: BrightFlow, by BrightNetworks
-- **Type**: Self-hosted workflow automation and integration platform, distributed as a Docker image
+- **Type**: Self-hosted workflow automation and integration platform, distributed as a Docker image; also operated by BrightNetworks as a hosted service at app.brightnetworks.kr (Bright SSO sign-up, ADR 0014)
 - **Source**: Private. Third-party notices are kept.
 - **Model**: Free self-hosted use for personal and internal business purposes (terms under legal review), enterprise services
 - **First connector**: Jira Cloud. Generic REST/webhook follow; later connectors only after their interfaces are needed.

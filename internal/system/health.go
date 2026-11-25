@@ -49,7 +49,8 @@ type Service struct {
 
 func New(pool *pgxpool.Pool, polling bool) *Service { return &Service{pool: pool, Polling: polling} }
 
-// Health runs every check. A failing check is reported, not returned as an
+// Health runs every check for one workspace, or for the whole instance when
+// workspace is empty (operator view). A failing check is reported, not returned as an
 // error, except when the database itself cannot be queried.
 func (s *Service) Health(ctx context.Context, workspace string) (Health, error) {
 	now := time.Now()
@@ -126,7 +127,7 @@ func (s *Service) queue(ctx context.Context, _ string, now time.Time) (Check, er
 
 func (s *Service) executions(ctx context.Context, workspace string, now time.Time) (Check, error) {
 	q := dbsql.New(s.pool)
-	counts, err := q.ExecutionStatusCounts(ctx, dbsql.ExecutionStatusCountsParams{WorkspaceID: workspace, CreatedAt: ts(now.Add(-24 * time.Hour))})
+	counts, err := q.ExecutionStatusCounts(ctx, dbsql.ExecutionStatusCountsParams{WorkspaceID: scope(workspace), Since: ts(now.Add(-24 * time.Hour))})
 	if err != nil {
 		return Check{}, err
 	}
@@ -134,7 +135,7 @@ func (s *Service) executions(ctx context.Context, workspace string, now time.Tim
 	for _, row := range counts {
 		values[row.Status] = row.Executions
 	}
-	stalled, err := q.StalledExecutions(ctx, dbsql.StalledExecutionsParams{WorkspaceID: workspace, CreatedAt: ts(now.Add(-StalledAfter))})
+	stalled, err := q.StalledExecutions(ctx, dbsql.StalledExecutionsParams{WorkspaceID: scope(workspace), Before: ts(now.Add(-StalledAfter))})
 	if err != nil {
 		return Check{}, err
 	}
@@ -150,7 +151,7 @@ func (s *Service) polling(ctx context.Context, workspace string, now time.Time) 
 	if !s.Polling {
 		return Check{Name: "polling", Status: Off, Reason: "polling_disabled", Values: map[string]any{}}, nil
 	}
-	row, err := dbsql.New(s.pool).PollingHealth(ctx, dbsql.PollingHealthParams{WorkspaceID: workspace, OverdueBefore: ts(now.Add(-PollingOverdue))})
+	row, err := dbsql.New(s.pool).PollingHealth(ctx, dbsql.PollingHealthParams{WorkspaceID: scope(workspace), OverdueBefore: ts(now.Add(-PollingOverdue))})
 	if err != nil {
 		return Check{}, err
 	}
@@ -168,7 +169,7 @@ func (s *Service) polling(ctx context.Context, workspace string, now time.Time) 
 }
 
 func (s *Service) schedules(ctx context.Context, workspace string, now time.Time) (Check, error) {
-	row, err := dbsql.New(s.pool).ScheduleHealth(ctx, dbsql.ScheduleHealthParams{WorkspaceID: workspace, OverdueBefore: ts(now.Add(-ScheduleOverdue))})
+	row, err := dbsql.New(s.pool).ScheduleHealth(ctx, dbsql.ScheduleHealthParams{WorkspaceID: scope(workspace), OverdueBefore: ts(now.Add(-ScheduleOverdue))})
 	if err != nil {
 		return Check{}, err
 	}
@@ -182,7 +183,7 @@ func (s *Service) schedules(ctx context.Context, workspace string, now time.Time
 }
 
 func (s *Service) connections(ctx context.Context, workspace string, now time.Time) (Check, error) {
-	rows, err := dbsql.New(s.pool).ConnectionHealth(ctx, workspace)
+	rows, err := dbsql.New(s.pool).ConnectionHealth(ctx, scope(workspace))
 	if err != nil {
 		return Check{}, err
 	}
@@ -216,4 +217,13 @@ func optional(t pgtype.Timestamptz) *time.Time {
 		return nil
 	}
 	return &t.Time
+}
+
+// scope returns NULL (every workspace) for an empty workspace ID.
+func scope(workspace string) pgtype.UUID {
+	var id pgtype.UUID
+	if workspace != "" {
+		_ = id.Scan(workspace)
+	}
+	return id
 }

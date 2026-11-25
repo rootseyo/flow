@@ -21,10 +21,12 @@ type ApiRequestMetric struct {
 type AuditLog struct {
 	ID          string
 	WorkspaceID string
-	ActorID     string
+	ActorID     pgtype.UUID
 	Action      string
 	CreatedAt   pgtype.Timestamptz
 	ResourceID  pgtype.UUID
+	Actor       string
+	Detail      []byte
 }
 
 type Connection struct {
@@ -186,6 +188,13 @@ type Session struct {
 	ExpiresAt   pgtype.Timestamptz
 }
 
+type SsoLogin struct {
+	StateHash   []byte
+	BindingHash []byte
+	Verifier    string
+	ExpiresAt   pgtype.Timestamptz
+}
+
 type SystemSetting struct {
 	Key   string
 	Value []byte
@@ -194,8 +203,18 @@ type SystemSetting struct {
 type User struct {
 	ID           string
 	Email        string
-	PasswordHash string
+	PasswordHash pgtype.Text
 	CreatedAt    pgtype.Timestamptz
+	Name         string
+	DisabledAt   pgtype.Timestamptz
+	LastLoginAt  pgtype.Timestamptz
+}
+
+type UserIdentity struct {
+	Provider  string
+	Subject   string
+	UserID    string
+	CreatedAt pgtype.Timestamptz
 }
 
 type Workflow struct {
@@ -272,10 +291,13 @@ type WorkflowVersion struct {
 }
 
 type Workspace struct {
-	ID        string
-	Name      string
-	Timezone  string
-	CreatedAt pgtype.Timestamptz
+	ID              string
+	Name            string
+	Timezone        string
+	CreatedAt       pgtype.Timestamptz
+	SuspendedAt     pgtype.Timestamptz
+	SuspendedReason string
+	CreatedVia      string
 }
 
 type WorkspaceMember struct {

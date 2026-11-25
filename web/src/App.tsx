@@ -61,6 +61,8 @@ export function App() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // Hosted operation signs in with Bright SSO instead of local accounts.
+  const [sso, setSso] = useState(false);
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   const [lang, setLang] = useState(i18n.language);
@@ -80,7 +82,9 @@ export function App() {
     setPage("loading");
     setError("");
     try {
-      if (!(await api("setup")).configured) {
+      const state = await api("setup");
+      setSso(state.sso === true);
+      if (!state.configured) {
         setPage("setup");
         return;
       }
@@ -88,6 +92,14 @@ export function App() {
       setPage("home");
     } catch (e) {
       if (e instanceof ApiError && e.message === "sign_in_required") {
+        // The SSO callback reports failures as ?sso_error=<code>; show it once.
+        const failure = new URLSearchParams(window.location.search).get(
+          "sso_error",
+        );
+        if (failure) {
+          setError(i18n.exists(failure) ? failure : "sso_failed");
+          window.history.replaceState(null, "", "/");
+        }
         setPage("login");
       } else {
         setPage("error");
@@ -366,134 +378,157 @@ export function App() {
                 {t(page === "setup" ? "sub" + step : "loginDesc")}
               </p>
               <div className="columns">
-                <form className="panel" onSubmit={submit}>
-                  <div className="panelHead">
-                    <h2>{t(page === "setup" ? steps[step].name : "signin")}</h2>
-                    {page === "setup" && (
-                      <span>{t("stage", { current: step + 1 })}</span>
-                    )}
-                  </div>
-                  {notice && (
-                    <p className="notice" role="status">
-                      {t(notice)}
-                    </p>
-                  )}
-                  {(page === "login" || step === 0) && (
-                    <>
-                      <label>
-                        {t("email")}
-                        <input
-                          type="email"
-                          required
-                          autoComplete="username"
-                          placeholder="admin@example.com"
-                          maxLength={254}
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                        />
-                      </label>
-                      <label htmlFor="pw">{t("password")}</label>
-                      <div className="pw">
-                        <input
-                          id="pw"
-                          type={visible ? "text" : "password"}
-                          autoComplete={
-                            page === "setup"
-                              ? "new-password"
-                              : "current-password"
-                          }
-                          required
-                          minLength={page === "setup" ? 12 : 1}
-                          maxLength={256}
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          aria-label={t(visible ? "hide" : "show")}
-                          onClick={() => setVisible(!visible)}
-                        >
-                          {visible ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
-                      {page === "setup" && (
-                        <small className="hint">{t("hint")}</small>
-                      )}
-                    </>
-                  )}
-                  {page === "setup" && step === 1 && (
-                    <>
-                      <label>
-                        {t("workspace")}
-                        <input
-                          required
-                          maxLength={120}
-                          value={workspace}
-                          onChange={(e) => setWorkspace(e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        {t("timezone")}
-                        <input
-                          required
-                          value={timezone}
-                          onChange={(e) => setTimezone(e.target.value)}
-                        />
-                      </label>
-                    </>
-                  )}
-                  {page === "setup" && step === 2 && (
-                    <dl>
-                      {[
-                        ["email", email],
-                        ["workspace", workspace],
-                        ["timezone", timezone],
-                      ].map(([k, v]) => (
-                        <div key={k}>
-                          <dt>{t(k)}</dt>
-                          <dd>{v}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  )}
-                  {error && (
-                    <p role="alert" className="error">
-                      {t(error)}
-                    </p>
-                  )}
-                  <div className="actions">
-                    {page === "setup" && step > 0 && (
+                {page === "login" && sso ? (
+                  <div className="panel">
+                    <div className="panelHead">
+                      <h2>{t("signin")}</h2>
+                    </div>
+                    <p className="hint">{t("sso_hint")}</p>
+                    {error && <p role="alert">{t(error)}</p>}
+                    <div className="actions">
                       <button
-                        type="button"
-                        disabled={busy}
-                        className="secondary"
+                        className="primary"
                         onClick={() => {
-                          setStep(step - 1);
-                          setError("");
+                          window.location.href = "/api/auth/sso/start";
                         }}
                       >
-                        <ArrowLeft size={15} />
-                        {t("back")}
-                      </button>
-                    )}
-                    <button className="primary" disabled={busy}>
-                      {t(
-                        busy
-                          ? "working"
-                          : page === "login"
-                            ? "signin"
-                            : step === 2
-                              ? "create"
-                              : "next",
-                      )}
-                      {busy ? (
-                        <LoaderCircle size={16} />
-                      ) : (
+                        {t("sso_continue")}
                         <ArrowRight size={16} />
-                      )}
-                    </button>
+                      </button>
+                    </div>
                   </div>
-                </form>
+                ) : (
+                  <form className="panel" onSubmit={submit}>
+                    <div className="panelHead">
+                      <h2>
+                        {t(page === "setup" ? steps[step].name : "signin")}
+                      </h2>
+                      {page === "setup" && (
+                        <span>{t("stage", { current: step + 1 })}</span>
+                      )}
+                    </div>
+                    {notice && (
+                      <p className="notice" role="status">
+                        {t(notice)}
+                      </p>
+                    )}
+                    {(page === "login" || step === 0) && (
+                      <>
+                        <label>
+                          {t("email")}
+                          <input
+                            type="email"
+                            required
+                            autoComplete="username"
+                            placeholder="admin@example.com"
+                            maxLength={254}
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                          />
+                        </label>
+                        <label htmlFor="pw">{t("password")}</label>
+                        <div className="pw">
+                          <input
+                            id="pw"
+                            type={visible ? "text" : "password"}
+                            autoComplete={
+                              page === "setup"
+                                ? "new-password"
+                                : "current-password"
+                            }
+                            required
+                            minLength={page === "setup" ? 12 : 1}
+                            maxLength={256}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            aria-label={t(visible ? "hide" : "show")}
+                            onClick={() => setVisible(!visible)}
+                          >
+                            {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
+                        {page === "setup" && (
+                          <small className="hint">{t("hint")}</small>
+                        )}
+                      </>
+                    )}
+                    {page === "setup" && step === 1 && (
+                      <>
+                        <label>
+                          {t("workspace")}
+                          <input
+                            required
+                            maxLength={120}
+                            value={workspace}
+                            onChange={(e) => setWorkspace(e.target.value)}
+                          />
+                        </label>
+                        <label>
+                          {t("timezone")}
+                          <input
+                            required
+                            value={timezone}
+                            onChange={(e) => setTimezone(e.target.value)}
+                          />
+                        </label>
+                      </>
+                    )}
+                    {page === "setup" && step === 2 && (
+                      <dl>
+                        {[
+                          ["email", email],
+                          ["workspace", workspace],
+                          ["timezone", timezone],
+                        ].map(([k, v]) => (
+                          <div key={k}>
+                            <dt>{t(k)}</dt>
+                            <dd>{v}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                    {error && (
+                      <p role="alert" className="error">
+                        {t(error)}
+                      </p>
+                    )}
+                    <div className="actions">
+                      {page === "setup" && step > 0 && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          className="secondary"
+                          onClick={() => {
+                            setStep(step - 1);
+                            setError("");
+                          }}
+                        >
+                          <ArrowLeft size={15} />
+                          {t("back")}
+                        </button>
+                      )}
+                      <button className="primary" disabled={busy}>
+                        {t(
+                          busy
+                            ? "working"
+                            : page === "login"
+                              ? "signin"
+                              : step === 2
+                                ? "create"
+                                : "next",
+                        )}
+                        {busy ? (
+                          <LoaderCircle size={16} />
+                        ) : (
+                          <ArrowRight size={16} />
+                        )}
+                      </button>
+                    </div>
+                  </form>
+                )}
                 <section className="runtime">
                   <div className="diagram" aria-hidden="true">
                     <div className="diagramLine" />

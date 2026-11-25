@@ -415,6 +415,20 @@ const en = {
   value_rateLimited: "Rate limited",
   yes: "Yes",
   no: "No",
+  sso_hint:
+    "Use your Bright Networks account. New accounts get their own BrightFlow workspace.",
+  sso_continue: "Continue with Bright account",
+  sso_failed: "Sign-in with your Bright account failed. Try again.",
+  sso_invalid_request:
+    "The sign-in request expired or was opened in another browser. Try again.",
+  access_denied: "Sign-in was cancelled because the terms were not accepted.",
+  consent_outdated:
+    "BrightFlow's terms changed. Sign in again to review and accept them.",
+  account_disabled: "This account is disabled. Contact Bright Networks.",
+  workspace_suspended: "This workspace is suspended. Contact Bright Networks.",
+  setup_disabled: "This instance signs in with Bright accounts only.",
+  auth_method_not_available:
+    "This sign-in method is not available on the hosted service. Use OAuth 2.0 client credentials.",
 };
 const ko: typeof en = {
   setup: "초기 설정",
@@ -827,6 +841,21 @@ const ko: typeof en = {
   value_rateLimited: "요청 제한",
   yes: "예",
   no: "아니요",
+  sso_hint:
+    "Bright Networks 통합 계정으로 로그인합니다. 처음 가입하면 BrightFlow 워크스페이스가 새로 만들어집니다.",
+  sso_continue: "Bright 계정으로 계속하기",
+  sso_failed: "Bright 계정 로그인에 실패했습니다. 다시 시도하세요.",
+  sso_invalid_request:
+    "로그인 요청이 만료되었거나 다른 브라우저에서 열렸습니다. 다시 시도하세요.",
+  access_denied: "약관에 동의하지 않아 로그인이 취소되었습니다.",
+  consent_outdated:
+    "BrightFlow 약관이 변경되었습니다. 다시 로그인해 약관을 확인하고 동의하세요.",
+  account_disabled: "비활성화된 계정입니다. Bright Networks에 문의하세요.",
+  workspace_suspended:
+    "정지된 워크스페이스입니다. Bright Networks에 문의하세요.",
+  setup_disabled: "이 서비스는 Bright 계정으로만 로그인합니다.",
+  auth_method_not_available:
+    "호스팅 서비스에서는 이 인증 방식을 쓸 수 없습니다. OAuth 2.0 client credentials를 사용하세요.",
 };
 void i18n.init({
   lng: localStorage.getItem("language") || "en",

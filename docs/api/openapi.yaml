@@ -24,11 +24,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [configured]
+                required: [configured, sso]
                 properties:
                   configured: {type: boolean}
+                  sso: {type: boolean, description: Sign-in uses Bright SSO; first-run setup is disabled (hosted operation)}
     post:
       operationId: createAdministrator
+      description: First-run setup. Returns 403 setup_disabled when Bright SSO is enabled.
       requestBody:
         required: true
         content:
@@ -410,6 +412,24 @@ paths:
               schema: {$ref: '#/components/schemas/Execution'}
         '404': {description: Version not found}
         '422': {description: Input is not a supported JSON object}
+  /api/auth/sso/start:
+    get:
+      operationId: startSSO
+      description: >-
+        Hosted operation only. Stores a pending login, sets a short-lived HttpOnly binding cookie and
+        redirects (303) to the Bright SSO authorize endpoint with state and an S256 PKCE challenge.
+      responses:
+        '303': {description: Redirect to Bright SSO}
+  /api/auth/sso/callback:
+    get:
+      operationId: completeSSO
+      description: >-
+        Consumes the pending login, verifies the browser binding, state and issuer, exchanges the code on the
+        server and reads the profile. A new SSO subject gets a user and a workspace (Administrator); emails are
+        never used to match accounts. Redirects to / with a session cookie, or to /?sso_error=<code> with one of
+        sso_failed, sso_invalid_request, access_denied, consent_outdated, account_disabled, workspace_suspended.
+      responses:
+        '303': {description: Redirect to the application}
   /api/v1/executions:
     get:
       operationId: listExecutions

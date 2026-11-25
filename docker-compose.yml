@@ -17,6 +17,13 @@ services:
       NO_PROXY: ${NO_PROXY:-}
       # Optional PEM bundle trusted in addition to the system roots; mount it read-only.
       BRIGHTFLOW_CA_FILE: ${BRIGHTFLOW_CA_FILE:-}
+      # Hosted operation: sign-in with Bright SSO (all three of issuer, client and redirect, or none).
+      BRIGHTFLOW_SSO_ISSUER: ${BRIGHTFLOW_SSO_ISSUER:-}
+      BRIGHTFLOW_SSO_CLIENT_ID: ${BRIGHTFLOW_SSO_CLIENT_ID:-}
+      BRIGHTFLOW_SSO_REDIRECT_URI: ${BRIGHTFLOW_SSO_REDIRECT_URI:-}
+      BRIGHTFLOW_SSO_TERMS_VERSION: ${BRIGHTFLOW_SSO_TERMS_VERSION:-}
+      BRIGHTFLOW_SSO_PRIVACY_VERSION: ${BRIGHTFLOW_SSO_PRIVACY_VERSION:-}
+      BRIGHTFLOW_DEFAULT_TIMEZONE: ${BRIGHTFLOW_DEFAULT_TIMEZONE:-}
     ports:
       - "127.0.0.1:${BRIGHTFLOW_PORT:-8080}:8080"
     volumes:

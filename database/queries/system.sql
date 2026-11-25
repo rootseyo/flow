@@ -1,10 +1,10 @@
 -- name: ExecutionStatusCounts :many
 SELECT status, count(*)::int AS executions FROM workflow_executions
-WHERE workspace_id = $1 AND created_at > $2 GROUP BY status;
+WHERE (sqlc.narg(workspace_id)::uuid IS NULL OR workspace_id = sqlc.narg(workspace_id)::uuid) AND created_at > sqlc.arg(since)::timestamptz GROUP BY status;
 
 -- name: StalledExecutions :one
 SELECT count(*)::int FROM workflow_executions
-WHERE workspace_id = $1 AND status IN ('queued', 'running') AND created_at < $2;
+WHERE (sqlc.narg(workspace_id)::uuid IS NULL OR workspace_id = sqlc.narg(workspace_id)::uuid) AND status IN ('queued', 'running') AND created_at < sqlc.arg(before)::timestamptz;
 
 -- name: PollingHealth :one
 SELECT count(*)::int AS streams,
@@ -13,14 +13,14 @@ SELECT count(*)::int AS streams,
     count(*) FILTER (WHERE status = 'failing')::int AS failing,
     count(*) FILTER (WHERE status <> 'paused' AND next_poll_at < sqlc.arg(overdue_before)::timestamptz)::int AS overdue,
     max(last_success_at)::timestamptz AS last_success_at
-FROM polling_streams WHERE workspace_id = $1;
+FROM polling_streams WHERE sqlc.narg(workspace_id)::uuid IS NULL OR workspace_id = sqlc.narg(workspace_id)::uuid;
 
 -- name: ScheduleHealth :one
 SELECT count(*)::int AS schedules,
     count(*) FILTER (WHERE next_run_at < sqlc.arg(overdue_before)::timestamptz)::int AS overdue,
     max(last_run_at)::timestamptz AS last_run_at
-FROM schedule_subscriptions WHERE workspace_id = $1;
+FROM schedule_subscriptions WHERE sqlc.narg(workspace_id)::uuid IS NULL OR workspace_id = sqlc.narg(workspace_id)::uuid;
 
 -- name: ConnectionHealth :many
 SELECT id, name, status, last_error, rate_limited_until, last_success_at FROM connections
-WHERE workspace_id = $1 ORDER BY name LIMIT 200;
+WHERE sqlc.narg(workspace_id)::uuid IS NULL OR workspace_id = sqlc.narg(workspace_id)::uuid ORDER BY name LIMIT 1000;

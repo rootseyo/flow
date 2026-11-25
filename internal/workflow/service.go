@@ -238,7 +238,7 @@ func audit(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id, actio
 		return err
 	}
 	return q.AuditResource(ctx, dbsql.AuditResourceParams{
-		WorkspaceID: actor.WorkspaceID, ActorID: actor.UserID, ResourceID: resource, Action: action,
+		WorkspaceID: actor.WorkspaceID, ActorID: auth.UUID(actor.UserID), ResourceID: resource, Action: action,
 	})
 }
 

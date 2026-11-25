@@ -11,11 +11,19 @@ import (
 
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 var ErrConfigured = errors.New("setup is already complete")
 var ErrDenied = errors.New("invalid credentials")
+
+// ErrSuspended and ErrDisabled are returned only after the password was verified,
+// so they reveal nothing to someone who does not know it.
+var (
+	ErrSuspended = errors.New("workspace suspended")
+	ErrDisabled  = errors.New("account disabled")
+)
 
 type Identity struct {
 	UserID      string `json:"-"`
@@ -44,7 +52,7 @@ func (s *Store) Setup(ctx context.Context, email, password, workspace, timezone 
 		if claimed == 0 {
 			return ErrConfigured
 		}
-		userID, err := queries.CreateUser(ctx, dbsql.CreateUserParams{Email: strings.ToLower(email), PasswordHash: Hash(password)})
+		userID, err := queries.CreateUser(ctx, dbsql.CreateUserParams{Email: strings.ToLower(email), PasswordHash: pgtype.Text{String: Hash(password), Valid: true}})
 		if err != nil {
 			return err
 		}
@@ -55,7 +63,7 @@ func (s *Store) Setup(ctx context.Context, email, password, workspace, timezone 
 		if err = queries.AddAdministrator(ctx, dbsql.AddAdministratorParams{WorkspaceID: workspaceID, UserID: userID}); err != nil {
 			return err
 		}
-		return queries.AuditSetup(ctx, dbsql.AuditSetupParams{WorkspaceID: workspaceID, ActorID: userID})
+		return queries.AuditSetup(ctx, dbsql.AuditSetupParams{WorkspaceID: workspaceID, ActorID: UUID(userID)})
 	})
 }
 
@@ -75,11 +83,31 @@ func (s *Store) Login(ctx context.Context, email, password string) (string, erro
 	if !Verify(password, account.PasswordHash) {
 		return "", ErrDenied
 	}
+	switch {
+	case account.Disabled:
+		return "", ErrDisabled
+	case account.Suspended:
+		return "", ErrSuspended
+	}
+	return s.StartSession(ctx, queries, account.ID, account.WorkspaceID)
+}
+
+// StartSession issues a session token for a member of workspace.
+func (s *Store) StartSession(ctx context.Context, queries *dbsql.Queries, user, workspace string) (string, error) {
 	secret := make([]byte, 32)
 	rand.Read(secret)
 	token := base64.RawURLEncoding.EncodeToString(secret)
-	err = queries.CreateSession(ctx, dbsql.CreateSessionParams{UserID: account.ID, WorkspaceID: account.WorkspaceID, TokenHash: tokenDigest(token), LifetimeSeconds: SessionLifetime.Seconds()})
-	return token, err
+	if err := queries.CreateSession(ctx, dbsql.CreateSessionParams{UserID: user, WorkspaceID: workspace, TokenHash: tokenDigest(token), LifetimeSeconds: SessionLifetime.Seconds()}); err != nil {
+		return "", err
+	}
+	return token, queries.TouchLogin(ctx, user)
+}
+
+// UUID converts a known-valid UUID string for nullable columns.
+func UUID(id string) pgtype.UUID {
+	var value pgtype.UUID
+	_ = value.Scan(id)
+	return value
 }
 
 func (s *Store) Me(ctx context.Context, token string) (Identity, error) {

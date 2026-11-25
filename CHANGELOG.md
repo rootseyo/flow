@@ -15,3 +15,4 @@
 - Added outbound proxy support (`HTTPS_PROXY`, `NO_PROXY`) and additional trusted CAs (`BRIGHTFLOW_CA_FILE`) without weakening destination checks or TLS verification.
 - Added the `core.schedule` cron trigger (one run per tick, no replay of missed ticks, works without polling) and daily retention of events and operational history. See ADR 0013.
 - Added the Executions page (workspace-wide history with filters, paging and per-step results) and the System health page (database, queue and workers, executions, polling, schedules, connections). Executions now record whether they were started manually or by an event (migration 00008).
+- Added hosted operation: Bright SSO sign-up and sign-in with a workspace per new account, workspace suspension, account deactivation, and an operator API for the Bright admin console on a separate token-protected listener (migration 00009, `deployments/docker/compose.hosted.yml`). See ADR 0014.

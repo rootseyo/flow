@@ -61,3 +61,35 @@ ssh pi-local-server 'cd ~/work/brightflow && rm -rf app.old && mv app app.old &&
 ```
 
 Migrations run on start. Roll back by restoring `app.old` and rebuilding; a schema rollback needs a database backup taken before the update.
+
+## Hosted operation (Bright SSO and the admin console)
+
+`app.brightnetworks.kr` runs in hosted mode (ADR 0014). In addition to the layout above:
+
+```
+~/work/brightflow/secrets/operator-token   # 0644 in the 0700 directory; 48 random bytes, base64
+```
+
+`.env` additions:
+
+```
+COMPOSE_FILE=app/docker-compose.yml:app/deployments/docker/compose.jira.yml:app/deployments/docker/compose.hosted.yml
+BRIGHTFLOW_SSO_ISSUER=https://admin.brightnetworks.kr
+BRIGHTFLOW_SSO_CLIENT_ID=brightflow
+BRIGHTFLOW_SSO_REDIRECT_URI=https://app.brightnetworks.kr/api/auth/sso/callback
+BRIGHTFLOW_SSO_TERMS_VERSION=<version registered in /admin/sso>
+BRIGHTFLOW_SSO_PRIVACY_VERSION=<version registered in /admin/sso>
+BRIGHTFLOW_DEFAULT_TIMEZONE=Asia/Seoul
+BRIGHTFLOW_OPERATOR_TOKEN_PATH=/home/<user>/work/brightflow/secrets/operator-token
+BRIGHTFLOW_OPERATOR_PORT=18081
+```
+
+The operator API listens on `127.0.0.1:18081` only. No nginx block may proxy to it. The admin console on the same Pi reads `BRIGHTFLOW_OPERATOR_URL=http://127.0.0.1:18081` and `BRIGHTFLOW_OPERATOR_TOKEN=<same token>` from its ignored `.env.brightflow` (0600).
+
+Activation order:
+
+1. Publish BrightFlow's terms of service and privacy policy. Register the `brightflow` client in admin `/admin/sso` with the callback above, the policy URLs and their versions, and enable it.
+2. Set the same versions in `.env`, then run `docker compose up -d`.
+3. Check sign-up in a browser, then open admin `/admin/brightflow`.
+
+Changing a policy version in `/admin/sso` requires the same change in `.env`. Otherwise sign-ins fail with `consent_outdated`.

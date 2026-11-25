@@ -26,6 +26,8 @@ type Service struct {
 	cipher *credential.Cipher
 	jira   *jira.Client
 	tokens *oauth.Manager
+	// Hosted refuses internal-use-only authentication methods (multi-tenant operation).
+	Hosted bool
 }
 
 func New(pool *pgxpool.Pool, cipher *credential.Cipher, client *jira.Client) *Service {
@@ -153,6 +155,10 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		// Webhook and hybrid modes need the webhook gateway, which is not implemented yet.
 		return Connection{}, jira.ErrInput("event_mode_unavailable")
 	}
+	if s.Hosted && support(input.AuthType) == string(connector.InternalUseOnly) {
+		// A hosted service must not collect customers' API tokens (docs/compliance/atlassian.md).
+		return Connection{}, jira.ErrInput("auth_method_not_available")
+	}
 	create := id == ""
 	secret, secretCode := input.Token, "invalid_jira_token"
 	if input.AuthType == jira.OAuthClientCredentials {
@@ -243,7 +249,7 @@ func audit(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id, actio
 	if err := uuid.Scan(id); err != nil {
 		return err
 	}
-	return q.AuditResource(ctx, dbsql.AuditResourceParams{WorkspaceID: actor.WorkspaceID, ActorID: actor.UserID, Action: action, ResourceID: uuid})
+	return q.AuditResource(ctx, dbsql.AuditResourceParams{WorkspaceID: actor.WorkspaceID, ActorID: auth.UUID(actor.UserID), Action: action, ResourceID: uuid})
 }
 
 // Resolve loads a connection by ID for background work. The workspace is taken from the row.

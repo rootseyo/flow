@@ -17,9 +17,14 @@ INSERT INTO workspace_members(workspace_id, user_id, role) VALUES ($1, $2, 'Admi
 INSERT INTO audit_logs(workspace_id, actor_id, action) VALUES ($1, $2, 'setup.completed');
 
 -- name: FindLogin :one
-SELECT u.id, m.workspace_id, u.password_hash
-FROM users u JOIN workspace_members m ON m.user_id = u.id
-WHERE u.email = $1 ORDER BY m.workspace_id LIMIT 1;
+-- Password sign-in applies to local accounts only; SSO accounts have no password.
+SELECT u.id, m.workspace_id, u.password_hash::text AS password_hash,
+    (u.disabled_at IS NOT NULL)::bool AS disabled, (w.suspended_at IS NOT NULL)::bool AS suspended
+FROM users u JOIN workspace_members m ON m.user_id = u.id JOIN workspaces w ON w.id = m.workspace_id
+WHERE u.email = $1 AND u.password_hash IS NOT NULL ORDER BY m.workspace_id LIMIT 1;
+
+-- name: TouchLogin :exec
+UPDATE users SET last_login_at = now() WHERE id = $1;
 
 -- name: CreateSession :exec
 INSERT INTO sessions(user_id, workspace_id, token_hash, expires_at)
@@ -31,7 +36,7 @@ FROM sessions s
 JOIN workspace_members m USING (workspace_id, user_id)
 JOIN users u ON u.id = m.user_id
 JOIN workspaces w ON w.id = m.workspace_id
-WHERE s.token_hash = $1 AND s.expires_at > now();
+WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL AND w.suspended_at IS NULL;
 
 -- name: RevokeSession :exec
 DELETE FROM sessions WHERE token_hash = $1;

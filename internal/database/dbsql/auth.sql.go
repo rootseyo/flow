@@ -7,6 +7,8 @@ package dbsql
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const addAdministrator = `-- name: AddAdministrator :exec
@@ -29,7 +31,7 @@ INSERT INTO audit_logs(workspace_id, actor_id, action) VALUES ($1, $2, 'setup.co
 
 type AuditSetupParams struct {
 	WorkspaceID string
-	ActorID     string
+	ActorID     pgtype.UUID
 }
 
 func (q *Queries) AuditSetup(ctx context.Context, arg AuditSetupParams) error {
@@ -97,7 +99,7 @@ INSERT INTO users(email, password_hash) VALUES ($1, $2) RETURNING id
 
 type CreateUserParams struct {
 	Email        string
-	PasswordHash string
+	PasswordHash pgtype.Text
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (string, error) {
@@ -124,21 +126,31 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 }
 
 const findLogin = `-- name: FindLogin :one
-SELECT u.id, m.workspace_id, u.password_hash
-FROM users u JOIN workspace_members m ON m.user_id = u.id
-WHERE u.email = $1 ORDER BY m.workspace_id LIMIT 1
+SELECT u.id, m.workspace_id, u.password_hash::text AS password_hash,
+    (u.disabled_at IS NOT NULL)::bool AS disabled, (w.suspended_at IS NOT NULL)::bool AS suspended
+FROM users u JOIN workspace_members m ON m.user_id = u.id JOIN workspaces w ON w.id = m.workspace_id
+WHERE u.email = $1 AND u.password_hash IS NOT NULL ORDER BY m.workspace_id LIMIT 1
 `
 
 type FindLoginRow struct {
 	ID           string
 	WorkspaceID  string
 	PasswordHash string
+	Disabled     bool
+	Suspended    bool
 }
 
+// Password sign-in applies to local accounts only; SSO accounts have no password.
 func (q *Queries) FindLogin(ctx context.Context, email string) (FindLoginRow, error) {
 	row := q.db.QueryRow(ctx, findLogin, email)
 	var i FindLoginRow
-	err := row.Scan(&i.ID, &i.WorkspaceID, &i.PasswordHash)
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.PasswordHash,
+		&i.Disabled,
+		&i.Suspended,
+	)
 	return i, err
 }
 
@@ -157,7 +169,7 @@ FROM sessions s
 JOIN workspace_members m USING (workspace_id, user_id)
 JOIN users u ON u.id = m.user_id
 JOIN workspaces w ON w.id = m.workspace_id
-WHERE s.token_hash = $1 AND s.expires_at > now()
+WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL AND w.suspended_at IS NULL
 `
 
 type SessionIdentityRow struct {
@@ -181,4 +193,13 @@ func (q *Queries) SessionIdentity(ctx context.Context, tokenHash []byte) (Sessio
 		&i.Timezone,
 	)
 	return i, err
+}
+
+const touchLogin = `-- name: TouchLogin :exec
+UPDATE users SET last_login_at = now() WHERE id = $1
+`
+
+func (q *Queries) TouchLogin(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, touchLogin, id)
+	return err
 }

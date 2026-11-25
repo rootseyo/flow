@@ -13,7 +13,7 @@ import (
 
 const connectionHealth = `-- name: ConnectionHealth :many
 SELECT id, name, status, last_error, rate_limited_until, last_success_at FROM connections
-WHERE workspace_id = $1 ORDER BY name LIMIT 200
+WHERE $1::uuid IS NULL OR workspace_id = $1::uuid ORDER BY name LIMIT 1000
 `
 
 type ConnectionHealthRow struct {
@@ -25,7 +25,7 @@ type ConnectionHealthRow struct {
 	LastSuccessAt    pgtype.Timestamptz
 }
 
-func (q *Queries) ConnectionHealth(ctx context.Context, workspaceID string) ([]ConnectionHealthRow, error) {
+func (q *Queries) ConnectionHealth(ctx context.Context, workspaceID pgtype.UUID) ([]ConnectionHealthRow, error) {
 	rows, err := q.db.Query(ctx, connectionHealth, workspaceID)
 	if err != nil {
 		return nil, err
@@ -54,12 +54,12 @@ func (q *Queries) ConnectionHealth(ctx context.Context, workspaceID string) ([]C
 
 const executionStatusCounts = `-- name: ExecutionStatusCounts :many
 SELECT status, count(*)::int AS executions FROM workflow_executions
-WHERE workspace_id = $1 AND created_at > $2 GROUP BY status
+WHERE ($1::uuid IS NULL OR workspace_id = $1::uuid) AND created_at > $2::timestamptz GROUP BY status
 `
 
 type ExecutionStatusCountsParams struct {
-	WorkspaceID string
-	CreatedAt   pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
+	Since       pgtype.Timestamptz
 }
 
 type ExecutionStatusCountsRow struct {
@@ -68,7 +68,7 @@ type ExecutionStatusCountsRow struct {
 }
 
 func (q *Queries) ExecutionStatusCounts(ctx context.Context, arg ExecutionStatusCountsParams) ([]ExecutionStatusCountsRow, error) {
-	rows, err := q.db.Query(ctx, executionStatusCounts, arg.WorkspaceID, arg.CreatedAt)
+	rows, err := q.db.Query(ctx, executionStatusCounts, arg.WorkspaceID, arg.Since)
 	if err != nil {
 		return nil, err
 	}
@@ -92,14 +92,14 @@ SELECT count(*)::int AS streams,
     count(*) FILTER (WHERE status = 'active')::int AS active,
     count(*) FILTER (WHERE status = 'paused')::int AS paused,
     count(*) FILTER (WHERE status = 'failing')::int AS failing,
-    count(*) FILTER (WHERE status <> 'paused' AND next_poll_at < $2::timestamptz)::int AS overdue,
+    count(*) FILTER (WHERE status <> 'paused' AND next_poll_at < $1::timestamptz)::int AS overdue,
     max(last_success_at)::timestamptz AS last_success_at
-FROM polling_streams WHERE workspace_id = $1
+FROM polling_streams WHERE $2::uuid IS NULL OR workspace_id = $2::uuid
 `
 
 type PollingHealthParams struct {
-	WorkspaceID   string
 	OverdueBefore pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type PollingHealthRow struct {
@@ -112,7 +112,7 @@ type PollingHealthRow struct {
 }
 
 func (q *Queries) PollingHealth(ctx context.Context, arg PollingHealthParams) (PollingHealthRow, error) {
-	row := q.db.QueryRow(ctx, pollingHealth, arg.WorkspaceID, arg.OverdueBefore)
+	row := q.db.QueryRow(ctx, pollingHealth, arg.OverdueBefore, arg.WorkspaceID)
 	var i PollingHealthRow
 	err := row.Scan(
 		&i.Streams,
@@ -127,14 +127,14 @@ func (q *Queries) PollingHealth(ctx context.Context, arg PollingHealthParams) (P
 
 const scheduleHealth = `-- name: ScheduleHealth :one
 SELECT count(*)::int AS schedules,
-    count(*) FILTER (WHERE next_run_at < $2::timestamptz)::int AS overdue,
+    count(*) FILTER (WHERE next_run_at < $1::timestamptz)::int AS overdue,
     max(last_run_at)::timestamptz AS last_run_at
-FROM schedule_subscriptions WHERE workspace_id = $1
+FROM schedule_subscriptions WHERE $2::uuid IS NULL OR workspace_id = $2::uuid
 `
 
 type ScheduleHealthParams struct {
-	WorkspaceID   string
 	OverdueBefore pgtype.Timestamptz
+	WorkspaceID   pgtype.UUID
 }
 
 type ScheduleHealthRow struct {
@@ -144,7 +144,7 @@ type ScheduleHealthRow struct {
 }
 
 func (q *Queries) ScheduleHealth(ctx context.Context, arg ScheduleHealthParams) (ScheduleHealthRow, error) {
-	row := q.db.QueryRow(ctx, scheduleHealth, arg.WorkspaceID, arg.OverdueBefore)
+	row := q.db.QueryRow(ctx, scheduleHealth, arg.OverdueBefore, arg.WorkspaceID)
 	var i ScheduleHealthRow
 	err := row.Scan(&i.Schedules, &i.Overdue, &i.LastRunAt)
 	return i, err
@@ -152,16 +152,16 @@ func (q *Queries) ScheduleHealth(ctx context.Context, arg ScheduleHealthParams) 
 
 const stalledExecutions = `-- name: StalledExecutions :one
 SELECT count(*)::int FROM workflow_executions
-WHERE workspace_id = $1 AND status IN ('queued', 'running') AND created_at < $2
+WHERE ($1::uuid IS NULL OR workspace_id = $1::uuid) AND status IN ('queued', 'running') AND created_at < $2::timestamptz
 `
 
 type StalledExecutionsParams struct {
-	WorkspaceID string
-	CreatedAt   pgtype.Timestamptz
+	WorkspaceID pgtype.UUID
+	Before      pgtype.Timestamptz
 }
 
 func (q *Queries) StalledExecutions(ctx context.Context, arg StalledExecutionsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, stalledExecutions, arg.WorkspaceID, arg.CreatedAt)
+	row := q.db.QueryRow(ctx, stalledExecutions, arg.WorkspaceID, arg.Before)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err

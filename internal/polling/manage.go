@@ -63,7 +63,7 @@ func audit(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id, actio
 	if err := resource.Scan(id); err != nil {
 		return err
 	}
-	return q.AuditResource(ctx, dbsql.AuditResourceParams{WorkspaceID: actor.WorkspaceID, ActorID: actor.UserID, ResourceID: resource, Action: action})
+	return q.AuditResource(ctx, dbsql.AuditResourceParams{WorkspaceID: actor.WorkspaceID, ActorID: auth.UUID(actor.UserID), ResourceID: resource, Action: action})
 }
 
 type scheduleConfig struct {
