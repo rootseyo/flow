@@ -10,6 +10,7 @@ import {
   EyeOff,
   GitBranch,
   GitFork,
+  History,
   Globe2,
   Layers3,
   LayoutGrid,
@@ -28,6 +29,8 @@ import {
 import i18n from "./locale";
 import { Connections } from "./Connections";
 import { EventSources } from "./EventSources";
+import { Executions } from "./Executions";
+import { System } from "./System";
 import { api, ApiError, type Identity } from "./api/client";
 
 // The editor bundles React Flow, so load it only when it is opened.
@@ -43,6 +46,8 @@ type Page =
   | "connections"
   | "workflows"
   | "events"
+  | "executions"
+  | "system"
   | "error";
 export function App() {
   const [page, setPage] = useState<Page>("loading");
@@ -153,7 +158,11 @@ export function App() {
             ? "workflows"
             : page === "events"
               ? "event_sources"
-              : "signin",
+              : page === "executions"
+                ? "execution_history"
+                : page === "system"
+                  ? "system_health"
+                  : "signin",
   );
   return (
     <div className="shell">
@@ -173,7 +182,13 @@ export function App() {
               [
                 { page: "home", name: "overview", icon: LayoutGrid },
                 { page: "workflows", name: "workflows", icon: GitBranch },
+                {
+                  page: "executions",
+                  name: "execution_history",
+                  icon: History,
+                },
                 { page: "events", name: "event_sources", icon: Radio },
+                { page: "system", name: "system_health", icon: Activity },
                 ...(identity.role === "Administrator"
                   ? [{ page: "connections", name: "connections", icon: Plug }]
                   : []),
@@ -253,7 +268,9 @@ export function App() {
         <section
           className={
             "content" +
-            (page === "workflows" || page === "events" ? " wide" : "")
+            (page === "workflows" || page === "events" || page === "executions"
+              ? " wide"
+              : "")
           }
         >
           {page === "loading" || page === "error" ? (
@@ -263,6 +280,10 @@ export function App() {
             </div>
           ) : page === "connections" && identity?.role === "Administrator" ? (
             <Connections lang={lang} back={() => setPage("home")} />
+          ) : page === "executions" && identity ? (
+            <Executions lang={lang} back={() => setPage("home")} />
+          ) : page === "system" && identity ? (
+            <System lang={lang} back={() => setPage("home")} />
           ) : page === "events" && identity ? (
             <EventSources
               lang={lang}

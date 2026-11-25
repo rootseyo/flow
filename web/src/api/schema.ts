@@ -373,6 +373,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/executions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Executions across the workspace, newest first, 50 per page. */
+    get: operations["listExecutions"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/system/health": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Read-only operational checks: database, job queue and worker liveness (instance-wide), and executions, polling, schedules and connections of the caller's workspace. */
+    get: operations["systemHealth"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/executions/{id}": {
     parameters: {
       query?: never;
@@ -782,6 +816,57 @@ export interface components {
       /** Format: date-time */
       finishedAt?: string;
       nodes: components["schemas"]["NodeExecution"][];
+    };
+    ExecutionSummary: {
+      /** Format: uuid */
+      id: string;
+      /** Format: uuid */
+      workflowId: string;
+      workflowName: string;
+      version: number;
+      /** @enum {string} */
+      status: "queued" | "running" | "succeeded" | "failed";
+      errorCode?: string;
+      /** @description First node that failed */
+      failedNode?: string;
+      trigger: {
+        /** @enum {string} */
+        kind: "manual" | "event";
+        /** @description Empty once retention removed the event */
+        connector?: string;
+        type?: string;
+        /** @description Resource key such as DEV-12 or the schedule node id */
+        resource?: string;
+      };
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      startedAt?: string;
+      /** Format: date-time */
+      finishedAt?: string;
+    };
+    SystemHealth: {
+      /** @enum {string} */
+      status: "ok" | "warning" | "error";
+      /** Format: date-time */
+      checkedAt: string;
+      checks: {
+        /** @enum {string} */
+        name:
+          | "database"
+          | "queue"
+          | "executions"
+          | "polling"
+          | "schedules"
+          | "connections";
+        /** @enum {string} */
+        status: "ok" | "warning" | "error" | "disabled";
+        /** @description workers_offline, queue_backlog, executions_stalled, polling_disabled, polling_overdue, polling_failing, schedules_overdue, connections_unhealthy or connections_rate_limited */
+        reason?: string;
+        values: {
+          [key: string]: unknown;
+        };
+      }[];
     };
     NodeExecution: {
       nodeId: string;
@@ -1721,6 +1806,62 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  listExecutions: {
+    parameters: {
+      query?: {
+        status?: "queued" | "running" | "succeeded" | "failed";
+        workflowId?: string;
+        /** @description Opaque `next` value from the previous page */
+        cursor?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One page of execution summaries */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            items: components["schemas"]["ExecutionSummary"][];
+            /** @description Cursor for the next page; absent on the last page */
+            next?: string;
+          };
+        };
+      };
+      /** @description Unknown status */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  systemHealth: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Health report; status is the worst check status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SystemHealth"];
+        };
       };
     };
   };

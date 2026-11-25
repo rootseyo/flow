@@ -90,6 +90,7 @@ func (a *api) registerWorkflows(r chi.Router, service *workflow.Service) {
 			r.Get("/versions/{version}", h.version)
 			r.Post("/versions/{version}/executions", requireRole(runners, h.execute))
 		})
+		r.Get("/api/v1/executions", h.history)
 		r.With(validUUID("id", "execution_not_found")).Get("/api/v1/executions/{id}", h.execution)
 		r.With(validUUID("id", "execution_not_found")).Get("/api/v1/executions/{id}/events", h.events)
 	})
@@ -202,6 +203,21 @@ func (h workflowRoutes) saveDraft(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.SaveDraft(r.Context(), actor(r), chi.URLParam(r, "id"), body)
 	replyWorkflow(w, r, 200, data, err, "workflow_not_found")
+}
+
+func (h workflowRoutes) history(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	filter := workflow.HistoryFilter{Status: query.Get("status"), WorkflowID: query.Get("workflowId"), Cursor: query.Get("cursor")}
+	if filter.WorkflowID != "" && !uuidPattern.MatchString(filter.WorkflowID) {
+		problem(w, 422, "invalid_execution_filter")
+		return
+	}
+	data, err := h.service.History(r.Context(), actor(r).WorkspaceID, filter)
+	if errors.Is(err, workflow.ErrInvalidHistoryFilter) {
+		problem(w, 422, "invalid_execution_filter")
+		return
+	}
+	replyWorkflow(w, r, 200, data, err, "execution_not_found")
 }
 
 func (h workflowRoutes) executions(w http.ResponseWriter, r *http.Request) {

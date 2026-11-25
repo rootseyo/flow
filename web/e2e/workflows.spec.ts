@@ -124,5 +124,34 @@ test("build, validate, publish and run a workflow visually", async ({
   await expect(
     page.getByRole("button", { name: /Version 2 · Succeeded/ }),
   ).toBeVisible();
+
+  // The workspace execution history lists the run and opens its step results.
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("button", { name: "Executions" }).click();
+  await expect(page.getByRole("heading", { name: "Executions" })).toBeVisible();
+  await page.getByLabel("Status").selectOption("succeeded");
+  const row = page.locator("tr", { hasText: "Browser routing" }).first();
+  await expect(row).toContainText("Manual run");
+  await row.getByRole("button", { name: "Browser routing" }).click();
+  await expect(page.getByTestId("execution-status")).toHaveText("Succeeded");
+  await expect(
+    page.locator(".nodeResults li.succeeded", { hasText: "escalate" }),
+  ).toBeVisible();
+  // Other runs in this database failed; Browser routing has none.
+  await page
+    .getByRole("combobox", { name: "Workflows" })
+    .selectOption({ label: "Browser routing" });
+  await page.getByLabel("Status").selectOption("failed");
+  await expect(page.getByText("No executions yet.")).toBeVisible();
+  await page.getByLabel("Status").selectOption("");
+  await expect(page.locator("tbody tr")).not.toHaveCount(0);
+  await expect(page.locator("tbody")).not.toContainText("Incident routing");
+
+  // System health shows the running worker and the database.
+  await nav.getByRole("button", { name: "System health" }).click();
+  await expect(page.getByTestId("check-database")).toContainText("Healthy");
+  await expect(page.getByTestId("check-queue")).toContainText(
+    /Workers online\s*Yes/,
+  );
   expect(policyErrors).toEqual([]);
 });

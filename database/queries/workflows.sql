@@ -81,8 +81,8 @@ SELECT * FROM workflow_executions WHERE workspace_id = $1 AND workflow_id = $2
 ORDER BY created_at DESC, id DESC LIMIT 20;
 
 -- name: CreateEventExecution :one
-INSERT INTO workflow_executions (id, workspace_id, workflow_id, version, requested_by, job_id, input, event_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
+INSERT INTO workflow_executions (id, workspace_id, workflow_id, version, requested_by, job_id, input, event_id, trigger_kind)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'event') RETURNING *;
 
 -- name: GetActionAttempt :one
 SELECT * FROM workflow_action_attempts WHERE execution_id = $1 AND position = $2;
@@ -98,3 +98,21 @@ WHERE execution_id = $1 AND position = $2 RETURNING attempts;
 -- name: RecordActionOutcome :exec
 UPDATE workflow_action_attempts SET state = $3, last_error = $4, response = $5, updated_at = now()
 WHERE execution_id = $1 AND position = $2;
+
+-- name: ListWorkspaceExecutions :many
+SELECT x.id, x.workflow_id, w.name AS workflow_name, x.version, x.status, x.error_code,
+    x.created_at, x.started_at, x.finished_at, x.trigger_kind,
+    coalesce(e.connector, '')::text AS trigger_connector, coalesce(e.type, '')::text AS trigger_type,
+    coalesce(e.resource_key, '')::text AS trigger_resource,
+    coalesce((SELECT n.node_id FROM workflow_node_executions n
+        WHERE n.execution_id = x.id AND n.status = 'failed' ORDER BY n.position LIMIT 1), '')::text AS failed_node
+FROM workflow_executions x
+JOIN workflows w ON w.workspace_id = x.workspace_id AND w.id = x.workflow_id
+LEFT JOIN normalized_events e ON e.id = x.event_id
+WHERE x.workspace_id = $1
+  AND (sqlc.narg(status)::text IS NULL OR x.status = sqlc.narg(status)::text)
+  AND (sqlc.narg(workflow_id)::uuid IS NULL OR x.workflow_id = sqlc.narg(workflow_id)::uuid)
+  AND (sqlc.narg(before_created)::timestamptz IS NULL
+       OR (x.created_at, x.id) < (sqlc.narg(before_created)::timestamptz, sqlc.narg(before_id)::uuid))
+ORDER BY x.created_at DESC, x.id DESC
+LIMIT 51;

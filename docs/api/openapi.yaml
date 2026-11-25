@@ -410,6 +410,40 @@ paths:
               schema: {$ref: '#/components/schemas/Execution'}
         '404': {description: Version not found}
         '422': {description: Input is not a supported JSON object}
+  /api/v1/executions:
+    get:
+      operationId: listExecutions
+      description: Executions across the workspace, newest first, 50 per page.
+      security: [{session: []}]
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [queued, running, succeeded, failed]}}
+        - {name: workflowId, in: query, schema: {type: string, format: uuid}}
+        - {name: cursor, in: query, description: Opaque `next` value from the previous page, schema: {type: string}}
+      responses:
+        '200':
+          description: One page of execution summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/ExecutionSummary'}}
+                  next: {type: string, description: Cursor for the next page; absent on the last page}
+        '422': {description: Unknown status, malformed workflowId or cursor (invalid_execution_filter)}
+  /api/v1/system/health:
+    get:
+      operationId: systemHealth
+      description: >-
+        Read-only operational checks: database, job queue and worker liveness (instance-wide),
+        and executions, polling, schedules and connections of the caller's workspace.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Health report; status is the worst check status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SystemHealth'}
   /api/v1/executions/{id}:
     parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
     get:
@@ -817,6 +851,48 @@ components:
         startedAt: {type: string, format: date-time}
         finishedAt: {type: string, format: date-time}
         nodes: {type: array, items: {$ref: '#/components/schemas/NodeExecution'}}
+    ExecutionSummary:
+      type: object
+      required: [id, workflowId, workflowName, version, status, trigger, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        workflowId: {type: string, format: uuid}
+        workflowName: {type: string}
+        version: {type: integer}
+        status: {type: string, enum: [queued, running, succeeded, failed]}
+        errorCode: {type: string}
+        failedNode: {type: string, description: First node that failed}
+        trigger:
+          type: object
+          required: [kind]
+          properties:
+            kind: {type: string, enum: [manual, event]}
+            connector: {type: string, description: Empty once retention removed the event}
+            type: {type: string}
+            resource: {type: string, description: Resource key such as DEV-12 or the schedule node id}
+        createdAt: {type: string, format: date-time}
+        startedAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time}
+    SystemHealth:
+      type: object
+      required: [status, checkedAt, checks]
+      properties:
+        status: {type: string, enum: [ok, warning, error]}
+        checkedAt: {type: string, format: date-time}
+        checks:
+          type: array
+          items:
+            type: object
+            required: [name, status, values]
+            properties:
+              name: {type: string, enum: [database, queue, executions, polling, schedules, connections]}
+              status: {type: string, enum: [ok, warning, error, disabled]}
+              reason:
+                type: string
+                description: >-
+                  workers_offline, queue_backlog, executions_stalled, polling_disabled, polling_overdue,
+                  polling_failing, schedules_overdue, connections_unhealthy or connections_rate_limited
+              values: {type: object, additionalProperties: true}
     NodeExecution:
       type: object
       required: [nodeId, position, status, finishedAt]

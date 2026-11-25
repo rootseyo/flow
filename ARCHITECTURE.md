@@ -34,6 +34,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | internal/integrations | Registers connector node types (jira.trigger, Jira actions) with the workflow core and runs action handlers |
 | internal/workflow | DSL, registry, CEL, versions, drafts, execution worker |
 | internal/usage | API request metrics and error-to-status mapping |
+| internal/system | Read-only health checks (database, River queue and leader, executions, polling, schedules, connections) |
 | internal/server | HTTP API and SSE |
 | internal/queue | River client per process role |
 | database | Goose migrations, sqlc queries |
@@ -54,5 +55,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | server | yes | enqueue only | enqueue only |
 | worker | health only | yes | no |
 | poller | health only | no | yes |
+
+The System health page treats a live River leader as proof that a worker-capable process is running. A `poller`-only deployment also holds leadership, so a stopped `worker` shows up as a queue backlog warning rather than `workers_offline`.
 
 Decisions: docs/adr. Current gaps: docs/architecture/gap-analysis.md. Compliance: docs/compliance/atlassian.md.

@@ -18,6 +18,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
+	"github.com/BrightNetworks-kr/B-Flow/internal/system"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -42,6 +43,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	a.registerConnections(r, jira)
 	a.registerWorkflows(r, workflows)
 	a.registerIntegration(r, jira, events)
+	a.registerSystem(r, system.New(store.DB, events != nil && events.PollingEnabled()))
 	files := http.FileServerFS(assets)
 	r.Get("/", files.ServeHTTP)
 	r.Get("/assets/*", files.ServeHTTP)

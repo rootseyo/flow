@@ -65,4 +65,8 @@ func TestIntegrationMigrationPreservesData(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("reapply")
+	var trigger string
+	if err := p.QueryRow(ctx, `SELECT trigger_kind FROM workflow_executions WHERE id = '55555555-5555-5555-5555-555555555555'`).Scan(&trigger); err != nil || trigger != "manual" {
+		t.Fatalf("existing execution trigger kind %q: %v", trigger, err)
+	}
 }

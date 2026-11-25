@@ -847,3 +847,71 @@ fieldset.checks legend {
 .activation h2 {
   margin-bottom: 4px;
 }
+.status.succeeded,
+.status.ok {
+  color: #2f9e6e;
+}
+.status.failed,
+.status.error {
+  color: #c2413b;
+}
+.status.warning,
+.status.running,
+.status.queued {
+  color: #b7791f;
+}
+.status.disabled {
+  color: var(--muted);
+}
+tr.selectable {
+  cursor: pointer;
+}
+tr.selectable:hover,
+tr.selected {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+button.link:hover {
+  text-decoration: underline;
+}
+.filters select {
+  height: 36px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0 8px;
+}
+.loadMore {
+  margin-top: 12px;
+}
+.healthGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+.healthGrid .panel {
+  margin: 0;
+  border-top: 3px solid #2f9e6e;
+}
+.healthGrid .panel.warning {
+  border-top-color: #b7791f;
+}
+.healthGrid .panel.error {
+  border-top-color: #c2413b;
+}
+.healthGrid .panel.disabled {
+  border-top-color: var(--border);
+}
+.healthGrid .connectionHeader {
+  margin-bottom: 8px;
+}

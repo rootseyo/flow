@@ -246,6 +246,7 @@ type WorkflowExecution struct {
 	StartedAt   pgtype.Timestamptz
 	FinishedAt  pgtype.Timestamptz
 	EventID     pgtype.UUID
+	TriggerKind string
 }
 
 type WorkflowNodeExecution struct {

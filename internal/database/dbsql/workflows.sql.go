@@ -115,8 +115,8 @@ func (q *Queries) CreateActionAttempt(ctx context.Context, arg CreateActionAttem
 }
 
 const createEventExecution = `-- name: CreateEventExecution :one
-INSERT INTO workflow_executions (id, workspace_id, workflow_id, version, requested_by, job_id, input, event_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id
+INSERT INTO workflow_executions (id, workspace_id, workflow_id, version, requested_by, job_id, input, event_id, trigger_kind)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'event') RETURNING id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id, trigger_kind
 `
 
 type CreateEventExecutionParams struct {
@@ -157,6 +157,7 @@ func (q *Queries) CreateEventExecution(ctx context.Context, arg CreateEventExecu
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.EventID,
+		&i.TriggerKind,
 	)
 	return i, err
 }
@@ -186,7 +187,7 @@ func (q *Queries) CreateWorkflow(ctx context.Context, arg CreateWorkflowParams) 
 
 const createWorkflowExecution = `-- name: CreateWorkflowExecution :one
 INSERT INTO workflow_executions (id, workspace_id, workflow_id, version, requested_by, job_id, input)
-VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id
+VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id, trigger_kind
 `
 
 type CreateWorkflowExecutionParams struct {
@@ -225,6 +226,7 @@ func (q *Queries) CreateWorkflowExecution(ctx context.Context, arg CreateWorkflo
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.EventID,
+		&i.TriggerKind,
 	)
 	return i, err
 }
@@ -350,7 +352,7 @@ func (q *Queries) GetWorkflowDraft(ctx context.Context, arg GetWorkflowDraftPara
 }
 
 const getWorkflowExecution = `-- name: GetWorkflowExecution :one
-SELECT id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id FROM workflow_executions WHERE workspace_id = $1 AND id = $2
+SELECT id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id, trigger_kind FROM workflow_executions WHERE workspace_id = $1 AND id = $2
 `
 
 type GetWorkflowExecutionParams struct {
@@ -376,6 +378,7 @@ func (q *Queries) GetWorkflowExecution(ctx context.Context, arg GetWorkflowExecu
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.EventID,
+		&i.TriggerKind,
 	)
 	return i, err
 }
@@ -460,7 +463,7 @@ func (q *Queries) InterruptWorkflowExecution(ctx context.Context, arg InterruptW
 }
 
 const listWorkflowExecutions = `-- name: ListWorkflowExecutions :many
-SELECT id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id FROM workflow_executions WHERE workspace_id = $1 AND workflow_id = $2
+SELECT id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id, trigger_kind FROM workflow_executions WHERE workspace_id = $1 AND workflow_id = $2
 ORDER BY created_at DESC, id DESC LIMIT 20
 `
 
@@ -493,6 +496,7 @@ func (q *Queries) ListWorkflowExecutions(ctx context.Context, arg ListWorkflowEx
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.EventID,
+			&i.TriggerKind,
 		); err != nil {
 			return nil, err
 		}
@@ -574,8 +578,93 @@ func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([
 	return items, nil
 }
 
+const listWorkspaceExecutions = `-- name: ListWorkspaceExecutions :many
+SELECT x.id, x.workflow_id, w.name AS workflow_name, x.version, x.status, x.error_code,
+    x.created_at, x.started_at, x.finished_at, x.trigger_kind,
+    coalesce(e.connector, '')::text AS trigger_connector, coalesce(e.type, '')::text AS trigger_type,
+    coalesce(e.resource_key, '')::text AS trigger_resource,
+    coalesce((SELECT n.node_id FROM workflow_node_executions n
+        WHERE n.execution_id = x.id AND n.status = 'failed' ORDER BY n.position LIMIT 1), '')::text AS failed_node
+FROM workflow_executions x
+JOIN workflows w ON w.workspace_id = x.workspace_id AND w.id = x.workflow_id
+LEFT JOIN normalized_events e ON e.id = x.event_id
+WHERE x.workspace_id = $1
+  AND ($2::text IS NULL OR x.status = $2::text)
+  AND ($3::uuid IS NULL OR x.workflow_id = $3::uuid)
+  AND ($4::timestamptz IS NULL
+       OR (x.created_at, x.id) < ($4::timestamptz, $5::uuid))
+ORDER BY x.created_at DESC, x.id DESC
+LIMIT 51
+`
+
+type ListWorkspaceExecutionsParams struct {
+	WorkspaceID   string
+	Status        pgtype.Text
+	WorkflowID    pgtype.UUID
+	BeforeCreated pgtype.Timestamptz
+	BeforeID      pgtype.UUID
+}
+
+type ListWorkspaceExecutionsRow struct {
+	ID               string
+	WorkflowID       string
+	WorkflowName     string
+	Version          int32
+	Status           string
+	ErrorCode        string
+	CreatedAt        pgtype.Timestamptz
+	StartedAt        pgtype.Timestamptz
+	FinishedAt       pgtype.Timestamptz
+	TriggerKind      string
+	TriggerConnector string
+	TriggerType      string
+	TriggerResource  string
+	FailedNode       string
+}
+
+func (q *Queries) ListWorkspaceExecutions(ctx context.Context, arg ListWorkspaceExecutionsParams) ([]ListWorkspaceExecutionsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceExecutions,
+		arg.WorkspaceID,
+		arg.Status,
+		arg.WorkflowID,
+		arg.BeforeCreated,
+		arg.BeforeID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWorkspaceExecutionsRow
+	for rows.Next() {
+		var i ListWorkspaceExecutionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkflowID,
+			&i.WorkflowName,
+			&i.Version,
+			&i.Status,
+			&i.ErrorCode,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.TriggerKind,
+			&i.TriggerConnector,
+			&i.TriggerType,
+			&i.TriggerResource,
+			&i.FailedNode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockWorkflowExecution = `-- name: LockWorkflowExecution :one
-SELECT id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id FROM workflow_executions WHERE id = $1 AND job_id = $2 FOR UPDATE
+SELECT id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id, trigger_kind FROM workflow_executions WHERE id = $1 AND job_id = $2 FOR UPDATE
 `
 
 type LockWorkflowExecutionParams struct {
@@ -601,6 +690,7 @@ func (q *Queries) LockWorkflowExecution(ctx context.Context, arg LockWorkflowExe
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.EventID,
+		&i.TriggerKind,
 	)
 	return i, err
 }

@@ -96,7 +96,9 @@ Workflow and UI
 - [x] Jira action nodes (update, transition, comment) with recorded attempts, reconciliation of uncertain or interrupted writes, 429 snooze, self-caused change suppression and a per-issue loop limit. Verified by TestJiraActions (500 after apply, 503 before apply, crash after write, permanent failure, 429, loop limit, manual run) and in the browser.
 - [x] Scheduled trigger (`core.schedule`) with one run per tick under concurrent dispatchers, no replay of missed ticks, and operation without a credential key; daily retention of events, write records, polling runs and usage counters. Verified by TestScheduleTrigger.
 - [ ] Jira create-issue action (needs a reconciliation strategy).
-- [ ] Executions page, system health, Administration pages.
+- [x] Executions page: workspace-wide history (newest first, 50 per page with an opaque keyset cursor, status and workflow filters), trigger kind kept after event retention, first failed step, and per-step detail that follows a running execution. Verified by TestExecutionHistoryAndHealth and in the browser.
+- [x] System health page and `GET /api/v1/system/health`: database latency and schema version; River backlog, retries, discards and worker liveness (a live River leader); stalled executions; late or failing polling streams; late schedules; unhealthy or rate-limited connections. Verified by TestExecutionHistoryAndHealth (no worker → workers_offline, stalled run → warning, worker started → online) and in the browser.
+- [ ] Administration pages (users and roles, retention settings).
 
 Operations
 - [x] Corporate proxy (CONNECT with Basic credentials, NO_PROXY) and custom CA support; verified against a local authenticating proxy and a TLS server with a private CA; untrusted certificates and non-proxy private addresses stay rejected.

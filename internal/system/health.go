@@ -1,0 +1,219 @@
+// Package system reports operational health for the administration UI:
+// database, job queue, worker liveness, executions, polling, schedules and
+// connections. Every check is read-only.
+package system
+
+import (
+	"context"
+	"time"
+
+	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	OK      = "ok"
+	Warning = "warning"
+	Error   = "error"
+	Off     = "disabled"
+)
+
+// Thresholds. Overdue windows are wider than the dispatch periods (15 s for
+// schedules and polling) so a single slow cycle is not reported.
+var (
+	BacklogWarning  = 5 * time.Minute
+	StalledAfter    = time.Hour
+	PollingOverdue  = 5 * time.Minute
+	ScheduleOverdue = 2 * time.Minute
+)
+
+type Check struct {
+	Name   string         `json:"name"`
+	Status string         `json:"status"`
+	Reason string         `json:"reason,omitempty"`
+	Values map[string]any `json:"values"`
+}
+
+type Health struct {
+	Status    string    `json:"status"`
+	CheckedAt time.Time `json:"checkedAt"`
+	Checks    []Check   `json:"checks"`
+}
+
+type Service struct {
+	pool *pgxpool.Pool
+	// Polling reports whether polling triggers can run (a credential key is configured).
+	Polling bool
+}
+
+func New(pool *pgxpool.Pool, polling bool) *Service { return &Service{pool: pool, Polling: polling} }
+
+// Health runs every check. A failing check is reported, not returned as an
+// error, except when the database itself cannot be queried.
+func (s *Service) Health(ctx context.Context, workspace string) (Health, error) {
+	now := time.Now()
+	report := Health{Status: OK, CheckedAt: now}
+	checks := []func(context.Context, string, time.Time) (Check, error){
+		s.database, s.queue, s.executions, s.polling, s.schedules, s.connections,
+	}
+	for _, check := range checks {
+		c, err := check(ctx, workspace, now)
+		if err != nil {
+			return Health{}, err
+		}
+		report.Checks = append(report.Checks, c)
+		report.Status = worst(report.Status, c.Status)
+	}
+	return report, nil
+}
+
+func worst(a, b string) string {
+	rank := map[string]int{Off: 0, OK: 0, Warning: 1, Error: 2}
+	if rank[b] > rank[a] {
+		return b
+	}
+	return a
+}
+
+func (s *Service) database(ctx context.Context, _ string, _ time.Time) (Check, error) {
+	start := time.Now()
+	var version int64
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce(max(version_id), 0) FROM schema_migrations WHERE is_applied`).Scan(&version); err != nil {
+		return Check{}, err
+	}
+	return Check{Name: "database", Status: OK, Values: map[string]any{
+		"latencyMs": time.Since(start).Milliseconds(), "schemaVersion": version,
+	}}, nil
+}
+
+// queue inspects River. Jobs are instance-wide; they carry no workspace data here.
+func (s *Service) queue(ctx context.Context, _ string, now time.Time) (Check, error) {
+	var available, running, retryable, scheduled, discarded int64
+	var oldest pgtype.Timestamptz
+	if err := s.pool.QueryRow(ctx, `SELECT
+		count(*) FILTER (WHERE state = 'available'),
+		count(*) FILTER (WHERE state = 'running'),
+		count(*) FILTER (WHERE state = 'retryable'),
+		count(*) FILTER (WHERE state = 'scheduled'),
+		count(*) FILTER (WHERE state = 'discarded' AND finalized_at > now() - interval '24 hours'),
+		min(scheduled_at) FILTER (WHERE state = 'available')
+		FROM river_job`).Scan(&available, &running, &retryable, &scheduled, &discarded, &oldest); err != nil {
+		return Check{}, err
+	}
+	// A started worker client keeps renewing River's leadership; no live leader
+	// means no worker, poller or scheduler process is running.
+	var leader bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM river_leader WHERE expires_at > now())`).Scan(&leader); err != nil {
+		return Check{}, err
+	}
+	c := Check{Name: "queue", Status: OK, Values: map[string]any{
+		"workersOnline": leader, "available": available, "running": running, "retryable": retryable,
+		"scheduled": scheduled, "discarded24h": discarded,
+	}}
+	if oldest.Valid {
+		age := max(now.Sub(oldest.Time), 0)
+		c.Values["oldestWaitingSeconds"] = int64(age.Seconds())
+		if age > BacklogWarning {
+			c.Status, c.Reason = Warning, "queue_backlog"
+		}
+	}
+	if !leader {
+		c.Status, c.Reason = Error, "workers_offline"
+	}
+	return c, nil
+}
+
+func (s *Service) executions(ctx context.Context, workspace string, now time.Time) (Check, error) {
+	q := dbsql.New(s.pool)
+	counts, err := q.ExecutionStatusCounts(ctx, dbsql.ExecutionStatusCountsParams{WorkspaceID: workspace, CreatedAt: ts(now.Add(-24 * time.Hour))})
+	if err != nil {
+		return Check{}, err
+	}
+	values := map[string]any{"queued": 0, "running": 0, "succeeded": 0, "failed": 0}
+	for _, row := range counts {
+		values[row.Status] = row.Executions
+	}
+	stalled, err := q.StalledExecutions(ctx, dbsql.StalledExecutionsParams{WorkspaceID: workspace, CreatedAt: ts(now.Add(-StalledAfter))})
+	if err != nil {
+		return Check{}, err
+	}
+	values["stalled"] = stalled
+	c := Check{Name: "executions", Status: OK, Values: values}
+	if stalled > 0 {
+		c.Status, c.Reason = Warning, "executions_stalled"
+	}
+	return c, nil
+}
+
+func (s *Service) polling(ctx context.Context, workspace string, now time.Time) (Check, error) {
+	if !s.Polling {
+		return Check{Name: "polling", Status: Off, Reason: "polling_disabled", Values: map[string]any{}}, nil
+	}
+	row, err := dbsql.New(s.pool).PollingHealth(ctx, dbsql.PollingHealthParams{WorkspaceID: workspace, OverdueBefore: ts(now.Add(-PollingOverdue))})
+	if err != nil {
+		return Check{}, err
+	}
+	c := Check{Name: "polling", Status: OK, Values: map[string]any{
+		"streams": row.Streams, "active": row.Active, "paused": row.Paused, "failing": row.Failing,
+		"overdue": row.Overdue, "lastSuccessAt": optional(row.LastSuccessAt),
+	}}
+	switch {
+	case row.Overdue > 0:
+		c.Status, c.Reason = Warning, "polling_overdue"
+	case row.Failing > 0:
+		c.Status, c.Reason = Warning, "polling_failing"
+	}
+	return c, nil
+}
+
+func (s *Service) schedules(ctx context.Context, workspace string, now time.Time) (Check, error) {
+	row, err := dbsql.New(s.pool).ScheduleHealth(ctx, dbsql.ScheduleHealthParams{WorkspaceID: workspace, OverdueBefore: ts(now.Add(-ScheduleOverdue))})
+	if err != nil {
+		return Check{}, err
+	}
+	c := Check{Name: "schedules", Status: OK, Values: map[string]any{
+		"schedules": row.Schedules, "overdue": row.Overdue, "lastRunAt": optional(row.LastRunAt),
+	}}
+	if row.Overdue > 0 {
+		c.Status, c.Reason = Warning, "schedules_overdue"
+	}
+	return c, nil
+}
+
+func (s *Service) connections(ctx context.Context, workspace string, now time.Time) (Check, error) {
+	rows, err := dbsql.New(s.pool).ConnectionHealth(ctx, workspace)
+	if err != nil {
+		return Check{}, err
+	}
+	unhealthy, limited := 0, 0
+	for _, row := range rows {
+		if row.RateLimitedUntil.Valid && row.RateLimitedUntil.Time.After(now) {
+			limited++
+		}
+		switch row.Status {
+		case "CONNECTED", "CONFIGURATION_REQUIRED", "RATE_LIMITED":
+		default:
+			unhealthy++
+		}
+	}
+	c := Check{Name: "connections", Status: OK, Values: map[string]any{
+		"connections": len(rows), "unhealthy": unhealthy, "rateLimited": limited,
+	}}
+	switch {
+	case unhealthy > 0:
+		c.Status, c.Reason = Warning, "connections_unhealthy"
+	case limited > 0:
+		c.Status, c.Reason = Warning, "connections_rate_limited"
+	}
+	return c, nil
+}
+
+func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
+
+func optional(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	return &t.Time
+}
