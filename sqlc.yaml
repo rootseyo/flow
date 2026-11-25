@@ -1,0 +1,13 @@
+version: '2'
+sql:
+  - engine: postgresql
+    schema: database/migrations
+    queries: database/queries
+    gen:
+      go:
+        package: dbsql
+        out: internal/database/dbsql
+        sql_package: pgx/v5
+        overrides:
+          - db_type: uuid
+            go_type: string

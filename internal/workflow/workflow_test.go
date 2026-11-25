@@ -1,0 +1,180 @@
+package workflow
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// runInMemory follows the worker's step semantics without PostgreSQL.
+func runInMemory(t *testing.T, document string, input string) ([]string, map[string]string, map[string]string) {
+	t.Helper()
+	plan, err := compile(json.RawMessage(document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := asCELValue([]byte(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := checkpoint{plan: plan, input: value.(map[string]any), rawInput: json.RawMessage(input), results: map[string]nodeResult{}}
+	order := []string{}
+	statuses, outputs := map[string]string{}, map[string]string{}
+	for run.next < len(plan) {
+		node := plan[run.next]
+		status, output, branch, code := skipped, json.RawMessage(nil), "", ""
+		if run.shouldRun(node) {
+			output, branch, code = run.evaluate(context.Background(), node)
+			status = succeeded
+			if code != "" {
+				status = failed
+			}
+		}
+		if err := run.addResult(node.id, status, branch, output); err != nil {
+			t.Fatal(err)
+		}
+		order = append(order, node.id)
+		statuses[node.id], outputs[node.id] = status+code, string(output)
+		run.next++
+		if status == failed {
+			break
+		}
+	}
+	return order, statuses, outputs
+}
+
+const branching = `{
+  "schemaVersion": 1,
+  "nodes": [
+    {"id": "start", "type": "core.trigger", "config": {}},
+    {"id": "urgent", "type": "core.condition", "config": {"expression": "input.priority == 'High'"}},
+    {"id": "escalate", "type": "core.transform", "config": {"expression": "{'queue': 'oncall', 'key': input.key}"}},
+    {"id": "backlog", "type": "core.transform", "config": {"expression": "{'queue': 'triage', 'key': input.key}"}},
+    {"id": "labels", "type": "core.forEach", "config": {"items": "input.labels", "expression": "item + '-' + string(index)", "maxItems": 5}},
+    {"id": "summary", "type": "core.transform", "config": {"expression": "{'routed': has(nodes.escalate) ? nodes.escalate.queue : nodes.backlog.queue, 'labels': nodes.labels}"}}
+  ],
+  "edges": [
+    {"from": "start", "to": "urgent"},
+    {"from": "urgent", "to": "escalate", "when": "true"},
+    {"from": "urgent", "to": "backlog", "when": "false"},
+    {"from": "escalate", "to": "labels"},
+    {"from": "backlog", "to": "labels"},
+    {"from": "labels", "to": "summary"}
+  ]
+}`
+
+func TestBranchingExecution(t *testing.T) {
+	order, statuses, outputs := runInMemory(t, branching, `{"key": "OPS-1", "priority": "High", "labels": ["a", "b"], "count": 9007199254740993}`)
+	if got := strings.Join(order, ","); got != "start,urgent,escalate,backlog,labels,summary" {
+		t.Fatalf("unexpected order %s", got)
+	}
+	want := map[string]string{"start": succeeded, "urgent": succeeded, "escalate": succeeded, "backlog": skipped, "labels": succeeded, "summary": succeeded}
+	for id, status := range want {
+		if statuses[id] != status {
+			t.Errorf("%s: got %s want %s", id, statuses[id], status)
+		}
+	}
+	if !strings.Contains(outputs["start"], "9007199254740993") {
+		t.Errorf("trigger output lost integer precision: %s", outputs["start"])
+	}
+	if outputs["urgent"] != "true" || outputs["summary"] != `{"labels":["a-0","b-1"],"routed":"oncall"}` {
+		t.Errorf("unexpected outputs %v", outputs)
+	}
+
+	_, statuses, outputs = runInMemory(t, branching, `{"key": "OPS-2", "priority": "Low", "labels": []}`)
+	if statuses["escalate"] != skipped || statuses["backlog"] != succeeded || outputs["summary"] != `{"labels":[],"routed":"triage"}` {
+		t.Fatalf("false branch: %v %v", statuses, outputs)
+	}
+}
+
+func TestSkippedPropagation(t *testing.T) {
+	document := `{"schemaVersion": 1, "nodes": [
+	  {"id": "start", "type": "core.trigger", "config": {}},
+	  {"id": "gate", "type": "core.condition", "config": {"expression": "false"}},
+	  {"id": "a", "type": "core.transform", "config": {"expression": "1"}},
+	  {"id": "b", "type": "core.transform", "config": {"expression": "nodes.a + 1"}}
+	], "edges": [
+	  {"from": "start", "to": "gate"}, {"from": "gate", "to": "a", "when": "true"}, {"from": "a", "to": "b"}
+	]}`
+	_, statuses, _ := runInMemory(t, document, `{}`)
+	if statuses["a"] != skipped || statuses["b"] != skipped {
+		t.Fatalf("downstream of an untaken branch must be skipped: %v", statuses)
+	}
+}
+
+func TestRuntimeFailures(t *testing.T) {
+	items := make([]string, 200)
+	for i := range items {
+		items[i] = fmt.Sprint(i)
+	}
+	big := `{"items": [` + strings.Join(items, ",") + `]}`
+	cases := map[string]struct{ node, input, code string }{
+		"loop limit":   {`{"id": "n", "type": "core.forEach", "config": {"items": "input.items", "expression": "item", "maxItems": 3}}`, `{"items": [1, 2, 3, 4]}`, "loop_limit_exceeded"},
+		"cost budget":  {`{"id": "n", "type": "core.transform", "config": {"expression": "input.items.map(x, input.items.map(y, x * y))"}}`, big, "expression_budget_exceeded"},
+		"missing key":  {`{"id": "n", "type": "core.transform", "config": {"expression": "input.absent"}}`, `{}`, "expression_failed"},
+		"dynamic bool": {`{"id": "n", "type": "core.condition", "config": {"expression": "input.flag"}}`, `{"flag": "yes"}`, "expression_failed"},
+		"loop items":   {`{"id": "n", "type": "core.forEach", "config": {"items": "input.items", "expression": "item", "maxItems": 3}}`, `{"items": "abc"}`, "expression_failed"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			document := `{"schemaVersion": 1, "nodes": [{"id": "start", "type": "core.trigger", "config": {}}, ` + tc.node + `], "edges": [{"from": "start", "to": "n"}]}`
+			_, statuses, _ := runInMemory(t, document, tc.input)
+			if statuses["n"] != failed+tc.code {
+				t.Fatalf("got %q want %q", statuses["n"], failed+tc.code)
+			}
+		})
+	}
+}
+
+func TestValidation(t *testing.T) {
+	trigger := `{"id": "start", "type": "core.trigger", "config": {}}`
+	transform := func(id, expression string) string {
+		return fmt.Sprintf(`{"id": %q, "type": "core.transform", "config": {"expression": %q}}`, id, expression)
+	}
+	doc := func(nodes []string, edges string) string {
+		return `{"schemaVersion": 1, "nodes": [` + strings.Join(nodes, ",") + `], "edges": [` + edges + `]}`
+	}
+	cases := map[string]struct{ document, message string }{
+		"not json":       {`{`, "invalid workflow JSON"},
+		"schema version": {`{"schemaVersion": 2, "nodes": [], "edges": []}`, "schemaVersion"},
+		"no trigger":     {doc([]string{transform("a", "1")}, ``), "exactly one trigger"},
+		"two triggers":   {doc([]string{trigger, `{"id": "again", "type": "core.trigger", "config": {}}`}, `{"from": "start", "to": "again"}`), "exactly one trigger"},
+		"duplicate id":   {doc([]string{trigger, transform("start", "1")}, ``), "duplicate node ID"},
+		"unknown type":   {doc([]string{trigger, `{"id": "x", "type": "jira.delete", "config": {}}`}, `{"from": "start", "to": "x"}`), "unknown node type"},
+		"extra config":   {doc([]string{trigger, `{"id": "x", "type": "core.transform", "config": {"expression": "1", "other": 1}}`}, `{"from": "start", "to": "x"}`), "node \"x\""},
+		"cel syntax":     {doc([]string{trigger, transform("x", "1 +")}, `{"from": "start", "to": "x"}`), "node \"x\""},
+		"cel variable":   {doc([]string{trigger, transform("x", "secrets.token")}, `{"from": "start", "to": "x"}`), "undeclared reference"},
+		"condition type": {doc([]string{trigger, `{"id": "x", "type": "core.condition", "config": {"expression": "'yes'"}}`}, `{"from": "start", "to": "x"}`), "must return bool"},
+		"disconnected":   {doc([]string{trigger, transform("x", "1")}, ``), "disconnected"},
+		"unknown edge":   {doc([]string{trigger}, `{"from": "start", "to": "ghost"}`), "unknown node"},
+		"into trigger":   {doc([]string{trigger, transform("x", "1")}, `{"from": "start", "to": "x"}, {"from": "x", "to": "start"}`), "invalid edge"},
+		"bad branch":     {doc([]string{trigger, transform("x", "1"), transform("y", "2")}, `{"from": "start", "to": "x"}, {"from": "x", "to": "y", "when": "true"}`), "cannot emit branch"},
+		"duplicate edge": {doc([]string{trigger, transform("x", "1")}, `{"from": "start", "to": "x"}, {"from": "start", "to": "x"}`), "duplicate edge"},
+		"cycle": {doc([]string{trigger, transform("x", "1"), transform("y", "2")},
+			`{"from": "start", "to": "x"}, {"from": "x", "to": "y"}, {"from": "y", "to": "x"}`), "cycle"},
+		"loop maximum": {doc([]string{trigger, `{"id": "x", "type": "core.forEach", "config": {"items": "[]", "expression": "item", "maxItems": 51}}`}, `{"from": "start", "to": "x"}`), "node \"x\""},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := Validate(json.RawMessage(tc.document))
+			if _, ok := err.(ValidationError); !ok || !strings.Contains(err.Error(), tc.message) {
+				t.Fatalf("got %v, want ValidationError containing %q", err, tc.message)
+			}
+		})
+	}
+	if err := Validate(json.RawMessage(branching)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOutputLimits(t *testing.T) {
+	document := `{"schemaVersion": 1, "nodes": [{"id": "start", "type": "core.trigger", "config": {}},
+	  {"id": "n", "type": "core.transform", "config": {"expression": "input.s + input.s"}}], "edges": [{"from": "start", "to": "n"}]}`
+	input := `{"s": "` + strings.Repeat("x", 40<<10) + `"}`
+	_, statuses, _ := runInMemory(t, document, input)
+	if statuses["n"] != failed+errOutput.Error() {
+		t.Fatalf("got %q", statuses["n"])
+	}
+}

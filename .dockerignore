@@ -1,0 +1,7 @@
+.git
+.env
+.secrets
+bin
+web/node_modules
+web/dist
+test-results

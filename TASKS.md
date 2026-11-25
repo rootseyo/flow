@@ -1,0 +1,120 @@
+# Delivery tracker
+
+## Phase 1 — foundation
+
+- [x] Initialize the monorepo and document the architecture and implementation sequence.
+- [x] Pin runtime dependencies and base-image indexes. Include license texts and River source notice.
+- [x] Embed the bilingual React setup, login and workspace overview in the Go binary.
+- [x] Define the OpenAPI contract, generate frontend types and generate sqlc queries.
+- [x] Apply Goose and River migrations under one PostgreSQL advisory lock.
+- [x] Verify concurrent migrations and first-admin setup with a restricted database owner.
+- [x] Verify Argon2id, rate-limit windows, cross-origin rejection, session revocation and expiration.
+- [x] Verify session persistence across an HTTP-server and actual PostgreSQL restart.
+- [x] Start a River worker, run the session cleanup job and confirm database effects.
+- [x] Run the compiled native executable and complete first setup, sign-in, reload and sign-out in Chrome.
+- [x] Build static Linux AMD64 and ARM64 executables and assemble local distroless image archives.
+- [x] Validate both archives with crane validate and validate the Compose configuration.
+- [x] Align the Go module, documentation and image metadata with BrightNetworks-kr/B-Flow.
+- [x] Define a GitHub Actions workflow that runs the build, PostgreSQL and Chromium integration tests, and Compose smoke test.
+- [ ] Run the Dockerfile build and two-container restart smoke test on a machine with a Docker daemon.
+
+## Verification record
+
+2026-11-25, macOS ARM64. The native executable and Linux image binaries used Go 1.27.4. Race-enabled Go tests, go vet, sqlc vet, TypeScript, Vite, ESLint, Vitest, Playwright and npm audit passed. Integration tests created disposable PostgreSQL 18.4 clusters. The packaged Compose database uses PostgreSQL 18.6. Browser tests exercised the real server and database. Frontend component tests used mocked HTTP responses.
+
+Compose configuration validation passed. Docker Desktop was detected during the follow-up run. The local shell could not connect to its Docker socket. The two image archives use verified upstream distroless layers and cross-compiled application binaries. Neither a Dockerfile build nor execution of these Linux images was verified by a Docker daemon here. Run make compose-test to close this acceptance gate.
+
+The canonical repository is BrightNetworks-kr/B-Flow. The GitHub Actions workflow passed actionlint locally. The workspace Git configuration is read-only in this session, so origin is pending. The first push and hosted workflow run are pending.
+
+## Phase 2 — Jira Cloud connector
+
+- [x] Add workspace-scoped connection CRUD, optimistic revisions and administrative audit entries.
+- [x] Encrypt credentials with AES-256-GCM and bind ciphertext to its workspace and connection.
+- [x] Use canonical Jira Cloud hosts and verify destination addresses before dialing.
+- [x] Implement account, scoped account and service account tokens and connection tests.
+- [x] Implement issue retrieval, enhanced JQL search, create and edit, validated transitions and ADF comments.
+- [x] Add metadata retrieval, a five-minute cache for unfiltered resources, and explicit refresh.
+- [x] Add the English and Korean connections screens and generate the OpenAPI and SQL bindings.
+- [ ] Verify the connector with an approved Jira Cloud test tenant.
+- [ ] Review the authentication approach and applicable Atlassian terms before distributed customer use.
+- [ ] Run the Jira secret overlay with a real Compose installation.
+
+The PostgreSQL integration suite uses a local HTTPS Jira mock. It checks authentication routes, tenant isolation, token redaction, encrypted persistence, metadata refresh, issue operations, transition validation and Retry-After. The Chrome tests exercise setup and connection management with real BrightFlow HTTP handlers. The Compose configurations passed validation. The current Docker socket is inaccessible from this session.
+
+## Phase 3 — workflow engine
+
+- [x] Define the versioned workflow JSON Schema and a registry of node types with configuration schemas and branches.
+- [x] Validate graphs for a single trigger, reachability, cycles, duplicate edges and declared branches.
+- [x] Evaluate condition, transform and bounded forEach nodes with CEL cost, time, depth and size limits.
+- [x] Publish immutable versions with optimistic base-version conflicts and audit entries.
+- [x] Pin each execution to its requested version and enqueue it with River in the same transaction.
+- [x] Checkpoint one node per transaction and resume retried or rescued jobs at the first unrecorded node.
+- [x] Expose schema, validation, workflow, version, execution and execution-detail endpoints and generate frontend types.
+- [ ] Add side-effecting connector nodes with idempotent retries (Phase 5).
+
+Unit tests cover branching, merging, skip propagation, runtime limits and 17 validation failures. The PostgreSQL integration test creates a branching workflow over HTTP. It queues a version 1 run, publishes version 2 before a worker starts and confirms that the run uses version 1. It covers both branches and a loop-limit failure. It injects a failure while the final node is stored and restarts the worker. The earlier node records stay unchanged and the run finishes on the next attempt. A run whose job was removed is reported as interrupted.
+
+## Phase 4 — visual editor
+
+- [x] Add a React Flow canvas with branch handles, drag, connect, delete and an inspector for keyboard editing.
+- [x] Render node configuration forms from the registry's JSON Schema, including required fields, limits and defaults.
+- [x] Store one shared draft per workflow with optimistic revisions. Invalid drafts are kept and report the validation problem.
+- [x] Store layout metadata with drafts and published versions. Publishing removes the matching draft.
+- [x] Run a published version from the editor, list recent executions and show per-node results on the canvas and in a detail panel.
+- [x] Stream execution snapshots over Server-Sent Events with stream caps, heartbeats and write deadlines.
+- [x] Load the editor on demand and add English and Korean text.
+
+The PostgreSQL integration test covers draft creation, conflicting saves, invalid layouts and drafts, stale draft revisions on publish, layout persistence, the execution list and the event stream. In Chrome, the Playwright test creates a workflow on the canvas. It adds a condition and two branch transforms and sees the server's validation detail for an empty expression. It drags a step, saves the draft, validates and publishes. It runs the published version and follows the live result. It checks the skipped and succeeded steps on the canvas and the stored layout, and confirms that the page logs no Content Security Policy violations. Vitest covers the graph model, renaming, connection rules and the schema form.
+
+## Integration platform (strategy update 2026-11-25)
+
+Architecture review
+- [x] Analyze the workspace and write the gap analysis (docs/architecture/gap-analysis.md).
+- [x] Verify Atlassian sources for service account OAuth, API token policy, 3LO, enhanced search and rate limits; record the compliance checklist.
+- [x] Write ADRs 0005–0011 and AGENTS.md, SPEC.md, ARCHITECTURE.md; update plan, READMEs, SECURITY and CHANGELOG.
+- [x] Replace the Apache-2.0 licence statements with an all-rights-reserved notice pending legal review. Nothing had been published.
+- [ ] Legal review of the licence and Atlassian terms; written Atlassian confirmation for distributed use of service account client credentials.
+
+Authentication and connections
+- [x] AuthProvider interface; legacy tokens as a static provider labelled internal use only.
+- [x] Service account OAuth 2.0 client credentials: token request, `expires_in`-based renewal, encrypted cache, cross-process single flight, invalidation and retry on 401.
+- [x] Connection status, last test/success/error, account time zone, event mode (polling only), usage metrics.
+- [ ] OAuth 3LO (planned, needs broker design).
+- [ ] Verify with an approved Jira Cloud test tenant.
+
+Polling, events and routing
+- [x] Shared polling streams with leases, overlap window, time-zone-aware JQL windows, pagination, truncation and atomic checkpoints.
+- [x] Snapshot-based change detection, normalized events, deduplication keys, event deliveries.
+- [x] Backoff with jitter, `Retry-After` pause per connection, stream failure tracking and run history.
+- [x] `jira.trigger` node, activation with confirmation for historical sync, Test JQL preview.
+- [x] Poller role and River dispatcher; restart resumes from the checkpoint.
+- [ ] Changelog-based change events, comment events, `RateLimit-*` header handling, circuit breaker.
+- [ ] Webhook gateway and hybrid mode (Phase 6).
+
+Workflow and UI
+- [x] Connections UI with OAuth, status and compliance notices; trigger configuration with connection picker, event checkboxes and Test JQL; activation panel; Event sources page (streams, runs, events, API usage); side navigation.
+- [x] Jira action nodes (update, transition, comment) with recorded attempts, reconciliation of uncertain or interrupted writes, 429 snooze, self-caused change suppression and a per-issue loop limit. Verified by TestJiraActions (500 after apply, 503 before apply, crash after write, permanent failure, 429, loop limit, manual run) and in the browser.
+- [x] Scheduled trigger (`core.schedule`) with one run per tick under concurrent dispatchers, no replay of missed ticks, and operation without a credential key; daily retention of events, write records, polling runs and usage counters. Verified by TestScheduleTrigger.
+- [ ] Jira create-issue action (needs a reconciliation strategy).
+- [ ] Executions page, system health, Administration pages.
+
+Operations
+- [x] Corporate proxy (CONNECT with Basic credentials, NO_PROXY) and custom CA support; verified against a local authenticating proxy and a TLS server with a private CA; untrusted certificates and non-proxy private addresses stay rejected.
+- [ ] Docker daemon verification: two-container restart, image layer and secret scan, AMD64/ARM64 images.
+
+### Verification record
+
+2026-11-25, macOS ARM64, PostgreSQL 18.4 disposable clusters, Chrome. A mock Jira serves the Atlassian token endpoint and the Jira API on the real hostnames through the SSRF-safe client.
+
+- Authentication: invalid client secret → AUTHENTICATION_FAILED; correction → CONNECTED with account time zone; access token stored encrypted; 16 concurrent requests from two service instances with cold caches → one token request; revoked token → one new token and a successful retry; 403 → PERMISSION_DENIED; no response contains the secret.
+- Polling: issues created after activation detected, older issues ignored; two issues with the same timestamp across pages of two; overlapping windows produce no duplicates; two status changes between polls reported as one To Do → Done change and a transition event; priority-only subscriptions receive only the priority change; an issue hidden by index delay is found by the next overlapping poll; a failing second page commits nothing and the next poll recovers; HTTP 429 sets RATE_LIMITED, pauses the connection for Retry-After and is counted; River dispatcher and workers resume from the checkpoint after a restart without repeated events or deliveries; routed executions receive the event envelope.
+- Administration: Test JQL, shared stream with two subscriptions, Poll now, checkpoint reset requires confirmation, deactivation pauses an idle stream, historical sync requires confirmation.
+- Migration: Phase 4 data survives upgrade to schema 5, rollback to 4 and re-apply.
+- Browser: create a workflow, switch the trigger to the Jira polling trigger, choose the connection, Test JQL, publish, activate, Poll now from Event sources, see the event, and see the succeeded run.
+- A deadlock in concurrent token renewal (lock holder waiting for a second pooled connection) and a false change report caused by comparing `jsonb` bytes were found by these tests and fixed.
+
+Not verified: a real Jira Cloud tenant, the Docker image and Compose restart, proxies and custom CAs, webhooks.
+
+## Remaining milestones
+
+See IMPLEMENTATION_PLAN.md for the revised roadmap (workflow actions, hybrid event mode, migration and release).

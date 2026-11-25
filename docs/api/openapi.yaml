@@ -1,0 +1,900 @@
+openapi: 3.1.0
+info:
+  title: BrightFlow
+  version: 0.1.0
+paths:
+  /healthz:
+    get:
+      operationId: live
+      responses:
+        '200': {description: HTTP server running}
+  /readyz:
+    get:
+      operationId: ready
+      responses:
+        '200': {description: PostgreSQL reachable after migrations}
+        '503': {description: Database unavailable}
+  /api/v1/setup:
+    get:
+      operationId: setupStatus
+      responses:
+        '200':
+          description: Installation state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configured]
+                properties:
+                  configured: {type: boolean}
+    post:
+      operationId: createAdministrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password, workspace, timezone]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                password: {type: string, format: password, minLength: 12, maxLength: 256}
+                workspace: {type: string, minLength: 1, maxLength: 120}
+                timezone: {type: string, description: IANA timezone name}
+      responses:
+        '201': {description: Setup committed}
+        '409': {description: Setup already complete}
+        '422': {description: Invalid fields}
+        '429': {description: Rate or concurrency limit}
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, format: password}
+      responses:
+        '204': {description: Session cookie issued}
+        '401': {description: Invalid credentials}
+        '429': {description: Rate or concurrency limit}
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      responses:
+        '204': {description: Revoked current session and cleared cookie}
+  /api/v1/auth/me:
+    get:
+      operationId: currentIdentity
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Current workspace membership
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, workspace, workspaceId, timezone, role]
+                properties:
+                  email: {type: string, format: email}
+                  workspace: {type: string}
+                  workspaceId: {type: string, format: uuid}
+                  timezone: {type: string}
+                  role: {type: string, enum: [Administrator, Operator, Editor, Viewer]}
+        '401': {description: Missing or expired session}
+  /api/v1/connections:
+    get:
+      operationId: listConnections
+      security: [{session: []}]
+      parameters:
+        - {name: after, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Workspace connection page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Connection'}}
+                  next: {type: string, format: uuid}
+    post:
+      operationId: createConnection
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionInput'}
+      responses:
+        '201': {$ref: '#/components/responses/Connection'}
+  /api/v1/connections/{id}:
+    parameters: [{$ref: '#/components/parameters/ConnectionId'}]
+    get:
+      operationId: getConnection
+      security: [{session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Connection'}
+    put:
+      operationId: updateConnection
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionInput'}
+      responses:
+        '200': {$ref: '#/components/responses/Connection'}
+        '409': {description: Stale revision or duplicate connection name}
+    delete:
+      operationId: deleteConnection
+      security: [{session: []}]
+      parameters:
+        - {name: revision, in: query, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '204': {description: Connection and secret deleted}
+        '409': {description: Stale revision}
+  /api/v1/connections/{id}/test:
+    parameters: [{$ref: '#/components/parameters/ConnectionId'}]
+    post:
+      operationId: testConnection
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Jira account identity
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId, displayName]
+                properties:
+                  accountId: {type: string}
+                  displayName: {type: string}
+  /api/v1/connections/{id}/metadata/{resource}:
+    parameters:
+      - {$ref: '#/components/parameters/ConnectionId'}
+      - {name: resource, in: path, required: true, schema: {$ref: '#/components/schemas/MetadataResource'}}
+      - {name: key, in: query, schema: {type: string}}
+      - {name: startAt, in: query, schema: {type: integer, minimum: 0}}
+    get:
+      operationId: jiraMetadata
+      security: [{session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/JiraJSON'}
+  /api/v1/connections/{id}/refresh:
+    parameters: [{$ref: '#/components/parameters/ConnectionId'}]
+    post:
+      operationId: refreshMetadata
+      security: [{session: []}]
+      parameters:
+        - {name: resource, in: query, schema: {$ref: '#/components/schemas/MetadataResource'}}
+        - {name: key, in: query, schema: {type: string}}
+        - {name: startAt, in: query, schema: {type: integer, minimum: 0}}
+      responses:
+        '200': {$ref: '#/components/responses/JiraJSON'}
+  /api/v1/connections/{id}/jira:
+    parameters: [{$ref: '#/components/parameters/ConnectionId'}]
+    post:
+      operationId: executeJira
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [get, edit-fields, search, create, update, transitions, transition, comment, update-comment]}
+                issue: {type: string}
+                jql: {type: string}
+                nextPageToken: {type: string}
+                fields: {type: object, additionalProperties: true}
+                targetStatus: {type: string}
+                transitionId: {type: string}
+                commentId: {type: string}
+                text: {type: string}
+      responses:
+        '200': {$ref: '#/components/responses/JiraJSON'}
+        '429': {description: Jira rate limit with Retry-After when Jira supplied it}
+        '502': {description: Jira unavailable or write outcome uncertain}
+  /api/v1/workflow-schema:
+    get:
+      operationId: workflowSchema
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Workflow JSON Schema and registered node types
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [schema, nodeTypes]
+                properties:
+                  schema: {type: object, additionalProperties: true}
+                  nodeTypes:
+                    type: array
+                    items: {$ref: '#/components/schemas/NodeType'}
+  /api/v1/workflow-schema/validate:
+    post:
+      operationId: validateWorkflow
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [definition]
+              properties:
+                definition: {$ref: '#/components/schemas/WorkflowDefinition'}
+      responses:
+        '200':
+          description: Definition is valid
+          content:
+            application/json:
+              schema: {type: object, required: [valid], properties: {valid: {type: boolean}}}
+        '422': {$ref: '#/components/responses/InvalidWorkflow'}
+  /api/v1/workflows:
+    get:
+      operationId: listWorkflows
+      security: [{session: []}]
+      parameters:
+        - {name: after, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Up to 50 workflows ordered by ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Workflow'}}
+                  next: {type: string, format: uuid}
+    post:
+      operationId: createWorkflow
+      description: Creates the workflow and publishes version 1. Requires the Administrator or Editor role.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, definition]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 120}
+                definition: {$ref: '#/components/schemas/WorkflowDefinition'}
+                layout: {$ref: '#/components/schemas/WorkflowLayout'}
+      responses:
+        '201':
+          description: Workflow created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workflow'}
+        '422': {$ref: '#/components/responses/InvalidWorkflow'}
+  /api/v1/workflows/{id}:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      operationId: getWorkflow
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Workflow
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workflow'}
+        '404': {description: Workflow not found in this workspace}
+  /api/v1/workflows/{id}/draft:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      operationId: getWorkflowDraft
+      description: Returns the shared draft, or the latest version as revision 0 when no draft exists.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Draft
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowDraft'}
+    put:
+      operationId: saveWorkflowDraft
+      description: Saves work in progress. Invalid definitions are stored and their problem is returned. Requires the Administrator or Editor role.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, baseVersion, definition]
+              properties:
+                revision: {type: integer, minimum: 0, description: Revision being replaced; 0 creates the draft}
+                baseVersion: {type: integer, minimum: 1}
+                definition: {type: object, additionalProperties: true}
+                layout: {$ref: '#/components/schemas/WorkflowLayout'}
+      responses:
+        '200':
+          description: Saved draft
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowDraft'}
+        '409': {description: Another editor saved the draft first}
+  /api/v1/workflows/{id}/executions:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      operationId: listWorkflowExecutions
+      security: [{session: []}]
+      responses:
+        '200':
+          description: The 20 most recent executions without node results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Execution'}}
+  /api/v1/workflows/{id}/versions:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      operationId: publishWorkflowVersion
+      description: Publishes an immutable version. Requires the Administrator or Editor role.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [baseVersion, definition]
+              properties:
+                baseVersion: {type: integer, minimum: 1, description: Latest version the editor started from}
+                definition: {$ref: '#/components/schemas/WorkflowDefinition'}
+                layout: {$ref: '#/components/schemas/WorkflowLayout'}
+                draftRevision:
+                  type: integer
+                  minimum: 0
+                  description: When present, the shared draft must have this revision (0 for none) and is removed on success.
+      responses:
+        '201':
+          description: Published version
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowVersion'}
+        '409': {description: baseVersion is no longer the latest version, or the draft revision changed}
+        '422': {$ref: '#/components/responses/InvalidWorkflow'}
+  /api/v1/workflows/{id}/versions/{version}:
+    parameters:
+      - {$ref: '#/components/parameters/WorkflowId'}
+      - {$ref: '#/components/parameters/WorkflowVersionNumber'}
+    get:
+      operationId: getWorkflowVersion
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Published version
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkflowVersion'}
+  /api/v1/workflows/{id}/versions/{version}/executions:
+    parameters:
+      - {$ref: '#/components/parameters/WorkflowId'}
+      - {$ref: '#/components/parameters/WorkflowVersionNumber'}
+    post:
+      operationId: executeWorkflow
+      description: Queues an execution pinned to this version. Requires the Administrator, Operator or Editor role.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                input: {type: object, additionalProperties: true, description: Trigger input up to 64 KiB}
+      responses:
+        '202':
+          description: Execution queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Execution'}
+        '404': {description: Version not found}
+        '422': {description: Input is not a supported JSON object}
+  /api/v1/executions/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getExecution
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Execution with per-node results in plan order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Execution'}
+  /api/v1/executions/{id}/events:
+    parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: streamExecution
+      description: >-
+        Server-Sent Events. Each `execution` event carries an Execution snapshot.
+        The first event is sent immediately; the stream ends after a succeeded or failed snapshot.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '429': {description: Too many open streams on this server}
+  /api/v1/connectors:
+    get:
+      operationId: listConnectors
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Compiled-in connectors with authentication support levels, capabilities and event types
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {type: object, additionalProperties: true}}}}
+  /api/v1/connection-options:
+    get:
+      operationId: listConnectionOptions
+      description: Non-secret connection summaries for workflow editors.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Connections
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, connector, authType, status]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        connector: {type: string}
+                        authType: {$ref: '#/components/schemas/AuthType'}
+                        status: {$ref: '#/components/schemas/ConnectionStatus'}
+  /api/v1/trigger-preview:
+    post:
+      operationId: previewTrigger
+      description: Test JQL. Returns an approximate count and recent matches without running a workflow. Requires Administrator or Editor.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [connectionId, jql]
+              properties:
+                connectionId: {type: string, format: uuid}
+                jql: {type: string}
+      responses:
+        '200':
+          description: Preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approximateCount: {type: integer}
+                  sample:
+                    type: array
+                    items: {type: object, properties: {key: {type: string}, summary: {type: string}, status: {type: string}, updated: {type: string}}}
+  /api/v1/workflows/{id}/activation:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      operationId: getActivation
+      security: [{session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Activation'}
+        '404': {description: The workflow is not active}
+    put:
+      operationId: activateWorkflow
+      description: >-
+        Activates a published version's trigger: a jira.trigger subscribes to its shared polling stream (needs the
+        credential key), a core.schedule starts runs on its cron schedule. A workflow has one active trigger.
+        Requires Administrator, Operator or Editor.
+        A trigger with initialSync start_from_date needs confirmHistorical.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: {type: integer, minimum: 1}
+                confirmHistorical: {type: boolean}
+      responses:
+        '200': {$ref: '#/components/responses/Activation'}
+        '409': {description: confirmation_required}
+        '422': {$ref: '#/components/responses/InvalidWorkflow'}
+    delete:
+      operationId: deactivateWorkflow
+      security: [{session: []}]
+      responses:
+        '204': {description: Deactivated; streams without subscriptions pause}
+  /api/v1/polling-streams:
+    get:
+      operationId: listPollingStreams
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Streams
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/PollingStream'}}}}
+  /api/v1/polling-streams/{id}/runs:
+    parameters: [{$ref: '#/components/parameters/StreamId'}]
+    get:
+      operationId: listPollingRuns
+      security: [{session: []}]
+      responses:
+        '200':
+          description: The 50 most recent runs
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/PollingRun'}}}}
+  /api/v1/polling-streams/{id}/poll:
+    parameters: [{$ref: '#/components/parameters/StreamId'}]
+    post:
+      operationId: pollNow
+      security: [{session: []}]
+      responses:
+        '204': {description: Scheduled}
+  /api/v1/polling-streams/{id}/enable:
+    parameters: [{$ref: '#/components/parameters/StreamId'}]
+    post:
+      operationId: enableStream
+      security: [{session: []}]
+      responses:
+        '204': {description: Enabled (Administrator)}
+  /api/v1/polling-streams/{id}/disable:
+    parameters: [{$ref: '#/components/parameters/StreamId'}]
+    post:
+      operationId: disableStream
+      security: [{session: []}]
+      responses:
+        '204': {description: Disabled (Administrator)}
+  /api/v1/polling-streams/{id}/reset:
+    parameters: [{$ref: '#/components/parameters/StreamId'}]
+    post:
+      operationId: resetCheckpoint
+      description: Rewinds the checkpoint and forgets snapshots. Changes after it are detected again and may start workflows. Administrator only.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [checkpoint, confirm]
+              properties:
+                checkpoint: {type: string, format: date-time}
+                confirm: {type: boolean}
+      responses:
+        '204': {description: Reset}
+        '409': {description: confirmation_required}
+  /api/v1/events:
+    get:
+      operationId: listEvents
+      security: [{session: []}]
+      parameters:
+        - {name: connectionId, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The 100 most recent normalized events
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/EventRecord'}}}}
+  /api/v1/api-usage:
+    get:
+      operationId: apiUsage
+      description: Outbound API requests per connection and kind, for capacity planning. Never used for billing.
+      security: [{session: []}]
+      parameters:
+        - {name: hours, in: query, schema: {type: integer, minimum: 1, maximum: 744, default: 24}}
+      responses:
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hours, items]
+                properties:
+                  hours: {type: integer}
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [connectionId, connectionName, connector, kind, requests, failures, rateLimited, averageMs]
+                      properties:
+                        connectionId: {type: string}
+                        connectionName: {type: string}
+                        connector: {type: string}
+                        kind: {type: string, enum: [polling, action, auth, test, metadata]}
+                        requests: {type: integer}
+                        failures: {type: integer}
+                        rateLimited: {type: integer}
+                        averageMs: {type: integer}
+components:
+  parameters:
+    ConnectionId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    WorkflowId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    StreamId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    WorkflowVersionNumber: {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+  responses:
+    Activation:
+      description: Active trigger subscription
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [workflowId, version, kind, startsAt, activatedAt]
+            properties:
+              workflowId: {type: string, format: uuid}
+              version: {type: integer}
+              kind: {type: string, enum: [polling, schedule]}
+              cron: {type: string}
+              timeZone: {type: string}
+              nextRunAt: {type: string, format: date-time}
+              streamId: {type: string, format: uuid}
+              connectionId: {type: string, format: uuid}
+              jql: {type: string}
+              events: {type: array, items: {type: string}}
+              fields: {type: array, items: {type: string}}
+              interval: {type: integer}
+              includeSelfChanges: {type: boolean}
+              startsAt: {type: string, format: date-time}
+              activatedAt: {type: string, format: date-time}
+    InvalidWorkflow:
+      description: Definition failed schema, registry, graph or CEL validation
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, detail]
+            properties:
+              error: {type: string, enum: [invalid_workflow]}
+              detail: {type: string}
+    Connection:
+      description: Connection metadata
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Connection'}
+    JiraJSON:
+      description: Jira response without authorization secrets
+      content:
+        application/json:
+          schema: {}
+  schemas:
+    AuthType:
+      type: string
+      enum: [oauth_client_credentials, api_token, scoped_token, service_account]
+      description: >-
+        oauth_client_credentials is a service account OAuth 2.0 (2LO) credential; distributed use is pending Atlassian
+        confirmation. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens.
+    ConnectionStatus: {type: string, enum: [CONNECTED, DISCONNECTED, AUTHENTICATION_FAILED, PERMISSION_DENIED, TOKEN_EXPIRED, RATE_LIMITED, UNREACHABLE, CONFIGURATION_REQUIRED]}
+    MetadataResource: {type: string, enum: [projects, fields, priorities, statuses, issue-types, users, components, versions]}
+    ConnectionInput:
+      type: object
+      required: [name, authType]
+      properties:
+        name: {type: string}
+        authType: {$ref: '#/components/schemas/AuthType'}
+        site: {type: string}
+        cloudId: {type: string}
+        email: {type: string}
+        clientId: {type: string}
+        eventMode: {type: string, enum: [polling], default: polling, description: Webhook and hybrid modes are not available yet}
+        token: {type: string, writeOnly: true, description: API token (internal use only)}
+        clientSecret: {type: string, writeOnly: true, description: OAuth client secret}
+        revision: {type: integer}
+    Connection:
+      type: object
+      required: [id, name, connector, authType, site, cloudId, email, clientId, eventMode, status, support, revision, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        connector: {type: string}
+        authType: {$ref: '#/components/schemas/AuthType'}
+        site: {type: string}
+        cloudId: {type: string}
+        email: {type: string}
+        clientId: {type: string}
+        eventMode: {type: string, enum: [polling, webhook, hybrid]}
+        status: {$ref: '#/components/schemas/ConnectionStatus'}
+        support: {type: string, enum: [supported, internal_use_only, pending_verification, planned]}
+        accountTimeZone: {type: string}
+        lastTestedAt: {type: string, format: date-time}
+        lastSuccessAt: {type: string, format: date-time}
+        lastError: {type: string}
+        revision: {type: integer}
+        createdAt: {type: string, format: date-time}
+    WorkflowDefinition:
+      type: object
+      description: Workflow DSL document validated by GET /api/v1/workflow-schema
+      required: [schemaVersion, nodes, edges]
+      properties:
+        schemaVersion: {type: integer, enum: [1]}
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [id, type, config]
+            properties:
+              id: {type: string}
+              type: {type: string}
+              config: {type: object, additionalProperties: true}
+        edges:
+          type: array
+          items:
+            type: object
+            required: [from, to]
+            properties:
+              from: {type: string}
+              to: {type: string}
+              when: {type: string, enum: ['true', 'false']}
+    NodeType:
+      type: object
+      required: [type, configSchema, branches, trigger]
+      properties:
+        type: {type: string}
+        configSchema: {type: string, description: JSON pointer into the workflow schema}
+        branches: {type: array, items: {type: string}}
+        trigger: {type: boolean, description: Exactly one trigger node starts a workflow}
+    Workflow:
+      type: object
+      required: [id, name, latestVersion, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        latestVersion: {type: integer}
+        createdAt: {type: string, format: date-time}
+    WorkflowLayout:
+      type: object
+      description: Editor node positions, stored separately from the executable definition
+      properties:
+        nodes:
+          type: object
+          additionalProperties:
+            type: object
+            required: [x, y]
+            properties:
+              x: {type: number}
+              y: {type: number}
+    WorkflowDraft:
+      type: object
+      required: [workflowId, definition, layout, baseVersion, revision, updatedAt, problem]
+      properties:
+        workflowId: {type: string, format: uuid}
+        definition: {type: object, additionalProperties: true}
+        layout: {$ref: '#/components/schemas/WorkflowLayout'}
+        baseVersion: {type: integer}
+        revision: {type: integer}
+        updatedAt: {type: string, format: date-time}
+        problem: {type: string, description: Validation message, empty when the draft is publishable}
+    WorkflowVersion:
+      type: object
+      required: [workflowId, version, definition, layout, createdAt]
+      properties:
+        workflowId: {type: string, format: uuid}
+        version: {type: integer}
+        definition: {$ref: '#/components/schemas/WorkflowDefinition'}
+        layout: {$ref: '#/components/schemas/WorkflowLayout'}
+        createdAt: {type: string, format: date-time}
+    Execution:
+      type: object
+      required: [id, workflowId, version, status, input, createdAt, nodes]
+      properties:
+        id: {type: string, format: uuid}
+        workflowId: {type: string, format: uuid}
+        version: {type: integer}
+        status: {type: string, enum: [queued, running, succeeded, failed]}
+        input: {type: object, additionalProperties: true}
+        errorCode: {type: string}
+        createdAt: {type: string, format: date-time}
+        startedAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time}
+        nodes: {type: array, items: {$ref: '#/components/schemas/NodeExecution'}}
+    NodeExecution:
+      type: object
+      required: [nodeId, position, status, finishedAt]
+      properties:
+        nodeId: {type: string}
+        position: {type: integer}
+        status: {type: string, enum: [succeeded, failed, skipped]}
+        output: {description: JSON output of a succeeded node}
+        branch: {type: string, enum: ['true', 'false']}
+        errorCode:
+          type: string
+          description: >-
+            Stable code, e.g. expression_failed, expression_budget_exceeded, loop_limit_exceeded, invalid_node_output,
+            or an action code such as transition_unavailable, jira_access_denied, action_outcome_uncertain.
+        startedAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time}
+    PollingStream:
+      type: object
+      required: [id, connectionId, connectionName, jql, interval, status, startedAt, nextPollAt, consecutiveFailures, eventsDetected, apiRequests, failedRequests, subscriptions]
+      properties:
+        id: {type: string, format: uuid}
+        connectionId: {type: string, format: uuid}
+        connectionName: {type: string}
+        jql: {type: string}
+        interval: {type: integer}
+        status: {type: string, enum: [active, paused, failing]}
+        startedAt: {type: string, format: date-time}
+        checkpoint: {type: string, format: date-time}
+        nextPollAt: {type: string, format: date-time}
+        lastPollAt: {type: string, format: date-time}
+        lastSuccessAt: {type: string, format: date-time}
+        lastError: {type: string}
+        consecutiveFailures: {type: integer}
+        eventsDetected: {type: integer}
+        apiRequests: {type: integer}
+        failedRequests: {type: integer}
+        subscriptions: {type: integer}
+    PollingRun:
+      type: object
+      required: [startedAt, finishedAt, windowStart, windowEnd, status, issues, events, requests]
+      properties:
+        startedAt: {type: string, format: date-time}
+        finishedAt: {type: string, format: date-time}
+        windowStart: {type: string, format: date-time}
+        windowEnd: {type: string, format: date-time}
+        status: {type: string, enum: [succeeded, failed, truncated]}
+        issues: {type: integer}
+        events: {type: integer}
+        requests: {type: integer}
+        error: {type: string}
+    EventRecord:
+      type: object
+      required: [id, connector, source, type, resourceId, resourceKey, occurredAt, receivedAt, deduplicationKey, changes, origin, deliveries, suppressed]
+      properties:
+        id: {type: string, format: uuid}
+        connectionId: {type: string, format: uuid}
+        connector: {type: string}
+        source: {type: string, enum: [webhook, polling, schedule, manual, internal]}
+        type: {type: string}
+        resourceId: {type: string}
+        resourceKey: {type: string}
+        occurredAt: {type: string, format: date-time}
+        receivedAt: {type: string, format: date-time}
+        deduplicationKey: {type: string}
+        changes:
+          type: array
+          items:
+            type: object
+            properties:
+              fieldId: {type: string}
+              from: {}
+              to: {}
+              at: {type: string, format: date-time}
+        origin: {type: string, enum: [external, brightflow], description: brightflow marks changes caused by BrightFlow's own actions}
+        deliveries: {type: integer, description: Workflow executions started by the event}
+        suppressed: {type: integer, description: Deliveries withheld as self-caused or beyond the per-resource loop limit}
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: brightflow_session

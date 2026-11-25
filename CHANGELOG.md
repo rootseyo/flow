@@ -1,0 +1,16 @@
+# Changelog
+
+## Unreleased
+
+- Introduced the Phase 1 single-binary foundation and transactional first-run setup. See ADR 0001.
+- Set BrightNetworks-kr/B-Flow as the canonical source repository and added Phase 1 build, test and Compose validation in GitHub Actions.
+- Added administrator-managed Jira Cloud connections, encrypted token storage, cached metadata, and issue, JQL, transition and comment operations. See ADR 0002.
+- Added the Phase 3 workflow engine: versioned JSON Schema DSL, node registry, CEL condition/transform/forEach nodes, immutable versions, version-pinned executions and per-node checkpoints that resume after worker restarts. See ADR 0003.
+- Added the Phase 4 visual workflow editor: React Flow canvas, schema-driven step forms, shared drafts with layout metadata, publish and run from the editor, and live execution progress over Server-Sent Events. See ADR 0004.
+- Changed the product strategy to a private-source, self-hosted integration platform. LICENSE no longer grants Apache-2.0 rights; terms are pending legal review. See ADR 0005 and SPEC.md.
+- Added service account OAuth 2.0 client-credentials connections with encrypted token caching and cross-process renewal, connection status and health, and API usage metrics. API-token methods are labelled internal use only. See ADR 0006 and docs/compliance/atlassian.md.
+- Added the polling engine: shared streams per connection and JQL scope, leases, overlap windows, pagination, snapshot-based change detection, unified events with deduplication, idempotent routing to workflows, backoff and rate-limit pauses, and the `poller` role. See ADRs 0007–0010.
+- Added the Jira polling trigger node, workflow activation, Test JQL, the Event sources page (streams, runs, event history, API usage) and side navigation.
+- Added Jira action nodes (update issue, transition issue, add comment). Each attempt is recorded with an idempotency key; uncertain or interrupted writes are reconciled against Jira before any retry. BrightFlow's own changes are recognised when polled back and are not delivered unless a trigger opts in, and runs per issue are capped to stop loops.
+- Added outbound proxy support (`HTTPS_PROXY`, `NO_PROXY`) and additional trusted CAs (`BRIGHTFLOW_CA_FILE`) without weakening destination checks or TLS verification.
+- Added the `core.schedule` cron trigger (one run per tick, no replay of missed ticks, works without polling) and daily retention of events and operational history. See ADR 0013.

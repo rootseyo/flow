@@ -1,0 +1,353 @@
+package workflow
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
+	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
+	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+)
+
+const (
+	queued    = "queued"
+	running   = "running"
+	succeeded = "succeeded"
+	failed    = "failed"
+	skipped   = "skipped"
+)
+
+var ErrVersionConflict = errors.New("workflow version conflicts")
+
+type Service struct {
+	pool   *pgxpool.Pool
+	client *river.Client[pgx.Tx]
+}
+
+func New(pool *pgxpool.Pool, client *river.Client[pgx.Tx]) *Service {
+	return &Service{pool: pool, client: client}
+}
+
+type Workflow struct {
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	LatestVersion int32     `json:"latestVersion"`
+	CreatedAt     time.Time `json:"createdAt"`
+}
+
+type WorkflowPage struct {
+	Items []Workflow `json:"items"`
+	Next  string     `json:"next,omitempty"`
+}
+
+type Version struct {
+	WorkflowID string          `json:"workflowId"`
+	Version    int32           `json:"version"`
+	Definition json.RawMessage `json:"definition"`
+	Layout     json.RawMessage `json:"layout"`
+	CreatedAt  time.Time       `json:"createdAt"`
+}
+
+// PublishInput publishes a definition. When DraftRevision is set, the shared
+// draft must still have that revision (0 means no draft) and is removed.
+type PublishInput struct {
+	BaseVersion   int32           `json:"baseVersion"`
+	Definition    json.RawMessage `json:"definition"`
+	Layout        json.RawMessage `json:"layout"`
+	DraftRevision *int64          `json:"draftRevision"`
+}
+
+type Execution struct {
+	ID         string          `json:"id"`
+	WorkflowID string          `json:"workflowId"`
+	Version    int32           `json:"version"`
+	Status     string          `json:"status"`
+	Input      json.RawMessage `json:"input"`
+	ErrorCode  string          `json:"errorCode,omitempty"`
+	CreatedAt  time.Time       `json:"createdAt"`
+	StartedAt  *time.Time      `json:"startedAt,omitempty"`
+	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
+	Nodes      []NodeExecution `json:"nodes"`
+}
+
+type NodeExecution struct {
+	NodeID     string          `json:"nodeId"`
+	Position   int32           `json:"position"`
+	Status     string          `json:"status"`
+	Output     json.RawMessage `json:"output,omitempty"`
+	Branch     string          `json:"branch,omitempty"`
+	ErrorCode  string          `json:"errorCode,omitempty"`
+	StartedAt  *time.Time      `json:"startedAt,omitempty"`
+	FinishedAt time.Time       `json:"finishedAt"`
+}
+
+func workflowEntity(row dbsql.Workflow) Workflow {
+	return Workflow{ID: row.ID, Name: row.Name, LatestVersion: row.LatestVersion, CreatedAt: row.CreatedAt.Time}
+}
+
+func versionEntity(row dbsql.WorkflowVersion) Version {
+	return Version{WorkflowID: row.WorkflowID, Version: row.Version, Definition: row.Definition, Layout: row.Layout, CreatedAt: row.CreatedAt.Time}
+}
+
+func executionEntity(row dbsql.WorkflowExecution, records []dbsql.WorkflowNodeExecution) Execution {
+	result := Execution{
+		ID: row.ID, WorkflowID: row.WorkflowID, Version: row.Version, Input: row.Input, Status: row.Status,
+		ErrorCode: row.ErrorCode, CreatedAt: row.CreatedAt.Time, StartedAt: timePointer(row.StartedAt),
+		FinishedAt: timePointer(row.FinishedAt), Nodes: make([]NodeExecution, 0, len(records)),
+	}
+	for _, record := range records {
+		result.Nodes = append(result.Nodes, NodeExecution{
+			NodeID: record.NodeID, Position: record.Position, Status: record.Status, Output: record.Output,
+			Branch: record.Branch, ErrorCode: record.ErrorCode, StartedAt: timePointer(record.StartedAt),
+			FinishedAt: record.FinishedAt.Time,
+		})
+	}
+	return result
+}
+
+func timePointer(value pgtype.Timestamptz) *time.Time {
+	if !value.Valid {
+		return nil
+	}
+	return &value.Time
+}
+
+func (s *Service) List(ctx context.Context, workspace, after string) (WorkflowPage, error) {
+	rows, err := dbsql.New(s.pool).ListWorkflows(ctx, dbsql.ListWorkflowsParams{WorkspaceID: workspace, AfterID: after})
+	if err != nil {
+		return WorkflowPage{}, err
+	}
+	result := WorkflowPage{Items: make([]Workflow, 0, min(len(rows), 50))}
+	for _, row := range rows[:min(len(rows), 50)] {
+		result.Items = append(result.Items, workflowEntity(row))
+	}
+	if len(rows) > 50 {
+		result.Next = rows[49].ID
+	}
+	return result, nil
+}
+
+func (s *Service) Get(ctx context.Context, workspace, id string) (Workflow, error) {
+	row, err := dbsql.New(s.pool).GetWorkflow(ctx, dbsql.GetWorkflowParams{WorkspaceID: workspace, ID: id})
+	return workflowEntity(row), err
+}
+
+func (s *Service) GetVersion(ctx context.Context, workspace, id string, version int32) (Version, error) {
+	row, err := dbsql.New(s.pool).GetWorkflowVersion(ctx, dbsql.GetWorkflowVersionParams{WorkspaceID: workspace, WorkflowID: id, Version: version})
+	return versionEntity(row), err
+}
+
+func (s *Service) Create(ctx context.Context, actor auth.Identity, name string, document, layout json.RawMessage) (Workflow, error) {
+	name = strings.TrimSpace(name)
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > 120 || name == "" || strings.ContainsRune(name, 0) {
+		return Workflow{}, ValidationError("workflow name must contain 1–120 characters")
+	}
+	if err := Validate(document); err != nil {
+		return Workflow{}, err
+	}
+	layout, err := normalizeLayout(layout)
+	if err != nil {
+		return Workflow{}, err
+	}
+	var row dbsql.Workflow
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		var err error
+		row, err = q.CreateWorkflow(ctx, dbsql.CreateWorkflowParams{WorkspaceID: actor.WorkspaceID, Name: name})
+		if err != nil {
+			return err
+		}
+		_, err = publish(ctx, q, actor, row.ID, row.LatestVersion, document, layout)
+		return err
+	})
+	return workflowEntity(row), err
+}
+
+func (s *Service) Publish(ctx context.Context, actor auth.Identity, id string, input PublishInput) (Version, error) {
+	baseVersion := input.BaseVersion
+	if baseVersion < 1 {
+		return Version{}, ValidationError("baseVersion must be positive")
+	}
+	if err := Validate(input.Definition); err != nil {
+		return Version{}, err
+	}
+	layout, err := normalizeLayout(input.Layout)
+	if err != nil {
+		return Version{}, err
+	}
+	var row dbsql.WorkflowVersion
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		latest, err := q.AdvanceWorkflowVersion(ctx, dbsql.AdvanceWorkflowVersionParams{
+			WorkspaceID: actor.WorkspaceID, ID: id, BaseVersion: baseVersion,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			if _, err := q.GetWorkflow(ctx, dbsql.GetWorkflowParams{WorkspaceID: actor.WorkspaceID, ID: id}); err != nil {
+				return err
+			}
+			return ErrVersionConflict
+		}
+		if err != nil {
+			return err
+		}
+		if input.DraftRevision != nil && *input.DraftRevision > 0 {
+			deleted, err := q.DeleteWorkflowDraft(ctx, dbsql.DeleteWorkflowDraftParams{
+				WorkspaceID: actor.WorkspaceID, WorkflowID: id, ExpectedRevision: *input.DraftRevision,
+			})
+			if err != nil {
+				return err
+			}
+			if deleted == 0 {
+				return ErrDraftConflict
+			}
+		} else if input.DraftRevision != nil {
+			if _, err := q.GetWorkflowDraft(ctx, dbsql.GetWorkflowDraftParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id}); err == nil {
+				return ErrDraftConflict
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		row, err = publish(ctx, q, actor, id, latest, input.Definition, layout)
+		return err
+	})
+	return versionEntity(row), err
+}
+
+func publish(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32, document, layout json.RawMessage) (dbsql.WorkflowVersion, error) {
+	row, err := q.PublishWorkflowVersion(ctx, dbsql.PublishWorkflowVersionParams{
+		WorkspaceID: actor.WorkspaceID, WorkflowID: id, Version: version, Definition: document, Layout: layout, PublishedBy: actor.UserID,
+	})
+	if err != nil {
+		return row, err
+	}
+	return row, audit(ctx, q, actor, id, "workflow.published")
+}
+
+func audit(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id, action string) error {
+	var resource pgtype.UUID
+	if err := resource.Scan(id); err != nil {
+		return err
+	}
+	return q.AuditResource(ctx, dbsql.AuditResourceParams{
+		WorkspaceID: actor.WorkspaceID, ActorID: actor.UserID, ResourceID: resource, Action: action,
+	})
+}
+
+func (s *Service) Execute(ctx context.Context, actor auth.Identity, id string, version int32, input json.RawMessage) (Execution, error) {
+	if version < 1 {
+		return Execution{}, ValidationError("version must be positive")
+	}
+	if err := ValidateInput(input); err != nil {
+		return Execution{}, err
+	}
+	var row dbsql.WorkflowExecution
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		if _, err := q.GetWorkflowVersion(ctx, dbsql.GetWorkflowVersionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id, Version: version}); err != nil {
+			return err
+		}
+		executionID := credential.NewID()
+		job, err := s.client.InsertTx(ctx, tx, JobArgs{ExecutionID: executionID}, nil)
+		if err != nil {
+			return err
+		}
+		row, err = q.CreateWorkflowExecution(ctx, dbsql.CreateWorkflowExecutionParams{
+			ID: executionID, WorkspaceID: actor.WorkspaceID, WorkflowID: id, Version: version,
+			RequestedBy: actor.UserID, JobID: job.Job.ID, Input: input,
+		})
+		if err != nil {
+			return err
+		}
+		return audit(ctx, q, actor, executionID, "workflow.execution.requested")
+	})
+	return executionEntity(row, nil), err
+}
+
+func (s *Service) Execution(ctx context.Context, workspace, id string) (Execution, error) {
+	row, records, err := s.snapshot(ctx, workspace, id)
+	if err != nil || (row.Status != queued && row.Status != running) {
+		return executionEntity(row, records), err
+	}
+	job, err := s.client.JobGet(ctx, row.JobID)
+	if err != nil && !errors.Is(err, rivertype.ErrNotFound) {
+		return Execution{}, err
+	}
+	if job == nil || job.State == rivertype.JobStateCancelled || job.State == rivertype.JobStateDiscarded || job.State == rivertype.JobStateCompleted {
+		// Only in-flight runs are updated. A completed worker may have committed
+		// its final checkpoint after the snapshot and before the River lookup.
+		if err := dbsql.New(s.pool).InterruptWorkflowExecution(ctx, dbsql.InterruptWorkflowExecutionParams{WorkspaceID: workspace, ID: id}); err != nil {
+			return Execution{}, err
+		}
+		row, records, err = s.snapshot(ctx, workspace, id)
+	}
+	return executionEntity(row, records), err
+}
+
+func (s *Service) snapshot(ctx context.Context, workspace, id string) (dbsql.WorkflowExecution, []dbsql.WorkflowNodeExecution, error) {
+	var row dbsql.WorkflowExecution
+	var records []dbsql.WorkflowNodeExecution
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		var err error
+		row, err = q.GetWorkflowExecution(ctx, dbsql.GetWorkflowExecutionParams{WorkspaceID: workspace, ID: id})
+		if err != nil {
+			return err
+		}
+		records, err = q.ListWorkflowNodeExecutions(ctx, id)
+		return err
+	})
+	return row, records, err
+}
+
+// ValidateInput applies the limits every execution input must satisfy.
+func ValidateInput(input json.RawMessage) error {
+	if len(input) > MaxInputBytes {
+		return ValidationError("execution input exceeds 64 KiB")
+	}
+	value, err := decodeJSON(input)
+	if _, ok := value.(map[string]any); err != nil || !ok {
+		return ValidationError("execution input must be a supported JSON object")
+	}
+	return nil
+}
+
+// EventExecution is an execution requested by a routed event.
+type EventExecution struct {
+	Workspace   string
+	WorkflowID  string
+	Version     int32
+	RequestedBy string
+	EventID     string
+	Input       json.RawMessage
+}
+
+// EnqueueEventTx creates an execution and its River job inside the caller's
+// transaction, so that event persistence and job registration commit together.
+func EnqueueEventTx(ctx context.Context, tx pgx.Tx, client *river.Client[pgx.Tx], e EventExecution) (string, error) {
+	if err := ValidateInput(e.Input); err != nil {
+		return "", err
+	}
+	executionID := credential.NewID()
+	job, err := client.InsertTx(ctx, tx, JobArgs{ExecutionID: executionID}, nil)
+	if err != nil {
+		return "", err
+	}
+	var event pgtype.UUID
+	if err := event.Scan(e.EventID); err != nil {
+		return "", err
+	}
+	_, err = dbsql.New(tx).CreateEventExecution(ctx, dbsql.CreateEventExecutionParams{
+		ID: executionID, WorkspaceID: e.Workspace, WorkflowID: e.WorkflowID, Version: e.Version,
+		RequestedBy: e.RequestedBy, JobID: job.Job.ID, Input: e.Input, EventID: event,
+	})
+	return executionID, err
+}

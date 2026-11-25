@@ -1,0 +1,421 @@
+package connection
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
+	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
+	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
+	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
+	"github.com/BrightNetworks-kr/B-Flow/internal/oauth"
+	"github.com/BrightNetworks-kr/B-Flow/internal/usage"
+	"github.com/BrightNetworks-kr/B-Flow/pkg/connector"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type Service struct {
+	pool   *pgxpool.Pool
+	cipher *credential.Cipher
+	jira   *jira.Client
+	tokens *oauth.Manager
+}
+
+func New(pool *pgxpool.Pool, cipher *credential.Cipher, client *jira.Client) *Service {
+	return &Service{pool: pool, cipher: cipher, jira: client, tokens: oauth.New(pool, cipher, client)}
+}
+
+// Jira returns the connector client shared by the connection manager and the poller.
+func (s *Service) Jira() *jira.Client { return s.jira }
+
+type Connection struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Connector string `json:"connector"`
+	jira.Config
+	EventMode       string     `json:"eventMode"`
+	Status          string     `json:"status"`
+	Support         string     `json:"support"`
+	AccountTimeZone string     `json:"accountTimeZone,omitempty"`
+	LastTestedAt    *time.Time `json:"lastTestedAt,omitempty"`
+	LastSuccessAt   *time.Time `json:"lastSuccessAt,omitempty"`
+	LastError       string     `json:"lastError,omitempty"`
+	Revision        int64      `json:"revision"`
+	CreatedAt       time.Time  `json:"createdAt"`
+}
+type Input struct {
+	Name string `json:"name"`
+	jira.Config
+	EventMode string `json:"eventMode"`
+	// Token is an API token (internal use only); ClientSecret belongs to OAuth client credentials.
+	Token        string `json:"token"`
+	ClientSecret string `json:"clientSecret"`
+	Revision     int64  `json:"revision"`
+}
+
+// Option is the non-secret summary workflow editors use to pick a connection.
+type Option struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Connector string `json:"connector"`
+	AuthType  string `json:"authType"`
+	Status    string `json:"status"`
+}
+
+// Runtime is everything the engine needs to call a connection.
+type Runtime struct {
+	ID        string
+	Workspace string
+	Config    jira.Config
+	Auth      connector.AuthProvider
+	TimeZone  *time.Location
+	Tenant    string
+	// RateLimitedUntil is set while Jira asked to pause all requests for this connection.
+	RateLimitedUntil time.Time
+}
+type Page struct {
+	Items []Connection `json:"items"`
+	Next  string       `json:"next,omitempty"`
+}
+type Ref struct{ ID, Workspace string }
+
+var ErrConflict = errors.New("connection revision conflicts")
+var tokenPattern = regexp.MustCompile(`^[A-Za-z0-9_./+~=-]+$`)
+
+func timePointer(value pgtype.Timestamptz) *time.Time {
+	if !value.Valid {
+		return nil
+	}
+	return &value.Time
+}
+
+func support(authType string) string {
+	for _, method := range (jira.Connector{}).Descriptor().AuthMethods {
+		if method.Type == authType {
+			return string(method.Support)
+		}
+	}
+	return ""
+}
+
+func config(row dbsql.Connection) jira.Config {
+	return jira.Config{AuthType: row.AuthType, Site: row.Site, CloudID: row.CloudID, Email: row.Email, ClientID: row.ClientID}
+}
+
+func entity(row dbsql.Connection) Connection {
+	return Connection{
+		ID: row.ID, Name: row.Name, Connector: row.Connector, Config: config(row), EventMode: row.EventMode,
+		Status: row.Status, Support: support(row.AuthType), AccountTimeZone: row.AccountTimeZone,
+		LastTestedAt: timePointer(row.LastTestedAt), LastSuccessAt: timePointer(row.LastSuccessAt),
+		LastError: row.LastError, Revision: row.Revision, CreatedAt: row.CreatedAt.Time,
+	}
+}
+
+func (s *Service) List(ctx context.Context, workspace, after string) (Page, error) {
+	rows, err := dbsql.New(s.pool).ListConnections(ctx, dbsql.ListConnectionsParams{WorkspaceID: workspace, AfterID: after})
+	if err != nil {
+		return Page{}, err
+	}
+	page := Page{Items: make([]Connection, 0, min(len(rows), 50))}
+	for _, row := range rows[:min(len(rows), 50)] {
+		page.Items = append(page.Items, entity(row))
+	}
+	if len(rows) > 50 {
+		page.Next = rows[49].ID
+	}
+	return page, nil
+}
+
+func (s *Service) Get(ctx context.Context, ref Ref) (Connection, error) {
+	row, err := dbsql.New(s.pool).GetConnection(ctx, dbsql.GetConnectionParams{WorkspaceID: ref.Workspace, ID: ref.ID})
+	return entity(row), err
+}
+
+func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, input Input) (Connection, error) {
+	input.Name = strings.TrimSpace(input.Name)
+	if input.Name == "" || len(input.Name) > 120 {
+		return Connection{}, jira.ErrInput("invalid_connection_name")
+	}
+	if _, err := input.Config.BaseURL(); err != nil {
+		return Connection{}, err
+	}
+	if input.EventMode == "" {
+		input.EventMode = "polling"
+	}
+	if input.EventMode != "polling" {
+		// Webhook and hybrid modes need the webhook gateway, which is not implemented yet.
+		return Connection{}, jira.ErrInput("event_mode_unavailable")
+	}
+	create := id == ""
+	secret, secretCode := input.Token, "invalid_jira_token"
+	if input.AuthType == jira.OAuthClientCredentials {
+		if input.Token != "" {
+			return Connection{}, jira.ErrInput("invalid_jira_token")
+		}
+		secret, secretCode = input.ClientSecret, "invalid_oauth_client_secret"
+	} else if input.ClientSecret != "" {
+		return Connection{}, jira.ErrInput("invalid_oauth_client_secret")
+	}
+	if (create || secret != "") && (len(secret) < 8 || len(secret) > 4096 || !tokenPattern.MatchString(secret)) {
+		return Connection{}, jira.ErrInput(secretCode)
+	}
+	if create {
+		id = credential.NewID()
+	} else if input.Revision <= 0 {
+		return Connection{}, jira.ErrInput("invalid_revision")
+	}
+	ref := Ref{ID: id, Workspace: actor.WorkspaceID}
+	var row dbsql.Connection
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		var err error
+		action := "connection.created"
+		if create {
+			row, err = q.CreateConnection(ctx, dbsql.CreateConnectionParams{ID: id, WorkspaceID: ref.Workspace, Name: input.Name, AuthType: input.AuthType, Site: input.Site, CloudID: input.CloudID, Email: input.Email, ClientID: input.ClientID, EventMode: input.EventMode})
+		} else {
+			action = "connection.updated"
+			old, getErr := q.GetConnection(ctx, dbsql.GetConnectionParams{ID: id, WorkspaceID: ref.Workspace})
+			if getErr != nil {
+				return getErr
+			}
+			if input.Revision != old.Revision {
+				return ErrConflict
+			}
+			changed := config(old) != input.Config
+			if changed && secret == "" {
+				return jira.ErrInput("new_token_required")
+			}
+			row, err = q.UpdateConnection(ctx, dbsql.UpdateConnectionParams{ID: id, WorkspaceID: ref.Workspace, Name: input.Name, AuthType: input.AuthType, Site: input.Site, CloudID: input.CloudID, Email: input.Email, ClientID: input.ClientID, EventMode: input.EventMode, Revision: input.Revision, CredentialsChanged: changed || secret != ""})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrConflict
+			}
+			if err != nil {
+				return err
+			}
+			if err = q.ClearConnectionMetadata(ctx, id); err != nil {
+				return err
+			}
+			if err = q.ClearOAuthToken(ctx, id); err != nil {
+				return err
+			}
+		}
+		if err != nil {
+			return err
+		}
+		if secret != "" {
+			params := dbsql.PutCredentialParams{ConnectionID: id, KeyVersion: credential.Version, Ciphertext: s.cipher.Seal(ref.Workspace, id, secret)}
+			if err = q.PutCredential(ctx, params); err != nil {
+				return err
+			}
+		}
+		return audit(ctx, q, actor, id, action)
+	})
+	return entity(row), err
+}
+
+func (s *Service) Delete(ctx context.Context, actor auth.Identity, id string, revision int64) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		affected, err := q.DeleteConnection(ctx, dbsql.DeleteConnectionParams{WorkspaceID: actor.WorkspaceID, ID: id, Revision: revision})
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			_, err := q.GetConnection(ctx, dbsql.GetConnectionParams{WorkspaceID: actor.WorkspaceID, ID: id})
+			if err != nil {
+				return err
+			}
+			return ErrConflict
+		}
+		return audit(ctx, q, actor, id, "connection.deleted")
+	})
+}
+
+func audit(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id, action string) error {
+	var uuid pgtype.UUID
+	if err := uuid.Scan(id); err != nil {
+		return err
+	}
+	return q.AuditResource(ctx, dbsql.AuditResourceParams{WorkspaceID: actor.WorkspaceID, ActorID: actor.UserID, Action: action, ResourceID: uuid})
+}
+
+// Resolve loads a connection by ID for background work. The workspace is taken from the row.
+func (s *Service) Resolve(ctx context.Context, id string) (Runtime, error) {
+	row, err := dbsql.New(s.pool).GetConnectionByID(ctx, id)
+	if err != nil {
+		return Runtime{}, err
+	}
+	return s.runtime(row)
+}
+
+func (s *Service) runtime(row dbsql.GetConnectionByIDRow) (Runtime, error) {
+	secret, err := s.cipher.Open(row.WorkspaceID, row.ID, row.KeyVersion, row.Ciphertext)
+	if err != nil {
+		return Runtime{}, err
+	}
+	cfg := jira.Config{AuthType: row.AuthType, Site: row.Site, CloudID: row.CloudID, Email: row.Email, ClientID: row.ClientID}
+	runtime := Runtime{ID: row.ID, Workspace: row.WorkspaceID, Config: cfg, TimeZone: time.UTC, Tenant: strings.ToLower(row.CloudID), RateLimitedUntil: row.RateLimitedUntil.Time}
+	if runtime.Tenant == "" {
+		runtime.Tenant = strings.TrimPrefix(row.Site, "https://")
+	}
+	if zone, err := time.LoadLocation(row.AccountTimeZone); err == nil && row.AccountTimeZone != "" {
+		runtime.TimeZone = zone
+	}
+	if cfg.AuthType == jira.OAuthClientCredentials {
+		runtime.Auth = s.tokens.Provider(oauth.Credentials{Workspace: row.WorkspaceID, ConnectionID: row.ID, ClientID: row.ClientID, ClientSecret: secret})
+	} else {
+		runtime.Auth = jira.StaticAuth{Config: cfg, Token: secret}
+	}
+	return runtime, nil
+}
+
+func (s *Service) resolve(ctx context.Context, ref Ref) (Runtime, error) {
+	row, err := dbsql.New(s.pool).GetConnectionByID(ctx, ref.ID)
+	if err == nil && row.WorkspaceID != ref.Workspace {
+		err = pgx.ErrNoRows
+	}
+	if err != nil {
+		return Runtime{}, err
+	}
+	return s.runtime(row)
+}
+
+// Observe records an API request and updates the connection's health.
+func (s *Service) Observe(ctx context.Context, connectionID, kind string, started time.Time, err error) {
+	q := dbsql.New(s.pool)
+	usage.Record(ctx, q, connectionID, kind, started, err)
+	status := usage.Status(err)
+	if err == nil {
+		status = "CONNECTED"
+	}
+	if status == "" {
+		return
+	}
+	params := dbsql.RecordConnectionOutcomeParams{ID: connectionID, Status: status}
+	var classified connector.ClassifiedError
+	if errors.As(err, &classified) {
+		params.LastError = strings.ToLower(string(classified.Class()))
+		if classified.Class() == connector.ErrRateLimited {
+			// Pause every request for this connection until the requested time has passed.
+			wait := max(classified.RetryAfter(), time.Second)
+			if classified.RetryAfter() == 0 {
+				wait = time.Minute
+			}
+			params.RateLimitedUntil = pgtype.Timestamptz{Time: time.Now().Add(wait), Valid: true}
+		}
+	}
+	if recordErr := q.RecordConnectionOutcome(context.WithoutCancel(ctx), params); recordErr != nil {
+		slog.Warn("Could not record connection status")
+	}
+}
+
+func (s *Service) Options(ctx context.Context, workspace string) ([]Option, error) {
+	rows, err := dbsql.New(s.pool).ListConnectionOptions(ctx, workspace)
+	options := make([]Option, 0, len(rows))
+	for _, row := range rows {
+		options = append(options, Option{ID: row.ID, Name: row.Name, Connector: row.Connector, AuthType: row.AuthType, Status: row.Status})
+	}
+	return options, err
+}
+
+func (s *Service) Test(ctx context.Context, ref Ref) (json.RawMessage, error) {
+	rt, err := s.resolve(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	started := time.Now()
+	data, err := s.jira.Test(ctx, rt.Config, rt.Auth)
+	usage.Record(ctx, dbsql.New(s.pool), ref.ID, usage.Test, started, err)
+	params := dbsql.RecordConnectionTestParams{ID: ref.ID, Status: "CONNECTED"}
+	if err != nil {
+		params.Status = usage.Status(err)
+		if params.Status == "" {
+			params.Status = "UNREACHABLE"
+		}
+		params.LastError = "connection_test_failed"
+	} else {
+		var identity connector.Identity
+		_ = json.Unmarshal(data, &identity)
+		params.AccountTimeZone = identity.TimeZone
+	}
+	if recordErr := dbsql.New(s.pool).RecordConnectionTest(context.WithoutCancel(ctx), params); recordErr != nil {
+		return nil, recordErr
+	}
+	return redact(data, ""), err
+}
+
+func (s *Service) Execute(ctx context.Context, actor auth.Identity, id string, operation jira.Operation) (json.RawMessage, error) {
+	rt, err := s.resolve(ctx, Ref{ID: id, Workspace: actor.WorkspaceID})
+	if err != nil {
+		return nil, err
+	}
+	if operation.Mutates() {
+		if err := audit(ctx, dbsql.New(s.pool), actor, id, "jira."+operation.Action+".requested"); err != nil {
+			return nil, err
+		}
+	}
+	started := time.Now()
+	data, err := s.jira.Execute(ctx, rt.Config, rt.Auth, operation)
+	s.Observe(ctx, id, usage.Action, started, err)
+	return redact(data, secretOf(rt)), err
+}
+
+func secretOf(rt Runtime) string {
+	if static, ok := rt.Auth.(jira.StaticAuth); ok {
+		return static.Token
+	}
+	return ""
+}
+
+func (s *Service) Metadata(ctx context.Context, ref Ref, resource, key string, start int, refresh bool) (json.RawMessage, error) {
+	rt, err := s.resolve(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	row, err := dbsql.New(s.pool).GetConnection(ctx, dbsql.GetConnectionParams{WorkspaceID: ref.Workspace, ID: ref.ID})
+	if err != nil {
+		return nil, err
+	}
+	q := dbsql.New(s.pool)
+	cacheable := key == "" && start == 0
+	if cacheable && !refresh {
+		data, err := q.GetConnectionMetadata(ctx, dbsql.GetConnectionMetadataParams{ID: ref.ID, WorkspaceID: ref.Workspace, Revision: row.Revision, Resource: resource})
+		if err == nil {
+			return data, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+	}
+	started := time.Now()
+	data, err := s.jira.Metadata(ctx, rt.Config, rt.Auth, resource, key, start)
+	s.Observe(ctx, ref.ID, usage.Metadata, started, err)
+	if err != nil {
+		return nil, err
+	}
+	data = redact(data, secretOf(rt))
+	if cacheable {
+		err = q.PutConnectionMetadata(ctx, dbsql.PutConnectionMetadataParams{ID: ref.ID, WorkspaceID: ref.Workspace, Revision: row.Revision, Resource: resource, Value: data})
+	}
+	return data, err
+}
+
+func redact(data json.RawMessage, token string) json.RawMessage {
+	// Jira errors are discarded at the HTTP boundary. Also redact tokens that
+	// appear in a successful response before returning or caching it.
+	if len(data) == 0 || token == "" || !strings.Contains(string(data), token) {
+		return data
+	}
+	masked := json.RawMessage(strings.ReplaceAll(string(data), token, "[REDACTED]"))
+	if !json.Valid(masked) {
+		return json.RawMessage("null")
+	}
+	return masked
+}

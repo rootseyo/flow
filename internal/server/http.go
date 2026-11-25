@@ -1,0 +1,223 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net"
+	"net/http"
+	"net/mail"
+	"strings"
+	"time"
+
+	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
+	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
+	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
+	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type api struct {
+	store  *auth.Store
+	secure bool
+	limits limiter
+	hashes chan struct{}
+}
+
+func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service, workflows *workflow.Service, events *polling.Manager) http.Handler {
+	a := &api{store: store, secure: secure, limits: limiter{clients: make(map[string]bucket)}, hashes: make(chan struct{}, 4)}
+	r := Health(store.DB)
+	r.Get("/api/v1/setup", a.status)
+	r.Post("/api/v1/setup", a.setup)
+	r.Post("/api/v1/auth/login", a.login)
+	r.Get("/api/v1/auth/me", a.me)
+	r.Post("/api/v1/auth/logout", a.logout)
+	a.registerConnections(r, jira)
+	a.registerWorkflows(r, workflows)
+	a.registerIntegration(r, jira, events)
+	files := http.FileServerFS(assets)
+	r.Get("/", files.ServeHTTP)
+	r.Get("/assets/*", files.ServeHTTP)
+	return r
+}
+func Health(pool *pgxpool.Pool) *chi.Mux {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID, middleware.Recoverer, headers, http.NewCrossOriginProtection().Handler)
+	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if pool.Ping(ctx) != nil {
+			problem(w, 503, "database_unavailable")
+			return
+		}
+		w.WriteHeader(200)
+	})
+	return r
+}
+
+func headers(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+		h.Set("Cache-Control", "no-store")
+		h.Set("X-Request-ID", middleware.GetReqID(r.Context()))
+		next.ServeHTTP(w, r)
+	})
+}
+func respond(w http.ResponseWriter, code int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(body)
+}
+func problem(w http.ResponseWriter, code int, msg string) {
+	respond(w, code, map[string]string{"error": msg})
+}
+func internal(w http.ResponseWriter, r *http.Request, err error) {
+	slog.Error("Database operation failed", "request_id", middleware.GetReqID(r.Context()), "path", r.URL.Path, "error_type", fmt.Sprintf("%T", err))
+	problem(w, 500, "internal_error")
+}
+func readBody(w http.ResponseWriter, r *http.Request, dst any) bool {
+	return readJSON(w, r, dst, 8192)
+}
+
+func readJSON(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) bool {
+	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if media != "application/json" {
+		problem(w, 415, "json_required")
+		return false
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBytes))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil || dec.Decode(new(any)) != io.EOF {
+		problem(w, 400, "invalid_json")
+		return false
+	}
+	return true
+}
+func (a *api) status(w http.ResponseWriter, r *http.Request) {
+	done, err := a.store.Configured(r.Context())
+	if err != nil {
+		internal(w, r, err)
+		return
+	}
+	respond(w, 200, map[string]bool{"configured": done})
+}
+func (a *api) admit(w http.ResponseWriter, r *http.Request) bool {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = r.RemoteAddr
+	}
+	if !a.limits.allow(ip, time.Now()) {
+		w.Header().Set("Retry-After", "60")
+		problem(w, 429, "try_later")
+		return false
+	}
+	select {
+	case a.hashes <- struct{}{}:
+		return true
+	default:
+		problem(w, 429, "try_later")
+		return false
+	}
+}
+func (a *api) setup(w http.ResponseWriter, r *http.Request) {
+	var input struct{ Email, Password, Workspace, Timezone string }
+	if !readBody(w, r, &input) {
+		return
+	}
+	input.Email = strings.TrimSpace(input.Email)
+	input.Workspace = strings.TrimSpace(input.Workspace)
+	email, err := mail.ParseAddress(input.Email)
+	if err != nil || email.Address != input.Email || len(input.Email) > 254 || len(input.Password) < 12 || len(input.Password) > 256 || len(input.Workspace) == 0 || len(input.Workspace) > 120 || input.Timezone == "" || input.Timezone == "Local" {
+		problem(w, 422, "invalid_setup")
+		return
+	}
+	if _, err = time.LoadLocation(input.Timezone); err != nil {
+		problem(w, 422, "invalid_timezone")
+		return
+	}
+	if !a.admit(w, r) {
+		return
+	}
+	defer func() { <-a.hashes }()
+	err = a.store.Setup(r.Context(), input.Email, input.Password, input.Workspace, input.Timezone)
+	if errors.Is(err, auth.ErrConfigured) {
+		problem(w, 409, "setup_complete")
+		return
+	}
+	if err != nil {
+		internal(w, r, err)
+		return
+	}
+	w.WriteHeader(201)
+}
+
+const cookieName = "brightflow_session"
+
+func (a *api) cookie(value string, age int) *http.Cookie {
+	return &http.Cookie{Name: cookieName, Value: value, Path: "/", HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode, MaxAge: age}
+}
+func (a *api) login(w http.ResponseWriter, r *http.Request) {
+	var input struct{ Email, Password string }
+	if !readBody(w, r, &input) {
+		return
+	}
+	if len(input.Email) > 254 || len(input.Password) > 256 {
+		problem(w, 401, "invalid_credentials")
+		return
+	}
+	if !a.admit(w, r) {
+		return
+	}
+	defer func() { <-a.hashes }()
+	token, err := a.store.Login(r.Context(), strings.TrimSpace(input.Email), input.Password)
+	if errors.Is(err, auth.ErrDenied) {
+		problem(w, 401, "invalid_credentials")
+		return
+	}
+	if err != nil {
+		internal(w, r, err)
+		return
+	}
+	http.SetCookie(w, a.cookie(token, int(auth.SessionLifetime.Seconds())))
+	w.WriteHeader(204)
+}
+func (a *api) identity(r *http.Request) (auth.Identity, error) {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return auth.Identity{}, auth.ErrDenied
+	}
+	return a.store.Me(r.Context(), c.Value)
+}
+func (a *api) me(w http.ResponseWriter, r *http.Request) {
+	id, err := a.identity(r)
+	if errors.Is(err, auth.ErrDenied) {
+		problem(w, 401, "sign_in_required")
+		return
+	}
+	if err != nil {
+		internal(w, r, err)
+		return
+	}
+	respond(w, 200, id)
+}
+func (a *api) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(cookieName); err == nil {
+		if err := a.store.Logout(r.Context(), c.Value); err != nil {
+			internal(w, r, err)
+			return
+		}
+	}
+	http.SetCookie(w, a.cookie("", -1))
+	w.WriteHeader(204)
+}

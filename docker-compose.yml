@@ -1,0 +1,47 @@
+name: brightflow
+services:
+  brightflow:
+    image: ${BRIGHTFLOW_IMAGE:-brightflow:local}
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      BRIGHTFLOW_ADDR: ":8080"
+      BRIGHTFLOW_SECURE_COOKIE: ${BRIGHTFLOW_SECURE_COOKIE:-false}
+      BRIGHTFLOW_WORKERS: ${BRIGHTFLOW_WORKERS:-4}
+      DATABASE_URL: postgresql://brightflow@postgres:5432/brightflow?sslmode=disable
+      BRIGHTFLOW_DB_PASSWORD_FILE: /run/brightflow/db-password
+      # Optional corporate proxy for outbound HTTPS (credentials may be in the URL).
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+      # Optional PEM bundle trusted in addition to the system roots; mount it read-only.
+      BRIGHTFLOW_CA_FILE: ${BRIGHTFLOW_CA_FILE:-}
+    ports:
+      - "127.0.0.1:${BRIGHTFLOW_PORT:-8080}:8080"
+    volumes:
+      - credentials:/run/brightflow:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    stop_grace_period: 40s
+  postgres:
+    image: postgres:18.6-alpine@sha256:9ba53c7d41ea093baf5c1ba635ba5434c4f979880527d49bb7d9237d3193085b
+    environment:
+      POSTGRES_DB: brightflow
+    entrypoint: [/bin/sh, /opt/brightflow/start-db.sh]
+    volumes:
+      - database:/var/lib/postgresql
+      - credentials:/run/brightflow
+      - ./deployments/docker/start-db.sh:/opt/brightflow/start-db.sh:ro
+      - ./deployments/docker/01-app-role.sh:/docker-entrypoint-initdb.d/01-app-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d brightflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+volumes:
+  database:
+  credentials:

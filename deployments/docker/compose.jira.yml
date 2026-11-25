@@ -1,0 +1,9 @@
+services:
+  brightflow:
+    environment:
+      BRIGHTFLOW_CREDENTIAL_KEY_FILE: /run/secrets/brightflow_credential_key
+    secrets:
+      - brightflow_credential_key
+secrets:
+  brightflow_credential_key:
+    file: ${BRIGHTFLOW_CREDENTIAL_KEY_PATH:?Set BRIGHTFLOW_CREDENTIAL_KEY_PATH to the protected key file}

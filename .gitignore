@@ -1,0 +1,7 @@
+.env
+.secrets/
+web/node_modules/
+web/dist/
+bin/
+test-results/
+.DS_Store

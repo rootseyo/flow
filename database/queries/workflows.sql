@@ -1,0 +1,100 @@
+-- name: CreateWorkflow :one
+INSERT INTO workflows (workspace_id, name)
+VALUES ($1, $2) RETURNING *;
+
+-- name: ListWorkflows :many
+SELECT * FROM workflows WHERE workspace_id = $1
+AND id > sqlc.arg(after_id)::uuid ORDER BY id LIMIT 51;
+
+-- name: GetWorkflow :one
+SELECT * FROM workflows WHERE workspace_id = $1 AND id = $2;
+
+-- name: AdvanceWorkflowVersion :one
+UPDATE workflows SET latest_version = latest_version + 1
+WHERE workspace_id = $1 AND id = $2 AND latest_version = sqlc.arg(base_version)
+RETURNING latest_version;
+
+-- name: PublishWorkflowVersion :one
+INSERT INTO workflow_versions (workspace_id, workflow_id, version, definition, layout, published_by)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
+
+-- name: GetWorkflowVersion :one
+SELECT * FROM workflow_versions WHERE workspace_id = $1 AND workflow_id = $2 AND version = $3;
+
+-- name: CreateWorkflowExecution :one
+INSERT INTO workflow_executions (id, workspace_id, workflow_id, version, requested_by, job_id, input)
+VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
+
+-- name: GetWorkflowExecution :one
+SELECT * FROM workflow_executions WHERE workspace_id = $1 AND id = $2;
+
+-- name: LockWorkflowExecution :one
+SELECT * FROM workflow_executions WHERE id = $1 AND job_id = $2 FOR UPDATE;
+
+-- name: ListWorkflowNodeExecutions :many
+SELECT * FROM workflow_node_executions WHERE execution_id = $1 ORDER BY position;
+
+-- name: SaveWorkflowNodeExecution :exec
+INSERT INTO workflow_node_executions
+    (execution_id, position, node_id, status, output, branch, error_code, started_at, finished_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: AdvanceWorkflowExecution :exec
+UPDATE workflow_executions
+SET next_node = next_node + 1,
+    status = sqlc.arg(new_status)::text,
+    error_code = $2,
+    started_at = coalesce(started_at, $3),
+    finished_at = CASE WHEN sqlc.arg(new_status)::text IN ('succeeded', 'failed') THEN sqlc.arg(step_finished_at)::timestamptz ELSE NULL END
+WHERE id = $1;
+
+-- name: InterruptWorkflowExecution :exec
+UPDATE workflow_executions
+SET status = 'failed', error_code = 'execution_interrupted', finished_at = now()
+WHERE workspace_id = $1 AND id = $2 AND status IN ('queued', 'running');
+
+-- name: GetLatestWorkflowVersion :one
+SELECT v.* FROM workflow_versions v
+JOIN workflows w ON w.workspace_id = v.workspace_id AND w.id = v.workflow_id AND w.latest_version = v.version
+WHERE w.workspace_id = $1 AND w.id = $2;
+
+-- name: GetWorkflowDraft :one
+SELECT * FROM workflow_drafts WHERE workspace_id = $1 AND workflow_id = $2;
+
+-- name: InsertWorkflowDraft :one
+INSERT INTO workflow_drafts (workspace_id, workflow_id, definition, layout, base_version, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT DO NOTHING RETURNING *;
+
+-- name: UpdateWorkflowDraft :one
+UPDATE workflow_drafts
+SET definition = $3, layout = $4, base_version = $5, updated_by = $6, revision = revision + 1, updated_at = now()
+WHERE workspace_id = $1 AND workflow_id = $2 AND revision = sqlc.arg(expected_revision)
+RETURNING *;
+
+-- name: DeleteWorkflowDraft :execrows
+DELETE FROM workflow_drafts
+WHERE workspace_id = $1 AND workflow_id = $2 AND revision = sqlc.arg(expected_revision);
+
+-- name: ListWorkflowExecutions :many
+SELECT * FROM workflow_executions WHERE workspace_id = $1 AND workflow_id = $2
+ORDER BY created_at DESC, id DESC LIMIT 20;
+
+-- name: CreateEventExecution :one
+INSERT INTO workflow_executions (id, workspace_id, workflow_id, version, requested_by, job_id, input, event_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
+
+-- name: GetActionAttempt :one
+SELECT * FROM workflow_action_attempts WHERE execution_id = $1 AND position = $2;
+
+-- name: CreateActionAttempt :one
+INSERT INTO workflow_action_attempts (execution_id, position, node_id, idempotency_key, request)
+VALUES ($1, $2, $3, $4, $5) RETURNING *;
+
+-- name: BeginActionAttempt :one
+UPDATE workflow_action_attempts SET attempts = attempts + 1, updated_at = now()
+WHERE execution_id = $1 AND position = $2 RETURNING attempts;
+
+-- name: RecordActionOutcome :exec
+UPDATE workflow_action_attempts SET state = $3, last_error = $4, response = $5, updated_at = now()
+WHERE execution_id = $1 AND position = $2;

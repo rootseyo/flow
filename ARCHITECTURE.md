@@ -1,0 +1,58 @@
+# BrightFlow architecture
+
+BrightFlow is a modular monolith: one Go binary with the React UI embedded, PostgreSQL as the only stateful dependency, and River (PostgreSQL-backed) as the job queue.
+
+```
+External systems (Jira Cloud, …)
+        ▲   outbound HTTPS only (polling); inbound webhooks planned
+        │
+┌───────┴───────────────────────────── brightflow ─────────────────────────────┐
+│ HTTP (chi): auth, connections, workflows, activation, event sources, SSE      │
+│ Connection manager ── AuthProvider ── OAuth token manager / static tokens     │
+│ Connectors (connectors/jira) implement pkg/connector interfaces               │
+│ Polling engine: dispatcher → leased poll jobs → normalize → dedupe → route    │
+│ Workflow engine: registry (core + connector node types), CEL, checkpointed    │
+│                  per-node execution                                           │
+│ River queues: default (workflows, cleanup), polling (dispatch, polls)         │
+└──────────────────────────────────────┬────────────────────────────────────────┘
+                                       ▼
+PostgreSQL: users, workspaces, sessions, connections, credentials, oauth_tokens,
+workflows, workflow_versions, workflow_drafts, workflow_executions, node records,
+polling_streams, polling_subscriptions, polling_runs, resource_snapshots,
+normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
+```
+
+## Packages
+
+| Path | Responsibility |
+| --- | --- |
+| pkg/connector | Public-candidate SDK: Connector, AuthProvider, ConnectionValidator, PollingProvider, EventNormalizer, Event, error classes. Imports nothing internal. |
+| connectors/jira | Jira Cloud client, SSRF-safe transport, OAuth token request, operations, polling, normalization |
+| internal/connection | Connection manager: CRUD, secrets, runtime resolution, health and usage |
+| internal/oauth | Client-credentials token cache with cross-process single flight |
+| internal/polling | Engine (dispatch, poll, commit, route) and management (activation, streams, events, usage) |
+| internal/integrations | Registers connector node types (jira.trigger, Jira actions) with the workflow core and runs action handlers |
+| internal/workflow | DSL, registry, CEL, versions, drafts, execution worker |
+| internal/usage | API request metrics and error-to-status mapping |
+| internal/server | HTTP API and SSE |
+| internal/queue | River client per process role |
+| database | Goose migrations, sqlc queries |
+| web | React UI (React Flow editor, i18next) |
+
+## Event flow (polling)
+
+1. River's leader inserts `polling.dispatch` every 10 s; the dispatcher leases due streams and enqueues `polling.stream` jobs in the same transaction.
+2. The poll job resolves the connection (decrypting secrets, obtaining an OAuth token), reads the time window page by page and records usage.
+3. One transaction: verify lease → load snapshots → normalize each issue → insert events (`ON CONFLICT DO NOTHING`) → for each new event and matching subscription insert a River job, an execution and a delivery row → upsert snapshots → advance checkpoint → record the run.
+4. Workflow workers execute the version-pinned execution node by node. Action nodes record an attempt, call the connector outside the transaction, then store the result; retries reconcile first (ADR 0012). Writes are recorded so their polled-back changes are marked `origin = brightflow` and not delivered by default.
+
+## Process roles
+
+| Role | HTTP | Workflow queue | Polling queue |
+| --- | --- | --- | --- |
+| serve | yes | yes | yes (if credential key set) |
+| server | yes | enqueue only | enqueue only |
+| worker | health only | yes | no |
+| poller | health only | no | yes |
+
+Decisions: docs/adr. Current gaps: docs/architecture/gap-analysis.md. Compliance: docs/compliance/atlassian.md.

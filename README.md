@@ -1,0 +1,80 @@
+# BrightFlow
+
+**Workflow automation. On your infrastructure.**
+
+BrightFlow is a self-hosted workflow automation platform from BrightNetworks for organizations that need control over their infrastructure, integrations and business processes. It runs as two containers, the application and PostgreSQL, and needs only outbound HTTPS to reach the systems it connects to. BrightFlow does not limit users, workflows or executions, sends no telemetry and needs no license server.
+
+What works today:
+
+- A visual workflow editor with drafts, immutable published versions, CEL conditions and transforms, and live execution progress.
+- A durable workflow engine: executions are pinned to a version and resume after worker restarts without re-running completed steps.
+- Jira Cloud connections with service account OAuth 2.0 client credentials, connection health, and API usage tracking.
+- A polling engine. Workflows with a Jira polling trigger detect created, updated and transitioned issues in a JQL scope. No inbound port is needed. Workflows on the same connection and scope share one polling stream. Events are normalized and deduplicated, and each event starts a workflow at most once.
+- Jira action steps (update, transition, comment) that never repeat an uncertain write blindly, with loop prevention, and cron schedules.
+
+Webhook and hybrid event modes, issue creation and further connectors are planned; see IMPLEMENTATION_PLAN.md. Read [docs/compliance/atlassian.md](docs/compliance/atlassian.md) before connecting a customer's Jira site.
+
+The repository is private: [BrightNetworks-kr/B-Flow](https://github.com/BrightNetworks-kr/B-Flow).
+
+## Start locally
+
+Install Docker with the Compose plugin. From this directory run:
+
+```sh
+docker compose up -d --build
+docker compose ps
+```
+
+Open **http://localhost:8080**. Enter an administrator email and a password of at least 12 characters, choose a workspace and IANA timezone, review, then sign in. Only the first successful setup transaction creates an administrator. Complete setup locally before exposing the application through an HTTPS reverse proxy. Set `BRIGHTFLOW_SECURE_COOKIE=true` for HTTPS.
+
+The default project builds the application locally. PostgreSQL has no published port. The application listens on the host loopback interface. Set `BRIGHTFLOW_PORT` to change the host port. See .env.example. Restart with `docker compose restart`. Named volumes hold database data and the generated application database password. Preserve both volumes when moving an installation. The initial database superuser password is random. The application uses a separate database owner role. The host must support Linux containers.
+
+## Run from source
+
+Use Go 1.27.1 or newer, Node 24 LTS and PostgreSQL 18. Create an empty database owned by a dedicated login role. Configure standard pgx/libpq environment variables or DATABASE_URL. To use a mounted Docker secret, point BRIGHTFLOW_DB_PASSWORD_FILE at its contents. The program reads it on startup.
+
+```sh
+make build
+export PGHOST=localhost PGDATABASE=brightflow PGUSER=brightflow
+# Configure a password file readable by your account using standard libpq conventions.
+BRIGHTFLOW_SECURE_COOKIE=false bin/brightflow serve
+```
+
+The default native listener is 127.0.0.1:8080. Node is required only to build or test the UI. Goose and River migrations run before the listener opens. The executable includes timezone data.
+
+| Command | Behavior |
+| --- | --- |
+| serve | UI, API, workflow workers and pollers (default) |
+| server | UI and API only |
+| worker | Workflow execution workers |
+| poller | Polling workers only; needs the credential key |
+| migrate | Apply Goose and River migrations and exit |
+| healthcheck | Probe local readiness |
+| version | Print build version and revision |
+
+Set BRIGHTFLOW_MODE to select the role or pass a command to override it. BRIGHTFLOW_ADDR sets the HTTP listener. BRIGHTFLOW_WORKERS sets per-process workflow job concurrency and BRIGHTFLOW_POLL_WORKERS the polling concurrency (default 2). BRIGHTFLOW_MIN_POLL_INTERVAL sets the shortest polling interval workflows may use, in seconds (default 60, minimum 30). Connections and polling require BRIGHTFLOW_CREDENTIAL_KEY or BRIGHTFLOW_CREDENTIAL_KEY_FILE. Behind a corporate proxy set HTTPS_PROXY (and NO_PROXY); add trusted CA certificates with BRIGHTFLOW_CA_FILE. TLS verification cannot be disabled. BRIGHTFLOW_EVENT_RETENTION_DAYS keeps normalized events (default 90, minimum 31). The gateway and scheduler roles are reserved and not available yet.
+
+## Verification
+
+```sh
+make build
+make lint test
+# Use a PostgreSQL installation with initdb and pg_ctl, running as a non-root user.
+# Install the Playwright Chromium browser once or pass BROWSER_CHANNEL=chrome.
+(cd web && npx playwright install chromium)
+make integration PG_BIN="$(pg_config --bindir)"
+```
+
+The integration suite creates and removes its own private PostgreSQL clusters. It tests concurrent migrations and setup, cross-origin rejection, login, expiration, durable sessions, River processing and the browser wizard. The frontend unit suite uses mocked HTTP responses. The browser suite uses the actual HTTP API, bundled UI and database.
+
+SQL query bindings are committed. Regenerate after editing database/queries with `sqlc generate` (v1.31.1). See docs/adr, docs/api and TASKS.md for decisions, API contracts and verification status.
+
+## License
+
+BrightFlow is proprietary software of BrightNetworks; the source code is not licensed for distribution. Free use of the distributed image for personal and internal business purposes is intended, and its terms are under legal review (see LICENSE). Third-party components keep their own licenses; see NOTICE and THIRD_PARTY_LICENSES.txt.
+
+With a running Docker engine and Compose 2.24.4 or newer, run `make compose-test` to build a disposable two-container installation, create its administrator, restart both services, verify the existing session, and log in again. This test uses a unique Compose project, an ephemeral loopback port and its own volumes. The Phase 1 GitHub Actions workflow runs the same smoke test on pushes to main and on pull requests.
+
+For the locally generated image archives, use `docker load -i bin/brightflow-linux-arm64.tar` or select the amd64 archive for an x86 host. Run `docker compose up -d --no-build` after loading. Archives are local build artifacts under bin. Regenerate the TypeScript contract after changing the OpenAPI document with `cd web && npm run generate:api`.
+
+The Jira Cloud connector, supported authentication modes and API examples are documented in [the Jira connector guide](docs/connectors/jira.md).
