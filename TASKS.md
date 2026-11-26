@@ -106,7 +106,7 @@ Hosted operation (ADR 0014, 0015)
 - [x] Bright admin console pages (`../admin`, /admin/brightflow) for workspaces, members, usage and health. Deployed; checked that the admin server reaches the operator API. Not yet used against real accounts.
 - [ ] Member invitations to an existing workspace; linking Google to an existing password account; email address change.
 - [ ] Real SMTP relay and Google OAuth client for app.brightnetworks.kr; not verified against Google or a real mail provider.
-- [ ] Published terms of service and privacy policy for BrightFlow (required before sign-up opens). Drafts: docs/legal/terms.ko.md, docs/legal/privacy.ko.md (not published, items marked [확인 필요], no legal review).
+- [ ] Published terms of service and privacy policy for BrightFlow (required before sign-up opens). Drafts: docs/legal/terms.ko.md, docs/legal/privacy.ko.md, served as draft pages at /terms and /privacy (policy variables not set, items marked [확인 필요], no legal review).
 
 Operations
 - [x] Corporate proxy (CONNECT with Basic credentials, NO_PROXY) and custom CA support; verified against a local authenticating proxy and a TLS server with a private CA; untrusted certificates and non-proxy private addresses stay rejected.

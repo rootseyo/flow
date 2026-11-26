@@ -1,6 +1,6 @@
 # BrightFlow 개인정보 처리방침 (초안)
 
-> **초안 — 게시 전 검토 필요.** 이 문서는 BrightFlow 구현(2026-11-26 기준)이 실제로 처리하는 정보를 바탕으로 작성한 초안이며 법률 검토를 거치지 않았습니다. `[확인 필요]` 항목을 채우고 검토를 마친 뒤 버전을 정해 게시하세요. 게시한 URL과 버전을 BrightFlow `.env`의 `BRIGHTFLOW_PRIVACY_URL`, `BRIGHTFLOW_PRIVACY_VERSION`에 설정합니다.
+> **초안 — 게시 전 검토 필요.** 이 문서는 BrightFlow 구현(2026-11-26 기준)이 실제로 처리하는 정보를 바탕으로 작성한 초안이며 법률 검토를 거치지 않았습니다. `[확인 필요]` 항목을 채우고 검토를 마친 뒤 버전을 정해 게시하세요. 게시본은 `web/public/privacy.html`(`/privacy`)이며 이 문서와 내용을 같게 유지합니다. 게시한 URL과 버전을 BrightFlow `.env`의 `BRIGHTFLOW_PRIVACY_URL`, `BRIGHTFLOW_PRIVACY_VERSION`에 설정합니다.
 
 시행일: [확인 필요] · 버전: [확인 필요]
 

@@ -1,6 +1,6 @@
 # BrightFlow 이용약관 (초안)
 
-> **초안 — 게시 전 검토 필요.** 법률 검토를 거치지 않은 초안입니다. `[확인 필요]` 항목을 채우고 검토 후 버전을 정해 게시하세요. 게시한 URL과 버전을 BrightFlow `.env`의 `BRIGHTFLOW_TERMS_URL`, `BRIGHTFLOW_TERMS_VERSION`에 설정합니다.
+> **초안 — 게시 전 검토 필요.** 법률 검토를 거치지 않은 초안입니다. `[확인 필요]` 항목을 채우고 검토 후 버전을 정해 게시하세요. 게시본은 `web/public/terms.html`(`/terms`)이며 이 문서와 내용을 같게 유지합니다. 게시한 URL과 버전을 BrightFlow `.env`의 `BRIGHTFLOW_TERMS_URL`, `BRIGHTFLOW_TERMS_VERSION`에 설정합니다.
 
 시행일: [확인 필요] · 버전: [확인 필요]
 

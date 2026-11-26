@@ -64,6 +64,11 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	files := http.FileServerFS(assets)
 	r.Get("/", files.ServeHTTP)
 	r.Get("/assets/*", files.ServeHTTP)
+	r.Get("/legal.css", files.ServeHTTP)
+	// Policy pages are static documents linked from sign-up (BRIGHTFLOW_TERMS_URL, BRIGHTFLOW_PRIVACY_URL).
+	for path, file := range map[string]string{"/terms": "terms.html", "/privacy": "privacy.html"} {
+		r.Get(path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, assets, file) })
+	}
 	return r
 }
 func Health(pool *pgxpool.Pool) *chi.Mux {

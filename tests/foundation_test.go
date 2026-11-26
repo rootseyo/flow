@@ -138,6 +138,13 @@ func TestFoundation(t *testing.T) {
 		t.Fatal("missing embedded assets")
 	}
 	check("GET", "/readyz", nil, nil, "", 200)
+	for path, title := range map[string]string{"/terms": "이용약관", "/privacy": "개인정보 처리방침"} {
+		if page, _ := check("GET", path, nil, nil, "", 200); !strings.Contains(page, "<title>BrightFlow "+title+"</title>") {
+			t.Fatalf("%s: unexpected page", path)
+		}
+	}
+	check("GET", "/legal.css", nil, nil, "", 200)
+	check("GET", "/terms.html", nil, nil, "", 404)
 	check("GET", "/api/v1/auth/me", nil, nil, "", 401)
 	input := map[string]string{"email": "admin@example.com", "password": rand.Text()}
 	store := auth.NewStore(p)
