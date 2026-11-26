@@ -116,7 +116,7 @@ More connectors and templates (ADR 0016)
 - [x] Gmail: gmail.send authorization (consent without the scope refused), send with header-injection checks, never repeated after an unknown outcome; opt-in with `BRIGHTFLOW_GMAIL_CONNECTOR=enabled`. Verified against a mock Google only; Google app verification not started.
 - [x] `jira.searchIssues`, eight templates validated by tests, new-workflow start panel (Jira Cloud, Jira Data Center, Confluence, Gmail, schedule, manual). Verified by unit tests and the browser tests (blank workflow path; Data Center notice and disabled Gmail in the connection form).
 - [ ] Confluence trigger (needs a connector-neutral polling engine).
-- [ ] Gmail on app.brightnetworks.kr: Google consent screen scope, redirect URI, Google verification, privacy policy update.
+- [ ] Gmail on app.brightnetworks.kr: Google consent screen scope, redirect URI and Google verification. The terms and privacy policy cover Jira Data Center, Confluence and Gmail since 2026-11-26 (updated before any customer sign-up, version unchanged).
 
 Operations
 - [x] Corporate proxy (CONNECT with Basic credentials, NO_PROXY) and custom CA support; verified against a local authenticating proxy and a TLS server with a private CA; untrusted certificates and non-proxy private addresses stay rejected.
