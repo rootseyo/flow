@@ -108,7 +108,7 @@ func TestWorkflowEngine(t *testing.T) {
 	}
 	store := auth.NewStore(p)
 	password := rand.Text()
-	if err := store.Setup(ctx, "admin@example.test", password, "Engineering", "UTC"); err != nil {
+	if err := store.CreateAccount(ctx, "admin@example.test", password, "Engineering", "UTC"); err != nil {
 		t.Fatal(err)
 	}
 	session, err := store.Login(ctx, "admin@example.test", password)

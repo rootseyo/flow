@@ -14,41 +14,6 @@ paths:
       responses:
         '200': {description: PostgreSQL reachable after migrations}
         '503': {description: Database unavailable}
-  /api/v1/setup:
-    get:
-      operationId: setupStatus
-      responses:
-        '200':
-          description: Installation state
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [configured, sso]
-                properties:
-                  configured: {type: boolean}
-                  sso: {type: boolean, description: Sign-in uses Bright SSO; first-run setup is disabled (hosted operation)}
-    post:
-      operationId: createAdministrator
-      description: First-run setup. Returns 403 setup_disabled when Bright SSO is enabled.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [email, password, workspace, timezone]
-              properties:
-                email: {type: string, format: email, maxLength: 254}
-                password: {type: string, format: password, minLength: 12, maxLength: 256}
-                workspace: {type: string, minLength: 1, maxLength: 120}
-                timezone: {type: string, description: IANA timezone name}
-      responses:
-        '201': {description: Setup committed}
-        '409': {description: Setup already complete}
-        '422': {description: Invalid fields}
-        '429': {description: Rate or concurrency limit}
   /api/v1/auth/login:
     post:
       operationId: login
@@ -66,7 +31,8 @@ paths:
       responses:
         '204': {description: Session cookie issued}
         '401': {description: Invalid credentials}
-        '429': {description: Rate or concurrency limit}
+        '403': {description: email_not_verified, account_disabled or workspace_suspended (after a correct password)}
+        '429': {description: Rate or concurrency limit (per client and per address)}
   /api/v1/auth/logout:
     post:
       operationId: logout
@@ -412,24 +378,164 @@ paths:
               schema: {$ref: '#/components/schemas/Execution'}
         '404': {description: Version not found}
         '422': {description: Input is not a supported JSON object}
-  /api/auth/sso/start:
+  /api/v1/auth/options:
     get:
-      operationId: startSSO
-      description: >-
-        Hosted operation only. Stores a pending login, sets a short-lived HttpOnly binding cookie and
-        redirects (303) to the Bright SSO authorize endpoint with state and an S256 PKCE challenge.
+      operationId: authOptions
+      description: Sign-in and sign-up options and the current policy documents.
       responses:
-        '303': {description: Redirect to Bright SSO}
-  /api/auth/sso/callback:
+        '200':
+          description: Options
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuthOptions'}
+  /api/v1/auth/signup:
+    post:
+      operationId: signup
+      description: >-
+        Creates an unverified account and emails a verification link. Answers 202 whether or not the address
+        already has an account (an unverified one gets a new link). Limited per client and per address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name, termsVersion, privacyVersion]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, minLength: 12, maxLength: 256}
+                name: {type: string, maxLength: 80}
+                termsVersion: {type: string, description: Must equal the current terms version}
+                privacyVersion: {type: string, description: Must equal the current privacy policy version}
+      responses:
+        '202': {description: Verification email sent when applicable}
+        '403': {description: signup_closed}
+        '422': {description: invalid_signup, invalid_password or terms_required}
+        '503': {description: mail_unavailable}
+  /api/v1/auth/verification:
+    post:
+      operationId: resendVerification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [email], properties: {email: {type: string}}}
+      responses:
+        '202': {description: A new link was sent if the address has an unverified account (at most 3 per hour)}
+  /api/auth/verify:
     get:
-      operationId: completeSSO
-      description: >-
-        Consumes the pending login, verifies the browser binding, state and issuer, exchanges the code on the
-        server and reads the profile. A new SSO subject gets a user and a workspace (Administrator); emails are
-        never used to match accounts. Redirects to / with a session cookie, or to /?sso_error=<code> with one of
-        sso_failed, sso_invalid_request, access_denied, consent_outdated, account_disabled, workspace_suspended.
+      operationId: verifyEmail
+      description: Opened from the emailed link. Verifies the address, creates the workspace on first use, signs in and redirects to /?verified=1, or to /?auth_error=link_invalid.
+      parameters: [{name: token, in: query, required: true, schema: {type: string}}]
       responses:
-        '303': {description: Redirect to the application}
+        '303': {description: Redirect}
+  /api/v1/auth/password-reset:
+    post:
+      operationId: requestPasswordReset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [email], properties: {email: {type: string}}}
+      responses:
+        '202': {description: A one-hour link was sent if the address has an account (at most 3 per hour)}
+  /api/v1/auth/password-reset/confirm:
+    post:
+      operationId: confirmPasswordReset
+      description: Sets the password, verifies the address and ends every session of the account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: {type: string}
+                password: {type: string, minLength: 12, maxLength: 256}
+      responses:
+        '204': {description: Password set}
+        '410': {description: link_invalid}
+        '422': {description: invalid_password}
+  /api/auth/google/start:
+    get:
+      operationId: startGoogle
+      description: >-
+        Redirects to Google (authorization code, PKCE S256, nonce) after storing a pending sign-in bound to the
+        browser by an HttpOnly cookie. accept=1 records that the policies were accepted; it is required to
+        create a new account.
+      parameters: [{name: accept, in: query, schema: {type: string, enum: ['1']}}]
+      responses:
+        '303': {description: Redirect to Google}
+  /api/auth/google/callback:
+    get:
+      operationId: completeGoogle
+      description: >-
+        Exchanges the code on the server and checks the ID token's issuer, audience, expiry, nonce and verified
+        email. The Google subject identifies the account; an address that belongs to another account is never
+        linked (email_in_use). Redirects to / or to /?auth_error=<code> with access_denied, terms_required,
+        email_in_use, signup_closed, account_disabled, workspace_suspended or auth_failed.
+      responses:
+        '303': {description: Redirect}
+  /api/v1/account:
+    get:
+      operationId: getAccount
+      security: [{session: []}]
+      responses:
+        '200':
+          description: The signed-in account
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+    put:
+      operationId: renameAccount
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [name], properties: {name: {type: string, maxLength: 80}}}
+      responses:
+        '204': {description: Saved}
+  /api/v1/account/password:
+    post:
+      operationId: changePassword
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current, password]
+              properties:
+                current: {type: string}
+                password: {type: string, minLength: 12, maxLength: 256}
+      responses:
+        '204': {description: Changed}
+        '403': {description: wrong_password (Google-only accounts set a password with the reset link)}
+  /api/v1/account/delete:
+    post:
+      operationId: deleteAccount
+      description: >-
+        Permanently deletes the account and every workspace it alone belongs to, with workflows, executions,
+        connections, stored secrets and events. Password accounts confirm with the password, Google-only
+        accounts with their email address.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: {type: string}
+                confirm: {type: string}
+      responses:
+        '204': {description: Deleted; the session cookie is cleared}
+        '403': {description: wrong_password}
+        '409': {description: shared_workspace (other members remain)}
+        '422': {description: confirmation_mismatch}
   /api/v1/executions:
     get:
       operationId: listExecutions
@@ -871,6 +977,28 @@ components:
         startedAt: {type: string, format: date-time}
         finishedAt: {type: string, format: date-time}
         nodes: {type: array, items: {$ref: '#/components/schemas/NodeExecution'}}
+    AuthOptions:
+      type: object
+      required: [signup, email, google, passwordReset]
+      properties:
+        signup: {type: boolean, description: New accounts can be created (policies published and email or Google available)}
+        email: {type: boolean, description: Email sign-up is available}
+        google: {type: boolean}
+        passwordReset: {type: boolean}
+        termsUrl: {type: string}
+        privacyUrl: {type: string}
+        termsVersion: {type: string}
+        privacyVersion: {type: string}
+    Account:
+      type: object
+      required: [email, name, hasPassword, google, createdAt, sharedWorkspaces]
+      properties:
+        email: {type: string}
+        name: {type: string}
+        hasPassword: {type: boolean}
+        google: {type: boolean}
+        createdAt: {type: string, format: date-time}
+        sharedWorkspaces: {type: integer, description: Workspaces with other members; they block deletion}
     ExecutionSummary:
       type: object
       required: [id, workflowId, workflowName, version, status, trigger, createdAt]

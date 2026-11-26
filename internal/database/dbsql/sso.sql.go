@@ -36,69 +36,68 @@ func (q *Queries) CleanPendingLogins(ctx context.Context) error {
 }
 
 const consumePendingLogin = `-- name: ConsumePendingLogin :one
-DELETE FROM sso_logins WHERE state_hash = $1 AND expires_at > now() RETURNING binding_hash, verifier
+DELETE FROM sso_logins WHERE state_hash = $1 AND expires_at > now() RETURNING binding_hash, verifier, nonce, accepted
 `
 
 type ConsumePendingLoginRow struct {
 	BindingHash []byte
 	Verifier    string
+	Nonce       string
+	Accepted    bool
 }
 
 func (q *Queries) ConsumePendingLogin(ctx context.Context, stateHash []byte) (ConsumePendingLoginRow, error) {
 	row := q.db.QueryRow(ctx, consumePendingLogin, stateHash)
 	var i ConsumePendingLoginRow
-	err := row.Scan(&i.BindingHash, &i.Verifier)
+	err := row.Scan(
+		&i.BindingHash,
+		&i.Verifier,
+		&i.Nonce,
+		&i.Accepted,
+	)
 	return i, err
 }
 
 const createPendingLogin = `-- name: CreatePendingLogin :exec
-INSERT INTO sso_logins (state_hash, binding_hash, verifier, expires_at) VALUES ($1, $2, $3, $4)
+
+INSERT INTO sso_logins (state_hash, binding_hash, verifier, nonce, accepted, expires_at) VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type CreatePendingLoginParams struct {
 	StateHash   []byte
 	BindingHash []byte
 	Verifier    string
+	Nonce       string
+	Accepted    bool
 	ExpiresAt   pgtype.Timestamptz
 }
 
+// Pending OAuth sign-ins (Google). The state is looked up by hash and bound to
+// the browser by a cookie nonce; rows are consumed once.
 func (q *Queries) CreatePendingLogin(ctx context.Context, arg CreatePendingLoginParams) error {
 	_, err := q.db.Exec(ctx, createPendingLogin,
 		arg.StateHash,
 		arg.BindingHash,
 		arg.Verifier,
+		arg.Nonce,
+		arg.Accepted,
 		arg.ExpiresAt,
 	)
 	return err
 }
 
-const createSSOUser = `-- name: CreateSSOUser :one
-INSERT INTO users (email, name) VALUES ($1, $2) RETURNING id
-`
-
-type CreateSSOUserParams struct {
-	Email string
-	Name  string
-}
-
-func (q *Queries) CreateSSOUser(ctx context.Context, arg CreateSSOUserParams) (string, error) {
-	row := q.db.QueryRow(ctx, createSSOUser, arg.Email, arg.Name)
-	var id string
-	err := row.Scan(&id)
-	return id, err
-}
-
 const createSignupWorkspace = `-- name: CreateSignupWorkspace :one
-INSERT INTO workspaces (name, timezone, created_via) VALUES ($1, $2, 'sso') RETURNING id
+INSERT INTO workspaces (name, timezone, created_via) VALUES ($1, $2, $3) RETURNING id
 `
 
 type CreateSignupWorkspaceParams struct {
-	Name     string
-	Timezone string
+	Name       string
+	Timezone   string
+	CreatedVia string
 }
 
 func (q *Queries) CreateSignupWorkspace(ctx context.Context, arg CreateSignupWorkspaceParams) (string, error) {
-	row := q.db.QueryRow(ctx, createSignupWorkspace, arg.Name, arg.Timezone)
+	row := q.db.QueryRow(ctx, createSignupWorkspace, arg.Name, arg.Timezone, arg.CreatedVia)
 	var id string
 	err := row.Scan(&id)
 	return id, err
@@ -161,19 +160,4 @@ func (q *Queries) InsertIdentity(ctx context.Context, arg InsertIdentityParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const updateUserProfile = `-- name: UpdateUserProfile :exec
-UPDATE users SET email = $2, name = $3 WHERE id = $1
-`
-
-type UpdateUserProfileParams struct {
-	ID    string
-	Email string
-	Name  string
-}
-
-func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error {
-	_, err := q.db.Exec(ctx, updateUserProfile, arg.ID, arg.Email, arg.Name)
-	return err
 }

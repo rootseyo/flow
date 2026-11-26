@@ -1,4 +1,5 @@
-# Operator API for the Bright admin console (hosted operation). It listens on a
+# Hosted SaaS operation (app.brightnetworks.kr): mail and Google secrets, and
+# the operator API for the Bright admin console. The operator API listens on a
 # separate port published on the host loopback only; never route it through the
 # public reverse proxy.
 services:
@@ -6,10 +7,18 @@ services:
     environment:
       BRIGHTFLOW_OPERATOR_ADDR: ":9090"
       BRIGHTFLOW_OPERATOR_TOKEN_FILE: /run/secrets/brightflow_operator_token
+      BRIGHTFLOW_SMTP_PASSWORD_FILE: /run/secrets/brightflow_smtp_password
+      BRIGHTFLOW_GOOGLE_CLIENT_SECRET_FILE: /run/secrets/brightflow_google_client_secret
     ports:
       - "127.0.0.1:${BRIGHTFLOW_OPERATOR_PORT:-18081}:9090"
     secrets:
       - brightflow_operator_token
+      - brightflow_smtp_password
+      - brightflow_google_client_secret
 secrets:
   brightflow_operator_token:
     file: ${BRIGHTFLOW_OPERATOR_TOKEN_PATH:?Set BRIGHTFLOW_OPERATOR_TOKEN_PATH to the protected operator token file}
+  brightflow_smtp_password:
+    file: ${BRIGHTFLOW_SMTP_PASSWORD_PATH:?Set BRIGHTFLOW_SMTP_PASSWORD_PATH (an empty file when the relay needs no password)}
+  brightflow_google_client_secret:
+    file: ${BRIGHTFLOW_GOOGLE_CLIENT_SECRET_PATH:?Set BRIGHTFLOW_GOOGLE_CLIENT_SECRET_PATH (an empty file when Google sign-in is off)}

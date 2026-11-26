@@ -130,7 +130,7 @@ func TestJiraIntegration(t *testing.T) {
 	}))
 	store := auth.NewStore(p)
 	password := rand.Text()
-	if err := store.Setup(ctx, "admin@example.test", password, "Engineering", "UTC"); err != nil {
+	if err := store.CreateAccount(ctx, "admin@example.test", password, "Engineering", "UTC"); err != nil {
 		t.Fatal(err)
 	}
 	session, err := store.Login(ctx, "admin@example.test", password)
@@ -227,7 +227,7 @@ func TestJiraIntegration(t *testing.T) {
 		}
 		request("POST", base+"/"+created.ID+"/test", nil, session, 200)
 	}
-	if _, err := p.Exec(ctx, `WITH u AS (INSERT INTO users(email,password_hash) VALUES('other@example.test',$1) RETURNING id),
+	if _, err := p.Exec(ctx, `WITH u AS (INSERT INTO users(email,password_hash,email_verified_at) VALUES('other@example.test',$1,now()) RETURNING id),
 	     w AS(INSERT INTO workspaces(name,timezone) VALUES('Other','UTC') RETURNING id)
 	     INSERT INTO workspace_members(workspace_id,user_id,role) SELECT w.id,u.id,'Administrator' FROM w,u`, auth.Hash(password)); err != nil {
 		t.Fatal(err)

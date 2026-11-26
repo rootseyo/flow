@@ -1,8 +1,8 @@
 # BrightFlow
 
-**Workflow automation. On your infrastructure.**
+**Jira와 팀의 도구를 위한 워크플로 자동화**
 
-BrightFlow는 BrightNetworks의 자체 호스팅 워크플로 자동화 플랫폼입니다. 인프라, 연동, 업무 프로세스를 직접 통제해야 하는 조직을 위한 제품입니다. 애플리케이션과 PostgreSQL 두 컨테이너로 동작하고, 외부 시스템과는 Outbound HTTPS만으로 연결합니다. 사용자 수, 워크플로 수, 실행 횟수를 제한하지 않고, 텔레메트리를 보내지 않으며, 라이선스 서버도 필요 없습니다.
+BrightFlow는 BrightNetworks의 워크플로 자동화 서비스로, https://app.brightnetworks.kr 에서 SaaS로 운영합니다. Google 계정이나 이메일로 가입하면 자신의 워크스페이스가 만들어집니다. 애플리케이션과 PostgreSQL 두 컨테이너로 동작하고, 외부 시스템과는 Outbound HTTPS만으로 연결합니다.
 
 현재 제공하는 기능:
 
@@ -25,9 +25,15 @@ docker compose up -d --build
 docker compose ps
 ```
 
-http://localhost:8080 에서 관리자 이메일과 12자 이상의 비밀번호를 입력합니다. 워크스페이스 이름과 시간대를 확인한 뒤 계정을 생성하고 로그인합니다. 화면 상단에서 한국어를 선택할 수 있습니다.
+로컬에서 쓸 계정을 만든 뒤 http://localhost:8080 에서 로그인합니다. 화면 상단에서 한국어를 선택할 수 있습니다.
 
-PostgreSQL 포트는 외부에 공개하지 않습니다. 관리 화면은 기본적으로 호스트 루프백에서만 접속할 수 있습니다. 외부 공개 전 로컬에서 관리자 생성을 마치고, HTTPS 리버스 프록시를 구성할 때 BRIGHTFLOW_SECURE_COOKIE=true를 설정하세요. 데이터와 자동 생성된 DB 비밀번호는 각각 database와 credentials 볼륨에 저장합니다. 이전하거나 복구할 때는 두 볼륨을 함께 보관하세요.
+```sh
+echo '12자-이상의-비밀번호' | docker compose exec -T -e BRIGHTFLOW_NEW_EMAIL=me@example.com -e BRIGHTFLOW_NEW_WORKSPACE=Dev brightflow /brightflow create-account
+```
+
+이메일 인증·비밀번호 재설정·Google 로그인을 통한 가입에는 `BRIGHTFLOW_PUBLIC_URL`, 약관·개인정보 처리방침 URL과 버전, SMTP 또는 Google 설정이 필요합니다(.env.example, ADR 0015).
+
+PostgreSQL 포트는 외부에 공개하지 않습니다. 관리 화면은 기본적으로 호스트 루프백에서만 접속할 수 있습니다. HTTPS 리버스 프록시를 구성할 때 BRIGHTFLOW_SECURE_COOKIE=true를 설정하세요. 데이터와 자동 생성된 DB 비밀번호는 각각 database와 credentials 볼륨에 저장합니다. 이전하거나 복구할 때는 두 볼륨을 함께 보관하세요.
 
 ## 개발 및 검증
 

@@ -17,13 +17,20 @@ services:
       NO_PROXY: ${NO_PROXY:-}
       # Optional PEM bundle trusted in addition to the system roots; mount it read-only.
       BRIGHTFLOW_CA_FILE: ${BRIGHTFLOW_CA_FILE:-}
-      # Hosted operation: sign-in with Bright SSO (all three of issuer, client and redirect, or none).
-      BRIGHTFLOW_SSO_ISSUER: ${BRIGHTFLOW_SSO_ISSUER:-}
-      BRIGHTFLOW_SSO_CLIENT_ID: ${BRIGHTFLOW_SSO_CLIENT_ID:-}
-      BRIGHTFLOW_SSO_REDIRECT_URI: ${BRIGHTFLOW_SSO_REDIRECT_URI:-}
-      BRIGHTFLOW_SSO_TERMS_VERSION: ${BRIGHTFLOW_SSO_TERMS_VERSION:-}
-      BRIGHTFLOW_SSO_PRIVACY_VERSION: ${BRIGHTFLOW_SSO_PRIVACY_VERSION:-}
+      # Accounts: public origin for emailed links and the Google callback, policies, email and Google.
+      BRIGHTFLOW_PUBLIC_URL: ${BRIGHTFLOW_PUBLIC_URL:-http://localhost:8080}
+      BRIGHTFLOW_TERMS_URL: ${BRIGHTFLOW_TERMS_URL:-}
+      BRIGHTFLOW_PRIVACY_URL: ${BRIGHTFLOW_PRIVACY_URL:-}
+      BRIGHTFLOW_TERMS_VERSION: ${BRIGHTFLOW_TERMS_VERSION:-}
+      BRIGHTFLOW_PRIVACY_VERSION: ${BRIGHTFLOW_PRIVACY_VERSION:-}
       BRIGHTFLOW_DEFAULT_TIMEZONE: ${BRIGHTFLOW_DEFAULT_TIMEZONE:-}
+      BRIGHTFLOW_SMTP_HOST: ${BRIGHTFLOW_SMTP_HOST:-}
+      BRIGHTFLOW_SMTP_PORT: ${BRIGHTFLOW_SMTP_PORT:-}
+      BRIGHTFLOW_SMTP_USERNAME: ${BRIGHTFLOW_SMTP_USERNAME:-}
+      BRIGHTFLOW_MAIL_FROM: ${BRIGHTFLOW_MAIL_FROM:-}
+      BRIGHTFLOW_GOOGLE_CLIENT_ID: ${BRIGHTFLOW_GOOGLE_CLIENT_ID:-}
+      # Client address header set by the reverse proxy (trusted from loopback peers only).
+      BRIGHTFLOW_CLIENT_IP_HEADER: ${BRIGHTFLOW_CLIENT_IP_HEADER:-}
     ports:
       - "127.0.0.1:${BRIGHTFLOW_PORT:-8080}:8080"
     volumes:

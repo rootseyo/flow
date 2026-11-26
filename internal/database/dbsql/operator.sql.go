@@ -265,7 +265,8 @@ func (q *Queries) OperatorListWorkspaces(ctx context.Context, arg OperatorListWo
 
 const operatorMembers = `-- name: OperatorMembers :many
 SELECT u.id, u.email, u.name, m.role, u.created_at, u.disabled_at, u.last_login_at,
-    EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id)::bool AS sso
+    EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.provider = 'google')::bool AS google,
+    (u.password_hash IS NOT NULL)::bool AS has_password, (u.email_verified_at IS NOT NULL)::bool AS verified
 FROM workspace_members m JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1 ORDER BY u.created_at, u.id LIMIT 500
 `
@@ -278,7 +279,9 @@ type OperatorMembersRow struct {
 	CreatedAt   pgtype.Timestamptz
 	DisabledAt  pgtype.Timestamptz
 	LastLoginAt pgtype.Timestamptz
-	Sso         bool
+	Google      bool
+	HasPassword bool
+	Verified    bool
 }
 
 func (q *Queries) OperatorMembers(ctx context.Context, workspaceID string) ([]OperatorMembersRow, error) {
@@ -298,7 +301,9 @@ func (q *Queries) OperatorMembers(ctx context.Context, workspaceID string) ([]Op
 			&i.CreatedAt,
 			&i.DisabledAt,
 			&i.LastLoginAt,
-			&i.Sso,
+			&i.Google,
+			&i.HasPassword,
+			&i.Verified,
 		); err != nil {
 			return nil, err
 		}
@@ -317,7 +322,8 @@ SELECT
     (SELECT count(*) FROM workspaces WHERE suspended_at IS NOT NULL)::int AS suspended_workspaces,
     (SELECT count(*) FROM users)::int AS users,
     (SELECT count(*) FROM users WHERE disabled_at IS NOT NULL)::int AS disabled_users,
-    (SELECT count(*) FROM user_identities)::int AS sso_users,
+    (SELECT count(*) FROM user_identities WHERE provider = 'google')::int AS google_users,
+    (SELECT count(*) FROM users WHERE email_verified_at IS NULL)::int AS unverified_users,
     (SELECT count(*) FROM users WHERE last_login_at > $1::timestamptz)::int AS active_users,
     (SELECT count(*) FROM workflows)::int AS workflows,
     ((SELECT count(*) FROM polling_subscriptions) + (SELECT count(*) FROM schedule_subscriptions))::int AS active_triggers
@@ -328,7 +334,8 @@ type OperatorOverviewRow struct {
 	SuspendedWorkspaces int32
 	Users               int32
 	DisabledUsers       int32
-	SsoUsers            int32
+	GoogleUsers         int32
+	UnverifiedUsers     int32
 	ActiveUsers         int32
 	Workflows           int32
 	ActiveTriggers      int32
@@ -344,7 +351,8 @@ func (q *Queries) OperatorOverview(ctx context.Context, activeSince pgtype.Times
 		&i.SuspendedWorkspaces,
 		&i.Users,
 		&i.DisabledUsers,
-		&i.SsoUsers,
+		&i.GoogleUsers,
+		&i.UnverifiedUsers,
 		&i.ActiveUsers,
 		&i.Workflows,
 		&i.ActiveTriggers,

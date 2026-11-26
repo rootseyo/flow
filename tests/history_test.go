@@ -32,7 +32,7 @@ func TestExecutionHistoryAndHealth(t *testing.T) {
 	inserter, _ := queue.Inserter(p)
 	store := auth.NewStore(p)
 	password := rand.Text()
-	if err := store.Setup(ctx, "admin@example.test", password, "Engineering", "UTC"); err != nil {
+	if err := store.CreateAccount(ctx, "admin@example.test", password, "Engineering", "UTC"); err != nil {
 		t.Fatal(err)
 	}
 	session, _ := store.Login(ctx, "admin@example.test", password)

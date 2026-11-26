@@ -1,8 +1,8 @@
 # BrightFlow
 
-**Workflow automation. On your infrastructure.**
+**Workflow automation for Jira and your team's tools.**
 
-BrightFlow is a self-hosted workflow automation platform from BrightNetworks for organizations that need control over their infrastructure, integrations and business processes. It runs as two containers, the application and PostgreSQL, and needs only outbound HTTPS to reach the systems it connects to. BrightFlow does not limit users, workflows or executions, sends no telemetry and needs no license server.
+BrightFlow is a workflow automation service from BrightNetworks, operated as a SaaS at https://app.brightnetworks.kr. People sign up with Google or an email address and get their own workspace. The service runs as two containers, the application and PostgreSQL, and needs only outbound HTTPS to reach the systems it connects to.
 
 What works today:
 
@@ -25,7 +25,13 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Open **http://localhost:8080**. Enter an administrator email and a password of at least 12 characters, choose a workspace and IANA timezone, review, then sign in. Only the first successful setup transaction creates an administrator. Complete setup locally before exposing the application through an HTTPS reverse proxy. Set `BRIGHTFLOW_SECURE_COOKIE=true` for HTTPS.
+Create an account for local use, then open **http://localhost:8080** and sign in:
+
+```sh
+echo 'a-password-of-12+-chars' | docker compose exec -T -e BRIGHTFLOW_NEW_EMAIL=me@example.com -e BRIGHTFLOW_NEW_WORKSPACE=Dev brightflow /brightflow create-account
+```
+
+Self-service sign-up (email verification and password reset, Google sign-in) needs `BRIGHTFLOW_PUBLIC_URL`, the policy URLs and versions, and SMTP or Google settings; see .env.example and ADR 0015. Set `BRIGHTFLOW_SECURE_COOKIE=true` behind HTTPS.
 
 The default project builds the application locally. PostgreSQL has no published port. The application listens on the host loopback interface. Set `BRIGHTFLOW_PORT` to change the host port. See .env.example. Restart with `docker compose restart`. Named volumes hold database data and the generated application database password. Preserve both volumes when moving an installation. The initial database superuser password is random. The application uses a separate database owner role. The host must support Linux containers.
 
@@ -65,7 +71,7 @@ make lint test
 make integration PG_BIN="$(pg_config --bindir)"
 ```
 
-The integration suite creates and removes its own private PostgreSQL clusters. It tests concurrent migrations and setup, cross-origin rejection, login, expiration, durable sessions, River processing and the browser wizard. The frontend unit suite uses mocked HTTP responses. The browser suite uses the actual HTTP API, bundled UI and database.
+The integration suite creates and removes its own private PostgreSQL clusters. It tests concurrent migrations, accounts (sign-up, verification, reset, Google, deletion), cross-origin rejection, login, expiration, durable sessions, River processing and sign-up in the browser. The frontend unit suite uses mocked HTTP responses. The browser suite uses the actual HTTP API, bundled UI and database.
 
 SQL query bindings are committed. Regenerate after editing database/queries with `sqlc generate` (v1.31.1). See docs/adr, docs/api and TASKS.md for decisions, API contracts and verification status.
 

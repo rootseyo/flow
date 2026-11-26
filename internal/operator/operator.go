@@ -49,7 +49,8 @@ type Overview struct {
 	SuspendedWorkspaces int32            `json:"suspendedWorkspaces"`
 	Users               int32            `json:"users"`
 	DisabledUsers       int32            `json:"disabledUsers"`
-	SSOUsers            int32            `json:"ssoUsers"`
+	GoogleUsers         int32            `json:"googleUsers"`
+	UnverifiedUsers     int32            `json:"unverifiedUsers"`
 	ActiveUsers7d       int32            `json:"activeUsers7d"`
 	Workflows           int32            `json:"workflows"`
 	ActiveTriggers      int32            `json:"activeTriggers"`
@@ -68,7 +69,7 @@ func (s *Service) Overview(ctx context.Context) (Overview, error) {
 	}
 	out := Overview{
 		Workspaces: row.Workspaces, SuspendedWorkspaces: row.SuspendedWorkspaces, Users: row.Users,
-		DisabledUsers: row.DisabledUsers, SSOUsers: row.SsoUsers, ActiveUsers7d: row.ActiveUsers,
+		DisabledUsers: row.DisabledUsers, GoogleUsers: row.GoogleUsers, UnverifiedUsers: row.UnverifiedUsers, ActiveUsers7d: row.ActiveUsers,
 		Workflows: row.Workflows, ActiveTriggers: row.ActiveTriggers,
 	}
 	if out.Executions24h, err = s.executions(ctx, "", now.Add(-24*time.Hour)); err != nil {
@@ -199,7 +200,9 @@ type Member struct {
 	Email       string     `json:"email"`
 	Name        string     `json:"name"`
 	Role        string     `json:"role"`
-	SSO         bool       `json:"sso"`
+	Google      bool       `json:"google"`
+	HasPassword bool       `json:"hasPassword"`
+	Verified    bool       `json:"verified"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	DisabledAt  *time.Time `json:"disabledAt,omitempty"`
 	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
@@ -262,7 +265,7 @@ func (s *Service) Workspace(ctx context.Context, id string) (WorkspaceDetail, er
 	}
 	for _, m := range members {
 		out.Members = append(out.Members, Member{
-			UserID: m.ID, Email: m.Email, Name: m.Name, Role: m.Role, SSO: m.Sso, CreatedAt: m.CreatedAt.Time,
+			UserID: m.ID, Email: m.Email, Name: m.Name, Role: m.Role, Google: m.Google, HasPassword: m.HasPassword, Verified: m.Verified, CreatedAt: m.CreatedAt.Time,
 			DisabledAt: optional(m.DisabledAt), LastLoginAt: optional(m.LastLoginAt),
 		})
 	}

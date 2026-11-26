@@ -1,6 +1,6 @@
 # 0014. Hosted (SaaS) operation with Bright SSO and an operator API
 
-Accepted 2026-11-26.
+Accepted 2026-11-26. The Bright SSO sign-in part is superseded by ADR 0015 (BrightFlow-managed accounts); the operator API and enforcement rules remain.
 
 ## Context
 

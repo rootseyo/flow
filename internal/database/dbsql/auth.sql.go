@@ -25,30 +25,18 @@ func (q *Queries) AddAdministrator(ctx context.Context, arg AddAdministratorPara
 	return err
 }
 
-const auditSetup = `-- name: AuditSetup :exec
-INSERT INTO audit_logs(workspace_id, actor_id, action) VALUES ($1, $2, 'setup.completed')
+const auditAccountCreated = `-- name: AuditAccountCreated :exec
+INSERT INTO audit_logs(workspace_id, actor_id, action) VALUES ($1, $2, 'account.created_by_operator')
 `
 
-type AuditSetupParams struct {
+type AuditAccountCreatedParams struct {
 	WorkspaceID string
 	ActorID     pgtype.UUID
 }
 
-func (q *Queries) AuditSetup(ctx context.Context, arg AuditSetupParams) error {
-	_, err := q.db.Exec(ctx, auditSetup, arg.WorkspaceID, arg.ActorID)
+func (q *Queries) AuditAccountCreated(ctx context.Context, arg AuditAccountCreatedParams) error {
+	_, err := q.db.Exec(ctx, auditAccountCreated, arg.WorkspaceID, arg.ActorID)
 	return err
-}
-
-const claimSetup = `-- name: ClaimSetup :execrows
-INSERT INTO system_settings(key, value) VALUES ('setup_completed', 'true') ON CONFLICT DO NOTHING
-`
-
-func (q *Queries) ClaimSetup(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, claimSetup)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const cleanExpiredSessions = `-- name: CleanExpiredSessions :exec
@@ -58,17 +46,6 @@ DELETE FROM sessions WHERE expires_at <= now()
 func (q *Queries) CleanExpiredSessions(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, cleanExpiredSessions)
 	return err
-}
-
-const configured = `-- name: Configured :one
-SELECT EXISTS (SELECT 1 FROM system_settings WHERE key = 'setup_completed')
-`
-
-func (q *Queries) Configured(ctx context.Context) (bool, error) {
-	row := q.db.QueryRow(ctx, configured)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const createSession = `-- name: CreateSession :exec
@@ -94,16 +71,18 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 }
 
 const createUser = `-- name: CreateUser :one
-INSERT INTO users(email, password_hash) VALUES ($1, $2) RETURNING id
+INSERT INTO users(email, password_hash, name, email_verified_at) VALUES ($1, $2, $3, now()) RETURNING id
 `
 
 type CreateUserParams struct {
 	Email        string
 	PasswordHash pgtype.Text
+	Name         string
 }
 
+// Operator-created accounts (CLI, tests) are verified on creation.
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (string, error) {
-	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.PasswordHash)
+	row := q.db.QueryRow(ctx, createUser, arg.Email, arg.PasswordHash, arg.Name)
 	var id string
 	err := row.Scan(&id)
 	return id, err
@@ -126,10 +105,11 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 }
 
 const findLogin = `-- name: FindLogin :one
-SELECT u.id, m.workspace_id, u.password_hash::text AS password_hash,
-    (u.disabled_at IS NOT NULL)::bool AS disabled, (w.suspended_at IS NOT NULL)::bool AS suspended
-FROM users u JOIN workspace_members m ON m.user_id = u.id JOIN workspaces w ON w.id = m.workspace_id
-WHERE u.email = $1 AND u.password_hash IS NOT NULL ORDER BY m.workspace_id LIMIT 1
+SELECT u.id, coalesce(m.workspace_id::text, '')::text AS workspace_id, u.password_hash::text AS password_hash,
+    (u.disabled_at IS NOT NULL)::bool AS disabled, (w.suspended_at IS NOT NULL)::bool AS suspended,
+    (u.email_verified_at IS NOT NULL)::bool AS verified
+FROM users u LEFT JOIN workspace_members m ON m.user_id = u.id LEFT JOIN workspaces w ON w.id = m.workspace_id
+WHERE u.email = $1 AND u.password_hash IS NOT NULL ORDER BY w.created_at, w.id LIMIT 1
 `
 
 type FindLoginRow struct {
@@ -138,9 +118,11 @@ type FindLoginRow struct {
 	PasswordHash string
 	Disabled     bool
 	Suspended    bool
+	Verified     bool
 }
 
 // Password sign-in applies to local accounts only; SSO accounts have no password.
+// Unverified accounts have no workspace yet, hence the outer joins.
 func (q *Queries) FindLogin(ctx context.Context, email string) (FindLoginRow, error) {
 	row := q.db.QueryRow(ctx, findLogin, email)
 	var i FindLoginRow
@@ -150,6 +132,7 @@ func (q *Queries) FindLogin(ctx context.Context, email string) (FindLoginRow, er
 		&i.PasswordHash,
 		&i.Disabled,
 		&i.Suspended,
+		&i.Verified,
 	)
 	return i, err
 }

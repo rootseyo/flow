@@ -1,9 +1,11 @@
 package app
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -14,6 +16,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
+	"github.com/BrightNetworks-kr/B-Flow/internal/accounts"
 	"github.com/BrightNetworks-kr/B-Flow/database"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
@@ -23,7 +26,6 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
 	"github.com/BrightNetworks-kr/B-Flow/internal/server"
-	"github.com/BrightNetworks-kr/B-Flow/internal/sso"
 	"github.com/BrightNetworks-kr/B-Flow/internal/system"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/BrightNetworks-kr/B-Flow/web"
@@ -70,7 +72,7 @@ func Run(ctx context.Context, args []string) error {
 			return errors.New("application is not ready")
 		}
 		return nil
-	case "serve", "server", "worker", "poller", "migrate":
+	case "serve", "server", "worker", "poller", "migrate", "create-account":
 	case "gateway", "scheduler":
 		return fmt.Errorf("the %s role is planned and not available in this version", mode)
 	default:
@@ -101,6 +103,9 @@ func Run(ctx context.Context, args []string) error {
 	if mode == "migrate" {
 		return nil
 	}
+	if mode == "create-account" {
+		return createAccount(ctx, pool)
+	}
 	integrations.Register()
 	key, err := credential.FromEnvironment()
 	if err != nil {
@@ -114,6 +119,8 @@ func Run(ctx context.Context, args []string) error {
 			return err
 		}
 		connections = connection.New(pool, key, jira.NewNetworkClient(network))
+		// API tokens are internal-use only (Atlassian forbids collecting them).
+		connections.RefuseInternalAuth = os.Getenv("BRIGHTFLOW_INTERNAL_AUTH") != "allow"
 		opts := polling.DefaultOptions()
 		minimum, err := strconv.Atoi(env("BRIGHTFLOW_MIN_POLL_INTERVAL", "60"))
 		if err != nil || minimum < 30 || minimum > 86400 {
@@ -171,19 +178,19 @@ func Run(ctx context.Context, args []string) error {
 			return errors.New("invalid BRIGHTFLOW_SECURE_COOKIE")
 		}
 		store := auth.NewStore(pool)
-		var options []server.Option
-		ssoConfig, err := sso.FromEnvironment()
+		options := []server.Option{server.WithClientIPHeader(os.Getenv("BRIGHTFLOW_CLIENT_IP_HEADER"))}
+		accountConfig, err := accounts.FromEnvironment()
 		if err != nil {
 			return err
 		}
-		if ssoConfig != nil {
-			// Hosted operation: accounts come from Bright SSO and API tokens are not collected.
-			options = append(options, server.WithSSO(sso.New(*ssoConfig, pool, store, nil)))
-			if connections != nil {
-				connections.Hosted = true
-			}
-			slog.Info("Bright SSO sign-in enabled; first-run setup is disabled", "issuer", ssoConfig.Issuer)
+		var mailer accounts.Mailer
+		if accountConfig.Mail != nil {
+			mailer = accounts.NewSMTPMailer(*accountConfig.Mail)
 		}
+		service := accounts.New(accountConfig, pool, store, mailer, nil)
+		options = append(options, server.WithAccounts(service))
+		status := service.Status()
+		slog.Info("Accounts", "public_url", accountConfig.PublicURL, "signup", status.Signup, "email", status.Email, "google", status.Google)
 		manager := polling.NewManager(pool, engine, jobs)
 		handler = server.New(store, web.Assets(), secure, connections, workflow.New(pool, jobs), manager, options...)
 		if operatorAddr != "" {
@@ -250,4 +257,32 @@ func operatorToken() (string, error) {
 		return "", fmt.Errorf("the operator token must be at least %d characters", operator.MinTokenLength)
 	}
 	return token, nil
+}
+
+// createAccount creates a verified password account with its own workspace
+// from BRIGHTFLOW_NEW_EMAIL, BRIGHTFLOW_NEW_WORKSPACE and a password read from
+// standard input. Operators use it for internal accounts and development.
+func createAccount(ctx context.Context, pool *pgxpool.Pool) error {
+	email := accounts.NormalizeEmail(os.Getenv("BRIGHTFLOW_NEW_EMAIL"))
+	workspace := strings.TrimSpace(os.Getenv("BRIGHTFLOW_NEW_WORKSPACE"))
+	if email == "" || workspace == "" || len(workspace) > 120 {
+		return errors.New("set BRIGHTFLOW_NEW_EMAIL and BRIGHTFLOW_NEW_WORKSPACE, and pass the password on standard input")
+	}
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	password := strings.TrimRight(line, "\r\n")
+	if len([]rune(password)) < accounts.MinPassword || len(password) > 256 {
+		return fmt.Errorf("the password must be %d to 256 characters", accounts.MinPassword)
+	}
+	timezone := env("BRIGHTFLOW_DEFAULT_TIMEZONE", "Asia/Seoul")
+	if _, err := time.LoadLocation(timezone); err != nil {
+		return errors.New("invalid BRIGHTFLOW_DEFAULT_TIMEZONE")
+	}
+	if err := auth.NewStore(pool).CreateAccount(ctx, email, password, workspace, timezone); err != nil {
+		return fmt.Errorf("create account: %w", err)
+	}
+	fmt.Println("Account created:", email)
+	return nil
 }

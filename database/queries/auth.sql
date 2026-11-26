@@ -1,11 +1,6 @@
--- name: Configured :one
-SELECT EXISTS (SELECT 1 FROM system_settings WHERE key = 'setup_completed');
-
--- name: ClaimSetup :execrows
-INSERT INTO system_settings(key, value) VALUES ('setup_completed', 'true') ON CONFLICT DO NOTHING;
-
 -- name: CreateUser :one
-INSERT INTO users(email, password_hash) VALUES ($1, $2) RETURNING id;
+-- Operator-created accounts (CLI, tests) are verified on creation.
+INSERT INTO users(email, password_hash, name, email_verified_at) VALUES ($1, $2, $3, now()) RETURNING id;
 
 -- name: CreateWorkspace :one
 INSERT INTO workspaces(name, timezone) VALUES ($1, $2) RETURNING id;
@@ -13,15 +8,17 @@ INSERT INTO workspaces(name, timezone) VALUES ($1, $2) RETURNING id;
 -- name: AddAdministrator :exec
 INSERT INTO workspace_members(workspace_id, user_id, role) VALUES ($1, $2, 'Administrator');
 
--- name: AuditSetup :exec
-INSERT INTO audit_logs(workspace_id, actor_id, action) VALUES ($1, $2, 'setup.completed');
+-- name: AuditAccountCreated :exec
+INSERT INTO audit_logs(workspace_id, actor_id, action) VALUES ($1, $2, 'account.created_by_operator');
 
 -- name: FindLogin :one
 -- Password sign-in applies to local accounts only; SSO accounts have no password.
-SELECT u.id, m.workspace_id, u.password_hash::text AS password_hash,
-    (u.disabled_at IS NOT NULL)::bool AS disabled, (w.suspended_at IS NOT NULL)::bool AS suspended
-FROM users u JOIN workspace_members m ON m.user_id = u.id JOIN workspaces w ON w.id = m.workspace_id
-WHERE u.email = $1 AND u.password_hash IS NOT NULL ORDER BY m.workspace_id LIMIT 1;
+-- Unverified accounts have no workspace yet, hence the outer joins.
+SELECT u.id, coalesce(m.workspace_id::text, '')::text AS workspace_id, u.password_hash::text AS password_hash,
+    (u.disabled_at IS NOT NULL)::bool AS disabled, (w.suspended_at IS NOT NULL)::bool AS suspended,
+    (u.email_verified_at IS NOT NULL)::bool AS verified
+FROM users u LEFT JOIN workspace_members m ON m.user_id = u.id LEFT JOIN workspaces w ON w.id = m.workspace_id
+WHERE u.email = $1 AND u.password_hash IS NOT NULL ORDER BY w.created_at, w.id LIMIT 1;
 
 -- name: TouchLogin :exec
 UPDATE users SET last_login_at = now() WHERE id = $1;

@@ -139,16 +139,21 @@ func TestFoundation(t *testing.T) {
 	}
 	check("GET", "/readyz", nil, nil, "", 200)
 	check("GET", "/api/v1/auth/me", nil, nil, "", 401)
-	input := map[string]string{"email": "admin@example.com", "password": rand.Text(), "workspace": "Engineering", "timezone": "Asia/Seoul"}
-	check("POST", "/api/v1/setup", input, nil, "https://other.example", 403)
-	statuses := make(chan int, 2)
-	for range 2 {
-		go func() { code, _, _, _ := request("POST", "/api/v1/setup", input, nil, ""); statuses <- code }()
+	input := map[string]string{"email": "admin@example.com", "password": rand.Text()}
+	store := auth.NewStore(p)
+	if err := store.CreateAccount(ctx, input["email"], input["password"], "Engineering", "Asia/Seoul"); err != nil {
+		t.Fatal(err)
 	}
-	a, b := <-statuses, <-statuses
-	if !((a == 201 && b == 409) || (a == 409 && b == 201)) {
-		t.Fatalf("expected one bootstrap winner, got %d/%d", a, b)
+	if err := store.CreateAccount(ctx, "Admin@Example.com", rand.Text(), "Other", "UTC"); err == nil {
+		t.Fatal("an email address must belong to one account")
 	}
+	// Cross-origin form posts are refused before any handler runs.
+	check("POST", "/api/v1/auth/login", input, nil, "https://other.example", 403)
+	// Without an account service only sign-in to existing accounts is offered.
+	if body, _ := check("GET", "/api/v1/auth/options", nil, nil, "", 200); !strings.Contains(body, `"signup":false`) {
+		t.Fatalf("options without account service: %s", body)
+	}
+	check("POST", "/api/v1/setup", input, nil, "", 404)
 	check("POST", "/api/v1/auth/login", map[string]string{"email": input["email"], "password": "incorrect"}, nil, "", 401)
 	creds := map[string]string{"email": input["email"], "password": input["password"]}
 	_, cookies := check("POST", "/api/v1/auth/login", creds, nil, "", 204)
@@ -158,10 +163,6 @@ func TestFoundation(t *testing.T) {
 	srv.Close()
 	restart()
 	srv = newServer()
-	status, _ := check("GET", "/api/v1/setup", nil, nil, "", 200)
-	if !strings.Contains(status, "true") {
-		t.Fatal("bootstrap state lost")
-	}
 	me, _ := check("GET", "/api/v1/auth/me", nil, cookies[0], "", 200)
 	if !strings.Contains(me, "Administrator") || !strings.Contains(me, "Engineering") {
 		t.Fatal("workspace identity lost")
@@ -197,7 +198,7 @@ func TestFoundation(t *testing.T) {
 }
 func TestBrowser(t *testing.T) {
 	if !*browser {
-		t.Skip("supply -browser to exercise setup in Chromium")
+		t.Skip("supply -browser to exercise sign-up in Chromium")
 	}
 	p, _ := cluster(t)
 	addr, err := net.Listen("tcp", "127.0.0.1:0")
@@ -213,6 +214,16 @@ func TestBrowser(t *testing.T) {
 	t.Setenv("DATABASE_URL", p.Config().ConnString())
 	t.Setenv("BRIGHTFLOW_ADDR", host)
 	t.Setenv("BRIGHTFLOW_SECURE_COOKIE", "false")
+	smtp := startFakeSMTP(t)
+	smtpHost, smtpPort, _ := net.SplitHostPort(smtp.addr)
+	for k, v := range map[string]string{
+		"BRIGHTFLOW_PUBLIC_URL": "http://" + host, "BRIGHTFLOW_SMTP_HOST": smtpHost, "BRIGHTFLOW_SMTP_PORT": smtpPort,
+		"BRIGHTFLOW_MAIL_FROM": "BrightFlow <noreply@example.test>",
+		"BRIGHTFLOW_TERMS_URL": "https://example.test/terms", "BRIGHTFLOW_PRIVACY_URL": "https://example.test/privacy",
+		"BRIGHTFLOW_TERMS_VERSION": "2026-11", "BRIGHTFLOW_PRIVACY_VERSION": "2026-11",
+	} {
+		t.Setenv(k, v)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	app := exec.CommandContext(ctx, binary, "serve")
@@ -240,9 +251,9 @@ func TestBrowser(t *testing.T) {
 	if *browserChannel != "" {
 		t.Setenv("BRIGHTFLOW_BROWSER_CHANNEL", *browserChannel)
 	}
-	cmd := exec.CommandContext(ctx, "npm", "run", "test:e2e", "--", "setup.spec.ts")
+	cmd := exec.CommandContext(ctx, "npm", "run", "test:e2e", "--", "signup.spec.ts")
 	cmd.Dir = "../web"
-	cmd.Env = append(os.Environ(), "BRIGHTFLOW_TEST_URL=http://"+host)
+	cmd.Env = append(os.Environ(), "BRIGHTFLOW_TEST_URL=http://"+host, "BRIGHTFLOW_TEST_INBOX="+smtp.inbox.URL)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)

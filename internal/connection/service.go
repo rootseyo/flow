@@ -26,8 +26,9 @@ type Service struct {
 	cipher *credential.Cipher
 	jira   *jira.Client
 	tokens *oauth.Manager
-	// Hosted refuses internal-use-only authentication methods (multi-tenant operation).
-	Hosted bool
+	// RefuseInternalAuth rejects internal-use-only authentication methods (API
+	// tokens). BrightFlow sets it unless BRIGHTFLOW_INTERNAL_AUTH=allow.
+	RefuseInternalAuth bool
 }
 
 func New(pool *pgxpool.Pool, cipher *credential.Cipher, client *jira.Client) *Service {
@@ -155,8 +156,8 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		// Webhook and hybrid modes need the webhook gateway, which is not implemented yet.
 		return Connection{}, jira.ErrInput("event_mode_unavailable")
 	}
-	if s.Hosted && support(input.AuthType) == string(connector.InternalUseOnly) {
-		// A hosted service must not collect customers' API tokens (docs/compliance/atlassian.md).
+	if s.RefuseInternalAuth && support(input.AuthType) == string(connector.InternalUseOnly) {
+		// The service must not collect customers' API tokens (docs/compliance/atlassian.md).
 		return Connection{}, jira.ErrInput("auth_method_not_available")
 	}
 	create := id == ""

@@ -15,14 +15,14 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var ErrConfigured = errors.New("setup is already complete")
 var ErrDenied = errors.New("invalid credentials")
 
 // ErrSuspended and ErrDisabled are returned only after the password was verified,
 // so they reveal nothing to someone who does not know it.
 var (
-	ErrSuspended = errors.New("workspace suspended")
-	ErrDisabled  = errors.New("account disabled")
+	ErrSuspended  = errors.New("workspace suspended")
+	ErrDisabled   = errors.New("account disabled")
+	ErrUnverified = errors.New("email not verified")
 )
 
 type Identity struct {
@@ -39,19 +39,12 @@ type Store struct {
 }
 
 func NewStore(db *pgxpool.Pool) *Store { return &Store{DB: db, dummyHash: Hash(rand.Text())} }
-func (s *Store) Configured(ctx context.Context) (bool, error) {
-	return dbsql.New(s.DB).Configured(ctx)
-}
-func (s *Store) Setup(ctx context.Context, email, password, workspace, timezone string) error {
+// CreateAccount creates a verified password account that administers a new
+// workspace. Operators use it (the create-account command and tests); customers
+// sign up through the accounts service.
+func (s *Store) CreateAccount(ctx context.Context, email, password, workspace, timezone string) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		queries := dbsql.New(tx)
-		claimed, err := queries.ClaimSetup(ctx)
-		if err != nil {
-			return err
-		}
-		if claimed == 0 {
-			return ErrConfigured
-		}
 		userID, err := queries.CreateUser(ctx, dbsql.CreateUserParams{Email: strings.ToLower(email), PasswordHash: pgtype.Text{String: Hash(password), Valid: true}})
 		if err != nil {
 			return err
@@ -63,7 +56,7 @@ func (s *Store) Setup(ctx context.Context, email, password, workspace, timezone 
 		if err = queries.AddAdministrator(ctx, dbsql.AddAdministratorParams{WorkspaceID: workspaceID, UserID: userID}); err != nil {
 			return err
 		}
-		return queries.AuditSetup(ctx, dbsql.AuditSetupParams{WorkspaceID: workspaceID, ActorID: UUID(userID)})
+		return queries.AuditAccountCreated(ctx, dbsql.AuditAccountCreatedParams{WorkspaceID: workspaceID, ActorID: UUID(userID)})
 	})
 }
 
@@ -86,6 +79,10 @@ func (s *Store) Login(ctx context.Context, email, password string) (string, erro
 	switch {
 	case account.Disabled:
 		return "", ErrDisabled
+	case !account.Verified:
+		return "", ErrUnverified
+	case account.WorkspaceID == "":
+		return "", ErrDenied // verified accounts always have a workspace
 	case account.Suspended:
 		return "", ErrSuspended
 	}

@@ -73,6 +73,15 @@ type Credential struct {
 	Ciphertext   []byte
 }
 
+type EmailToken struct {
+	TokenHash []byte
+	UserID    string
+	Purpose   string
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	UsedAt    pgtype.Timestamptz
+}
+
 type EventDelivery struct {
 	EventID     string
 	WorkflowID  string
@@ -193,6 +202,8 @@ type SsoLogin struct {
 	BindingHash []byte
 	Verifier    string
 	ExpiresAt   pgtype.Timestamptz
+	Nonce       string
+	Accepted    bool
 }
 
 type SystemSetting struct {
@@ -201,13 +212,17 @@ type SystemSetting struct {
 }
 
 type User struct {
-	ID           string
-	Email        string
-	PasswordHash pgtype.Text
-	CreatedAt    pgtype.Timestamptz
-	Name         string
-	DisabledAt   pgtype.Timestamptz
-	LastLoginAt  pgtype.Timestamptz
+	ID              string
+	Email           string
+	PasswordHash    pgtype.Text
+	CreatedAt       pgtype.Timestamptz
+	Name            string
+	DisabledAt      pgtype.Timestamptz
+	LastLoginAt     pgtype.Timestamptz
+	EmailVerifiedAt pgtype.Timestamptz
+	TermsVersion    string
+	PrivacyVersion  string
+	AcceptedAt      pgtype.Timestamptz
 }
 
 type UserIdentity struct {

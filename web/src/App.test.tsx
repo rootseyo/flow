@@ -5,23 +5,43 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-test("first run shows the administrator step and supports Korean", async () => {
+test("signed-out visitors see sign-in with sign-up options, in Korean too", async () => {
   vi.stubGlobal(
     "fetch",
-    vi
-      .fn()
-      .mockResolvedValue(new Response(JSON.stringify({ configured: false }))),
+    vi.fn((url: string) =>
+      Promise.resolve(
+        url.endsWith("auth/me")
+          ? new Response(JSON.stringify({ error: "sign_in_required" }), {
+              status: 401,
+            })
+          : new Response(
+              JSON.stringify({
+                signup: true,
+                email: true,
+                google: true,
+                passwordReset: true,
+                termsUrl: "https://example.test/terms",
+                privacyUrl: "https://example.test/privacy",
+                termsVersion: "1",
+                privacyVersion: "1",
+              }),
+            ),
+      ),
+    ),
   );
   render(<App />);
+  await screen.findByRole("heading", { name: "Sign in to BrightFlow" });
+  await screen.findByRole("button", { name: "Continue with Google" });
+  fireEvent.click(screen.getByRole("button", { name: "Create an account" }));
   await screen.findByRole("heading", {
-    name: "Create your administrator account",
+    name: "Create your BrightFlow account",
   });
   fireEvent.change(screen.getByLabelText("Language"), {
     target: { value: "ko" },
   });
-  await screen.findByRole("heading", { name: "관리자 계정 만들기" });
+  await screen.findByRole("heading", { name: "BrightFlow 계정 만들기" });
 });
-test("failed bootstrap status offers retry", async () => {
+test("an unreachable server offers retry", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
   render(<App />);
   await screen.findByRole("button", { name: /Try again|다시 시도/ });

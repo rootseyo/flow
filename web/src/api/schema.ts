@@ -36,23 +36,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/setup": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: operations["setupStatus"];
-    put?: never;
-    /** @description First-run setup. Returns 403 setup_disabled when Bright SSO is enabled. */
-    post: operations["createAdministrator"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/v1/auth/login": {
     parameters: {
       query?: never;
@@ -374,15 +357,15 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/auth/sso/start": {
+  "/api/v1/auth/options": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** @description Hosted operation only. Stores a pending login, sets a short-lived HttpOnly binding cookie and redirects (303) to the Bright SSO authorize endpoint with state and an S256 PKCE challenge. */
-    get: operations["startSSO"];
+    /** @description Sign-in and sign-up options and the current policy documents. */
+    get: operations["authOptions"];
     put?: never;
     post?: never;
     delete?: never;
@@ -391,17 +374,166 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/auth/sso/callback": {
+  "/api/v1/auth/signup": {
     parameters: {
       query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
-    /** @description Consumes the pending login, verifies the browser binding, state and issuer, exchanges the code on the server and reads the profile. A new SSO subject gets a user and a workspace (Administrator); emails are never used to match accounts. Redirects to / with a session cookie, or to /?sso_error=<code> with one of sso_failed, sso_invalid_request, access_denied, consent_outdated, account_disabled, workspace_suspended. */
-    get: operations["completeSSO"];
+    get?: never;
+    put?: never;
+    /** @description Creates an unverified account and emails a verification link. Answers 202 whether or not the address already has an account (an unverified one gets a new link). Limited per client and per address. */
+    post: operations["signup"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/verification": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["resendVerification"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/verify": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Opened from the emailed link. Verifies the address, creates the workspace on first use, signs in and redirects to /?verified=1, or to /?auth_error=link_invalid. */
+    get: operations["verifyEmail"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/password-reset": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["requestPasswordReset"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/auth/password-reset/confirm": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Sets the password, verifies the address and ends every session of the account. */
+    post: operations["confirmPasswordReset"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/google/start": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Redirects to Google (authorization code, PKCE S256, nonce) after storing a pending sign-in bound to the browser by an HttpOnly cookie. accept=1 records that the policies were accepted; it is required to create a new account. */
+    get: operations["startGoogle"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/google/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Exchanges the code on the server and checks the ID token's issuer, audience, expiry, nonce and verified email. The Google subject identifies the account; an address that belongs to another account is never linked (email_in_use). Redirects to / or to /?auth_error=<code> with access_denied, terms_required, email_in_use, signup_closed, account_disabled, workspace_suspended or auth_failed. */
+    get: operations["completeGoogle"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["getAccount"];
+    put: operations["renameAccount"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/password": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["changePassword"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/account/delete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Permanently deletes the account and every workspace it alone belongs to, with workflows, executions, connections, stored secrets and events. Password accounts confirm with the password, Google-only accounts with their email address. */
+    post: operations["deleteAccount"];
     delete?: never;
     options?: never;
     head?: never;
@@ -852,6 +984,28 @@ export interface components {
       finishedAt?: string;
       nodes: components["schemas"]["NodeExecution"][];
     };
+    AuthOptions: {
+      /** @description New accounts can be created (policies published and email or Google available) */
+      signup: boolean;
+      /** @description Email sign-up is available */
+      email: boolean;
+      google: boolean;
+      passwordReset: boolean;
+      termsUrl?: string;
+      privacyUrl?: string;
+      termsVersion?: string;
+      privacyVersion?: string;
+    };
+    Account: {
+      email: string;
+      name: string;
+      hasPassword: boolean;
+      google: boolean;
+      /** Format: date-time */
+      createdAt: string;
+      /** @description Workspaces with other members; they block deletion */
+      sharedWorkspaces: number;
+    };
     ExecutionSummary: {
       /** Format: uuid */
       id: string;
@@ -1116,81 +1270,6 @@ export interface operations {
       };
     };
   };
-  setupStatus: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Installation state */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            configured: boolean;
-            /** @description Sign-in uses Bright SSO; first-run setup is disabled (hosted operation) */
-            sso: boolean;
-          };
-        };
-      };
-    };
-  };
-  createAdministrator: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** Format: email */
-          email: string;
-          /** Format: password */
-          password: string;
-          workspace: string;
-          /** @description IANA timezone name */
-          timezone: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Setup committed */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Setup already complete */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid fields */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Rate or concurrency limit */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
   login: {
     parameters: {
       query?: never;
@@ -1223,7 +1302,14 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description Rate or concurrency limit */
+      /** @description email_not_verified */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Rate or concurrency limit (per client and per address) */
       429: {
         headers: {
           [name: string]: unknown;
@@ -1846,7 +1932,7 @@ export interface operations {
       };
     };
   };
-  startSSO: {
+  authOptions: {
     parameters: {
       query?: never;
       header?: never;
@@ -1855,15 +1941,62 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Redirect to Bright SSO */
-      303: {
+      /** @description Options */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AuthOptions"];
+        };
+      };
+    };
+  };
+  signup: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          /** Format: email */
+          email: string;
+          password: string;
+          name: string;
+          /** @description Must equal the current terms version */
+          termsVersion: string;
+          /** @description Must equal the current privacy policy version */
+          privacyVersion: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Verification email sent when applicable */
+      202: {
         headers: {
           [name: string]: unknown;
         };
         content?: never;
       };
-      /** @description Too many attempts from this address */
-      429: {
+      /** @description signup_closed */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description invalid_signup */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description mail_unavailable */
+      503: {
         headers: {
           [name: string]: unknown;
         };
@@ -1871,7 +2004,134 @@ export interface operations {
       };
     };
   };
-  completeSSO: {
+  resendVerification: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          email: string;
+        };
+      };
+    };
+    responses: {
+      /** @description A new link was sent if the address has an unverified account (at most 3 per hour) */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  verifyEmail: {
+    parameters: {
+      query: {
+        token: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect */
+      303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  requestPasswordReset: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          email: string;
+        };
+      };
+    };
+    responses: {
+      /** @description A one-hour link was sent if the address has an account (at most 3 per hour) */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  confirmPasswordReset: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          token: string;
+          password: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Password set */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description link_invalid */
+      410: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description invalid_password */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  startGoogle: {
+    parameters: {
+      query?: {
+        accept?: "1";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to Google */
+      303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  completeGoogle: {
     parameters: {
       query?: never;
       header?: never;
@@ -1880,8 +2140,130 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Redirect to the application */
+      /** @description Redirect */
       303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The signed-in account */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Account"];
+        };
+      };
+    };
+  };
+  renameAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          name: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Saved */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  changePassword: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          current: string;
+          password: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Changed */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description wrong_password (Google-only accounts set a password with the reset link) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  deleteAccount: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": {
+          password?: string;
+          confirm?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Deleted; the session cookie is cleared */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description wrong_password */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description shared_workspace (other members remain) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description confirmation_mismatch */
+      422: {
         headers: {
           [name: string]: unknown;
         };

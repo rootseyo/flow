@@ -4,7 +4,7 @@
 
 - [x] Initialize the monorepo and document the architecture and implementation sequence.
 - [x] Pin runtime dependencies and base-image indexes. Include license texts and River source notice.
-- [x] Embed the bilingual React setup, login and workspace overview in the Go binary.
+- [x] Embed the bilingual React login and workspace overview in the Go binary (first-run setup later replaced by SaaS accounts, ADR 0015).
 - [x] Define the OpenAPI contract, generate frontend types and generate sqlc queries.
 - [x] Apply Goose and River migrations under one PostgreSQL advisory lock.
 - [x] Verify concurrent migrations and first-admin setup with a restricted database owner.
@@ -100,13 +100,13 @@ Workflow and UI
 - [x] System health page and `GET /api/v1/system/health`: database latency and schema version; River backlog, retries, discards and worker liveness (a live River leader); stalled executions; late or failing polling streams; late schedules; unhealthy or rate-limited connections. Verified by TestExecutionHistoryAndHealth (no worker → workers_offline, stalled run → warning, worker started → online) and in the browser.
 - [ ] Administration pages (users and roles, retention settings).
 
-Hosted operation (ADR 0014)
-- [x] Bright SSO sign-up and sign-in with server-side code exchange, one-time state bound to the browser, subject-only account mapping (no email merge) and a workspace per new account; first-run setup disabled; API-token connections refused. Verified by TestHostedOperation against a mock provider: sign-up, returning sign-in, same email under another subject, denial, outdated consent, wrong audience, wrong issuer, missing binding cookie, replay and forged state.
-- [x] Operator API on a separate token-protected listener: overview, workspace search and paging, detail, suspend/resume (sessions ended, sign-in blocked, schedules held), account disable/enable, role changes with a last-Administrator guard, operator audit entries, no secrets in responses. Verified by TestHostedOperation.
-- [x] Bright admin console pages (`../admin`, /admin/brightflow) for workspaces, members, usage and health. Verified by unit tests, lint and a production build; not yet exercised end to end against the deployed services.
-- [ ] Member invitations to an existing workspace; trusted-proxy client addresses for login throttling.
-- [ ] Published terms of service and privacy policy for BrightFlow (required before enabling the SSO client). Drafts: docs/legal/terms.ko.md, docs/legal/privacy.ko.md (not published, items marked [확인 필요], no legal review).
-- [ ] Account and workspace deletion (self-service or operator-run) before public sign-up; the privacy policy commits to deleting data on request.
+Hosted operation (ADR 0014, 0015)
+- [x] SaaS accounts managed by BrightFlow: email sign-up with verification links, password reset, Google sign-in (PKCE, nonce, server-side exchange, subject mapping, no automatic linking), account settings and account deletion with all workspace data; first-run setup removed; sign-up closed until policies and SMTP or Google are configured; API-token connections refused unless explicitly allowed. Verified by TestAccountsAndOperator (mock mailer and mock Google) and in Chrome by the sign-up browser test against the real binary and a fake SMTP relay.
+- [x] Operator API on a separate token-protected listener: overview, workspace search and paging, detail, suspend/resume (sessions ended, sign-in blocked, schedules held), account disable/enable, role changes with a last-Administrator guard, operator audit entries, no secrets in responses. Verified by TestAccountsAndOperator.
+- [x] Bright admin console pages (`../admin`, /admin/brightflow) for workspaces, members, usage and health. Deployed; checked that the admin server reaches the operator API. Not yet used against real accounts.
+- [ ] Member invitations to an existing workspace; linking Google to an existing password account; email address change.
+- [ ] Real SMTP relay and Google OAuth client for app.brightnetworks.kr; not verified against Google or a real mail provider.
+- [ ] Published terms of service and privacy policy for BrightFlow (required before sign-up opens). Drafts: docs/legal/terms.ko.md, docs/legal/privacy.ko.md (not published, items marked [확인 필요], no legal review).
 
 Operations
 - [x] Corporate proxy (CONNECT with Basic credentials, NO_PROXY) and custom CA support; verified against a local authenticating proxy and a TLS server with a private CA; untrusted certificates and non-proxy private addresses stay rejected.

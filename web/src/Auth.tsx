@@ -1,0 +1,299 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import i18n from "./locale";
+import { ApiError, request } from "./api/client";
+import type { components } from "./api/schema";
+
+type Options = components["schemas"]["AuthOptions"];
+type Mode = "signin" | "signup" | "forgot" | "reset" | "sent";
+
+function code(e: unknown) {
+  const reason = e instanceof ApiError ? e.message : "failed";
+  return i18n.exists(reason) ? reason : "failed";
+}
+
+/** Sign-in, sign-up, password reset and email verification messages. */
+export function Auth({
+  lang,
+  onSignedIn,
+}: {
+  lang: string;
+  onSignedIn: () => Promise<void>;
+}) {
+  const t = i18n.getFixedT(lang);
+  const [options, setOptions] = useState<Options | null>(null);
+  const [mode, setMode] = useState<Mode>("signin");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const [resetToken, setResetToken] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [unverified, setUnverified] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    // Links from emails and the Google callback carry one-time parameters;
+    // read them once and clear the address bar.
+    const params = new URLSearchParams(window.location.search);
+    const reset = params.get("reset");
+    if (reset) {
+      setResetToken(reset);
+      setMode("reset");
+    }
+    if (params.get("verified")) setNotice("email_verified");
+    const failure = params.get("auth_error");
+    if (failure) {
+      setError(i18n.exists(failure) ? failure : "auth_failed");
+      if (failure === "terms_required") setMode("signup");
+    }
+    if (params.toString()) window.history.replaceState(null, "", "/");
+    request<Options>("auth/options")
+      .then(setOptions)
+      .catch(() => setError("failed"));
+  }, []);
+
+  function go(next: Mode) {
+    setMode(next);
+    setError("");
+    setNotice("");
+    setUnverified(false);
+    setPassword("");
+    setVisible(false);
+  }
+  async function run(job: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await job();
+    } catch (e) {
+      const reason = code(e);
+      setUnverified(reason === "email_not_verified");
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  }
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void run(async () => {
+      if (mode === "signin") {
+        await request("auth/login", "POST", { email, password });
+        setPassword("");
+        await onSignedIn();
+      } else if (mode === "signup") {
+        await request("auth/signup", "POST", {
+          name,
+          email,
+          password,
+          termsVersion: options?.termsVersion,
+          privacyVersion: options?.privacyVersion,
+        });
+        setPassword("");
+        setMode("sent");
+        setNotice("check_email_signup");
+      } else if (mode === "forgot") {
+        await request("auth/password-reset", "POST", { email });
+        setMode("sent");
+        setNotice("check_email_reset");
+      } else if (mode === "reset") {
+        await request("auth/password-reset/confirm", "POST", {
+          token: resetToken,
+          password,
+        });
+        go("signin");
+        setNotice("password_reset_done");
+      }
+    });
+  }
+  const resend = () =>
+    run(async () => {
+      await request("auth/verification", "POST", { email });
+      setUnverified(false);
+      setNotice("check_email_signup");
+    });
+
+  const google = options?.google && (mode === "signin" || mode === "signup");
+  const title = {
+    signin: "welcome",
+    signup: "signup_title",
+    forgot: "forgot_title",
+    reset: "reset_title",
+    sent: "sent_title",
+  }[mode];
+  const policies = (
+    <span>
+      {t("accept_prefix")}
+      <a href={options?.termsUrl} target="_blank" rel="noreferrer">
+        {t("terms")}
+      </a>
+      {t("accept_and")}
+      <a href={options?.privacyUrl} target="_blank" rel="noreferrer">
+        {t("privacy")}
+      </a>
+      {t("accept_suffix")}
+    </span>
+  );
+
+  return (
+    <div className="authLayout">
+      <h1>{t(title)}</h1>
+      <p className="sub">{t(title + "_sub")}</p>
+      <div className="panel authPanel">
+        {notice && (
+          <p className="notice" role="status">
+            {t(notice)}
+          </p>
+        )}
+        {error && <p role="alert">{t(error)}</p>}
+        {unverified && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={busy}
+            onClick={() => void resend()}
+          >
+            {t("resend_verification")}
+          </button>
+        )}
+        {mode === "signup" && options && !options.signup ? (
+          <p className="hint">{t("signup_closed")}</p>
+        ) : mode === "sent" ? (
+          <button className="secondary" onClick={() => go("signin")}>
+            {t("back_to_signin")}
+          </button>
+        ) : (
+          <form onSubmit={submit}>
+            {mode === "signup" && (
+              <label>
+                {t("your_name")}
+                <input
+                  required
+                  maxLength={80}
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            )}
+            {mode !== "reset" && (
+              <label>
+                {t("email")}
+                <input
+                  type="email"
+                  required
+                  autoComplete={mode === "signup" ? "email" : "username"}
+                  maxLength={254}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+            )}
+            {mode !== "forgot" && (
+              <>
+                <label htmlFor="pw">
+                  {t(mode === "reset" ? "new_password" : "password")}
+                </label>
+                <div className="pw">
+                  <input
+                    id="pw"
+                    type={visible ? "text" : "password"}
+                    required
+                    autoComplete={
+                      mode === "signin" ? "current-password" : "new-password"
+                    }
+                    minLength={mode === "signin" ? 1 : 12}
+                    maxLength={256}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={t(visible ? "hide" : "show")}
+                    onClick={() => setVisible(!visible)}
+                  >
+                    {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
+                {mode !== "signin" && (
+                  <small className="hint">{t("hint")}</small>
+                )}
+              </>
+            )}
+            {mode === "signup" && options?.termsUrl && (
+              <label className="checkOption">
+                <input
+                  type="checkbox"
+                  required
+                  checked={accepted}
+                  onChange={(e) => setAccepted(e.target.checked)}
+                />
+                {policies}
+              </label>
+            )}
+            <div className="actions">
+              <button className="primary" disabled={busy || !options}>
+                {t(
+                  busy
+                    ? "working"
+                    : {
+                        signin: "signin",
+                        signup: "create_account",
+                        forgot: "send_reset_link",
+                        reset: "set_password",
+                      }[mode],
+                )}
+                {busy ? <LoaderCircle size={16} /> : <ArrowRight size={16} />}
+              </button>
+            </div>
+          </form>
+        )}
+        {google && (
+          <div className="authAlt">
+            <span className="hint">{t("or")}</span>
+            <button
+              type="button"
+              className="secondary google"
+              disabled={busy || (mode === "signup" && !accepted)}
+              onClick={() => {
+                window.location.href =
+                  "/api/auth/google/start" +
+                  (mode === "signup" && accepted ? "?accept=1" : "");
+              }}
+            >
+              {t("continue_google")}
+            </button>
+            {mode === "signup" && !accepted && (
+              <small className="hint">{t("accept_first")}</small>
+            )}
+          </div>
+        )}
+        <div className="authLinks">
+          {mode === "signin" && (
+            <>
+              {options?.signup && (
+                <button className="link" onClick={() => go("signup")}>
+                  {t("no_account")}
+                </button>
+              )}
+              {options?.passwordReset && (
+                <button className="link" onClick={() => go("forgot")}>
+                  {t("forgot_password")}
+                </button>
+              )}
+            </>
+          )}
+          {(mode === "signup" || mode === "forgot" || mode === "reset") && (
+            <button className="link" onClick={() => go("signin")}>
+              {t("have_account")}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

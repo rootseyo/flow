@@ -7,7 +7,8 @@ SELECT
     (SELECT count(*) FROM workspaces WHERE suspended_at IS NOT NULL)::int AS suspended_workspaces,
     (SELECT count(*) FROM users)::int AS users,
     (SELECT count(*) FROM users WHERE disabled_at IS NOT NULL)::int AS disabled_users,
-    (SELECT count(*) FROM user_identities)::int AS sso_users,
+    (SELECT count(*) FROM user_identities WHERE provider = 'google')::int AS google_users,
+    (SELECT count(*) FROM users WHERE email_verified_at IS NULL)::int AS unverified_users,
     (SELECT count(*) FROM users WHERE last_login_at > sqlc.arg(active_since)::timestamptz)::int AS active_users,
     (SELECT count(*) FROM workflows)::int AS workflows,
     ((SELECT count(*) FROM polling_subscriptions) + (SELECT count(*) FROM schedule_subscriptions))::int AS active_triggers;
@@ -47,7 +48,8 @@ SELECT id, name, timezone, created_at, created_via, suspended_at, suspended_reas
 
 -- name: OperatorMembers :many
 SELECT u.id, u.email, u.name, m.role, u.created_at, u.disabled_at, u.last_login_at,
-    EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id)::bool AS sso
+    EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.provider = 'google')::bool AS google,
+    (u.password_hash IS NOT NULL)::bool AS has_password, (u.email_verified_at IS NOT NULL)::bool AS verified
 FROM workspace_members m JOIN users u ON u.id = m.user_id
 WHERE m.workspace_id = $1 ORDER BY u.created_at, u.id LIMIT 500;
 

@@ -11,14 +11,13 @@ import (
 	"mime"
 	"net"
 	"net/http"
-	"net/mail"
 	"strings"
 	"time"
 
+	"github.com/BrightNetworks-kr/B-Flow/internal/accounts"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
-	"github.com/BrightNetworks-kr/B-Flow/internal/sso"
 	"github.com/BrightNetworks-kr/B-Flow/internal/system"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/go-chi/chi/v5"
@@ -31,19 +30,22 @@ type api struct {
 	secure bool
 	limits limiter
 	hashes chan struct{}
-	sso    *sso.Service
-	// Internal-use-only connection methods (API tokens) are refused in hosted operation.
-	hosted bool
+	// accounts serves sign-up, verification, password reset, Google sign-in and
+	// account settings. Without it only password sign-in to existing accounts works.
+	accounts *accounts.Service
+	// ipHeader names a header holding the client address set by the reverse proxy
+	// (for example CF-Connecting-IP); it is trusted only from loopback peers.
+	ipHeader string
 }
 
 // Option configures optional server features.
 type Option func(*api)
 
-// WithSSO enables Bright SSO sign-in and sign-up and turns off first-run setup:
-// every workspace is created by its first SSO sign-in (hosted operation).
-func WithSSO(service *sso.Service) Option {
-	return func(a *api) { a.sso, a.hosted = service, service != nil }
-}
+func WithAccounts(service *accounts.Service) Option { return func(a *api) { a.accounts = service } }
+
+// WithClientIPHeader trusts header for the client address on requests from a
+// loopback reverse proxy, so per-client limits work behind nginx.
+func WithClientIPHeader(header string) Option { return func(a *api) { a.ipHeader = header } }
 
 func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service, workflows *workflow.Service, events *polling.Manager, options ...Option) http.Handler {
 	a := &api{store: store, secure: secure, limits: limiter{clients: make(map[string]bucket)}, hashes: make(chan struct{}, 4)}
@@ -51,12 +53,10 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 		option(a)
 	}
 	r := Health(store.DB)
-	r.Get("/api/v1/setup", a.status)
-	r.Post("/api/v1/setup", a.setup)
 	r.Post("/api/v1/auth/login", a.login)
 	r.Get("/api/v1/auth/me", a.me)
 	r.Post("/api/v1/auth/logout", a.logout)
-	a.registerSSO(r)
+	a.registerAccounts(r)
 	a.registerConnections(r, jira)
 	a.registerWorkflows(r, workflows)
 	a.registerIntegration(r, jira, events)
@@ -123,27 +123,32 @@ func readJSON(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) b
 	}
 	return true
 }
-func (a *api) status(w http.ResponseWriter, r *http.Request) {
-	if a.sso != nil {
-		respond(w, 200, map[string]bool{"configured": true, "sso": true})
-		return
-	}
-	done, err := a.store.Configured(r.Context())
-	if err != nil {
-		internal(w, r, err)
-		return
-	}
-	respond(w, 200, map[string]bool{"configured": done, "sso": false})
-}
-func (a *api) admit(w http.ResponseWriter, r *http.Request) bool {
+// clientIP is the peer address, or the proxy-supplied header for loopback peers.
+func (a *api) clientIP(r *http.Request) string {
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		ip = r.RemoteAddr
 	}
-	if !a.limits.allow(ip, time.Now()) {
-		w.Header().Set("Retry-After", "60")
-		problem(w, 429, "try_later")
-		return false
+	if a.ipHeader != "" {
+		if peer := net.ParseIP(ip); peer != nil && peer.IsLoopback() {
+			if forwarded := net.ParseIP(strings.TrimSpace(r.Header.Get(a.ipHeader))); forwarded != nil {
+				return forwarded.String()
+			}
+		}
+	}
+	return ip
+}
+
+// admit applies the per-client limit (and, when given, per-account keys such as
+// "login:<address>") and reserves one of the password-hashing slots.
+func (a *api) admit(w http.ResponseWriter, r *http.Request, keys ...string) bool {
+	now := time.Now()
+	for _, key := range append([]string{a.clientIP(r)}, keys...) {
+		if !a.limits.allow(key, now) {
+			w.Header().Set("Retry-After", "60")
+			problem(w, 429, "try_later")
+			return false
+		}
 	}
 	select {
 	case a.hashes <- struct{}{}:
@@ -153,42 +158,6 @@ func (a *api) admit(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 }
-func (a *api) setup(w http.ResponseWriter, r *http.Request) {
-	if a.sso != nil {
-		problem(w, 403, "setup_disabled")
-		return
-	}
-	var input struct{ Email, Password, Workspace, Timezone string }
-	if !readBody(w, r, &input) {
-		return
-	}
-	input.Email = strings.TrimSpace(input.Email)
-	input.Workspace = strings.TrimSpace(input.Workspace)
-	email, err := mail.ParseAddress(input.Email)
-	if err != nil || email.Address != input.Email || len(input.Email) > 254 || len(input.Password) < 12 || len(input.Password) > 256 || len(input.Workspace) == 0 || len(input.Workspace) > 120 || input.Timezone == "" || input.Timezone == "Local" {
-		problem(w, 422, "invalid_setup")
-		return
-	}
-	if _, err = time.LoadLocation(input.Timezone); err != nil {
-		problem(w, 422, "invalid_timezone")
-		return
-	}
-	if !a.admit(w, r) {
-		return
-	}
-	defer func() { <-a.hashes }()
-	err = a.store.Setup(r.Context(), input.Email, input.Password, input.Workspace, input.Timezone)
-	if errors.Is(err, auth.ErrConfigured) {
-		problem(w, 409, "setup_complete")
-		return
-	}
-	if err != nil {
-		internal(w, r, err)
-		return
-	}
-	w.WriteHeader(201)
-}
-
 const cookieName = "brightflow_session"
 
 func (a *api) cookie(value string, age int) *http.Cookie {
@@ -203,7 +172,7 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		problem(w, 401, "invalid_credentials")
 		return
 	}
-	if !a.admit(w, r) {
+	if !a.admit(w, r, "login:"+strings.ToLower(strings.TrimSpace(input.Email))) {
 		return
 	}
 	defer func() { <-a.hashes }()
@@ -217,6 +186,9 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, auth.ErrSuspended):
 		problem(w, 403, "workspace_suspended")
+		return
+	case errors.Is(err, auth.ErrUnverified):
+		problem(w, 403, "email_not_verified")
 		return
 	case err != nil:
 		internal(w, r, err)
