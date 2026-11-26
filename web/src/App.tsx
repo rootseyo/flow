@@ -13,7 +13,6 @@ import {
   Radio,
   Sun,
   UserRound,
-  Workflow,
 } from "lucide-react";
 import i18n from "./locale";
 import { Account } from "./Account";
@@ -118,9 +117,7 @@ export function App() {
     <div className="shell">
       <aside>
         <div className="brand">
-          <span className="brandIcon">
-            <Workflow size={23} />
-          </span>
+          <img className="brandIcon" src="/icon.svg" alt="" />
           BrightFlow
         </div>
         {signedIn ? (

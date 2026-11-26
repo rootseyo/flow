@@ -95,7 +95,7 @@ The operator API listens on `127.0.0.1:18081` only. No nginx block may proxy to 
 
 Opening sign-up:
 
-1. Finalise the terms of service and privacy policy. The app serves them at `/terms` and `/privacy` from `web/public/terms.html` and `privacy.html`; remove the draft notice and every `todo` mark once the text is approved, then set `BRIGHTFLOW_TERMS_URL=https://app.brightnetworks.kr/terms`, `BRIGHTFLOW_PRIVACY_URL=https://app.brightnetworks.kr/privacy` and the two versions.
+1. Finalise the terms of service and privacy policy. The app serves them at `/terms` and `/privacy` from `web/public/terms.html` and `privacy.html`; edit `docs/legal/*.ko.md` and regenerate them with `python3 scripts/render-legal.py`, then set `BRIGHTFLOW_TERMS_URL=https://app.brightnetworks.kr/terms`, `BRIGHTFLOW_PRIVACY_URL=https://app.brightnetworks.kr/privacy` and the two versions.
 2. Configure SMTP and/or Google.
 3. Run `docker compose up -d`.
 4. Sign up in a browser: confirm the email link, reset the password and sign in with Google.

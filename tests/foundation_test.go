@@ -143,7 +143,9 @@ func TestFoundation(t *testing.T) {
 			t.Fatalf("%s: unexpected page", path)
 		}
 	}
-	check("GET", "/legal.css", nil, nil, "", 200)
+	for _, file := range []string{"/legal.css", "/favicon.ico", "/icon.svg", "/apple-touch-icon.png", "/manifest.webmanifest"} {
+		check("GET", file, nil, nil, "", 200)
+	}
 	check("GET", "/terms.html", nil, nil, "", 404)
 	check("GET", "/api/v1/auth/me", nil, nil, "", 401)
 	input := map[string]string{"email": "admin@example.com", "password": rand.Text()}

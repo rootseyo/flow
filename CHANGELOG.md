@@ -18,3 +18,5 @@
 - Added hosted operation: Bright SSO sign-up and sign-in with a workspace per new account, workspace suspension, account deactivation, and an operator API for the Bright admin console on a separate token-protected listener (migration 00009, `deployments/docker/compose.hosted.yml`). See ADR 0014.
 - Replaced first-run setup and Bright SSO with BrightFlow-managed SaaS accounts: email sign-up with verification, password reset, Google sign-in, account settings and account deletion (migration 00010, `create-account` command). Jira API-token connections are refused unless `BRIGHTFLOW_INTERNAL_AUTH=allow`. See ADR 0015.
 - Added `/terms` and `/privacy` pages (static, embedded in the binary). They carry the review drafts and a draft notice until the text is approved.
+- Added the BrightFlow app icon (favicon, SVG, Apple touch icon, web app manifest), drawn from the sidebar logo.
+- Finalised the terms of service and privacy policy (version 2026-11-26) and generate their pages from docs/legal with `scripts/render-legal.py`. The sign-up consent now confirms the user is 14 or older.
