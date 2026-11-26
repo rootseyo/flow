@@ -138,6 +138,17 @@ export function Auth({
       {t("accept_suffix")}
     </span>
   );
+  const consent = options?.termsUrl && (
+    <label className="checkOption">
+      <input
+        type="checkbox"
+        required
+        checked={accepted}
+        onChange={(e) => setAccepted(e.target.checked)}
+      />
+      {policies}
+    </label>
+  );
 
   return (
     <div className="authLayout">
@@ -162,6 +173,9 @@ export function Auth({
         )}
         {mode === "signup" && options && !options.signup ? (
           <p className="hint">{t("signup_closed")}</p>
+        ) : mode === "signup" && options && !options.email ? (
+          // Without email delivery an account can only be created with Google.
+          consent
         ) : mode === "sent" ? (
           <button className="secondary" onClick={() => go("signin")}>
             {t("back_to_signin")}
@@ -224,17 +238,7 @@ export function Auth({
                 )}
               </>
             )}
-            {mode === "signup" && options?.termsUrl && (
-              <label className="checkOption">
-                <input
-                  type="checkbox"
-                  required
-                  checked={accepted}
-                  onChange={(e) => setAccepted(e.target.checked)}
-                />
-                {policies}
-              </label>
-            )}
+            {mode === "signup" && consent}
             <div className="actions">
               <button className="primary" disabled={busy || !options}>
                 {t(
