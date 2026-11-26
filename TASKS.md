@@ -105,7 +105,8 @@ Hosted operation (ADR 0014)
 - [x] Operator API on a separate token-protected listener: overview, workspace search and paging, detail, suspend/resume (sessions ended, sign-in blocked, schedules held), account disable/enable, role changes with a last-Administrator guard, operator audit entries, no secrets in responses. Verified by TestHostedOperation.
 - [x] Bright admin console pages (`../admin`, /admin/brightflow) for workspaces, members, usage and health. Verified by unit tests, lint and a production build; not yet exercised end to end against the deployed services.
 - [ ] Member invitations to an existing workspace; trusted-proxy client addresses for login throttling.
-- [ ] Published terms of service and privacy policy for BrightFlow (required before enabling the SSO client).
+- [ ] Published terms of service and privacy policy for BrightFlow (required before enabling the SSO client). Drafts: docs/legal/terms.ko.md, docs/legal/privacy.ko.md (not published, items marked [확인 필요], no legal review).
+- [ ] Account and workspace deletion (self-service or operator-run) before public sign-up; the privacy policy commits to deleting data on request.
 
 Operations
 - [x] Corporate proxy (CONNECT with Basic credentials, NO_PROXY) and custom CA support; verified against a local authenticating proxy and a TLS server with a private CA; untrusted certificates and non-proxy private addresses stay rejected.
