@@ -38,12 +38,11 @@ func (o Operation) Mutates() bool {
 }
 
 func (c *Client) Test(ctx context.Context, config Config, auth connector.AuthProvider) (json.RawMessage, error) {
-	data, err := c.call(ctx, config, auth, http.MethodGet, "/myself", nil, false)
+	account, err := c.myself(ctx, config, auth)
 	if err != nil {
 		return nil, err
 	}
-	var account connector.Identity
-	if json.Unmarshal(data, &account) != nil || account.AccountID == "" {
+	if account.AccountID == "" {
 		return nil, &UpstreamError{}
 	}
 	if _, err := time.LoadLocation(account.TimeZone); err != nil || len(account.TimeZone) > 64 {
@@ -73,7 +72,7 @@ func (c *Client) Execute(ctx context.Context, config Config, auth connector.Auth
 		if o.NextPageToken != "" {
 			body["nextPageToken"] = o.NextPageToken
 		}
-		return c.call(ctx, config, auth, http.MethodPost, "/search/jql", body, false)
+		return c.search(ctx, config, auth, body)
 	case "create", "update":
 		if len(o.Fields) == 0 {
 			return nil, ErrInput("missing_fields")
@@ -101,7 +100,7 @@ func (c *Client) Execute(ctx context.Context, config Config, auth connector.Auth
 			}
 			method, path = http.MethodPut, path+"/"+o.CommentID
 		}
-		return c.call(ctx, config, auth, method, path, map[string]any{"body": document(o.Text)}, true)
+		return c.call(ctx, config, auth, method, path, map[string]any{"body": commentBody(config, o.Text)}, true)
 	default:
 		return nil, ErrInput("invalid_jira_action")
 	}
@@ -179,6 +178,9 @@ func (c *Client) Metadata(ctx context.Context, config Config, auth connector.Aut
 	if start < 0 || start > 1000000 {
 		return nil, ErrInput("invalid_metadata_page")
 	}
+	if config.DataCenter() {
+		return c.dataCenterMetadata(ctx, config, auth, resource, key)
+	}
 	page := url.Values{"startAt": {strconv.Itoa(start)}, "maxResults": {"50"}}
 	var path string
 	switch resource {
@@ -211,4 +213,66 @@ func (c *Client) Metadata(ctx context.Context, config Config, auth connector.Aut
 		return nil, ErrInput("invalid_metadata_resource")
 	}
 	return c.call(ctx, config, auth, http.MethodGet, path, nil, false)
+}
+
+// IssueSummary is one search result as workflow nodes see it.
+type IssueSummary struct {
+	ID       string `json:"id"`
+	Key      string `json:"key"`
+	Summary  string `json:"summary"`
+	Status   string `json:"status"`
+	Priority string `json:"priority"`
+	Assignee string `json:"assignee"`
+	Updated  string `json:"updated"`
+}
+
+// SearchIssues returns up to limit issues matching a JQL query, in the query's order.
+func (c *Client) SearchIssues(ctx context.Context, config Config, auth connector.AuthProvider, jql string, limit int) ([]IssueSummary, bool, error) {
+	if strings.TrimSpace(jql) == "" || len(jql) > 4096 {
+		return nil, false, ErrInput("invalid_jql")
+	}
+	if limit < 1 || limit > 50 {
+		return nil, false, ErrInput("invalid_max_results")
+	}
+	data, err := c.search(ctx, config, auth, map[string]any{
+		"jql": jql, "maxResults": limit, "fields": []string{"summary", "status", "priority", "assignee", "updated"},
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	var page struct {
+		Issues []struct {
+			ID     string `json:"id"`
+			Key    string `json:"key"`
+			Fields struct {
+				Summary  string                 `json:"summary"`
+				Updated  string                 `json:"updated"`
+				Status   *struct{ Name string } `json:"status"`
+				Priority *struct{ Name string } `json:"priority"`
+				Assignee *struct {
+					DisplayName string `json:"displayName"`
+				} `json:"assignee"`
+			} `json:"fields"`
+		} `json:"issues"`
+		IsLast *bool `json:"isLast"`
+	}
+	if json.Unmarshal(data, &page) != nil {
+		return nil, false, &UpstreamError{Status: 200}
+	}
+	issues := make([]IssueSummary, 0, len(page.Issues))
+	for _, issue := range page.Issues[:min(len(page.Issues), limit)] {
+		item := IssueSummary{ID: issue.ID, Key: issue.Key, Summary: issue.Fields.Summary, Updated: issue.Fields.Updated}
+		if issue.Fields.Status != nil {
+			item.Status = issue.Fields.Status.Name
+		}
+		if issue.Fields.Priority != nil {
+			item.Priority = issue.Fields.Priority.Name
+		}
+		if issue.Fields.Assignee != nil {
+			item.Assignee = issue.Fields.Assignee.DisplayName
+		}
+		issues = append(issues, item)
+	}
+	more := len(page.Issues) > limit || (page.IsLast != nil && !*page.IsLast)
+	return issues, more, nil
 }

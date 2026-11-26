@@ -40,40 +40,64 @@ func Configure(pool *pgxpool.Pool, connections *connection.Service) {
 	deps.Store(&runtime{connections: connections, pool: pool})
 }
 
-var actionProperties = map[string]any{
-	"connectionId": map[string]any{"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "x-options": "connections"},
-	"issue":        map[string]any{"type": "string", "minLength": 1, "maxLength": 2048, "default": "input.resourceKey"},
-	"fields":       map[string]any{"type": "string", "minLength": 1, "maxLength": 2048},
-	"targetStatus": map[string]any{"type": "string", "minLength": 1, "maxLength": 2048},
-	"text":         map[string]any{"type": "string", "minLength": 1, "maxLength": 2048},
+func expression(defaultValue string) map[string]any {
+	property := map[string]any{"type": "string", "minLength": 1, "maxLength": 2048}
+	if defaultValue != "" {
+		property["default"] = defaultValue
+	}
+	return property
 }
 
-// actionSchema builds a configuration schema; every field except connectionId is a CEL expression.
-func actionSchema(required []string, optional ...string) json.RawMessage {
-	properties := map[string]any{}
-	for _, name := range append(append([]string{"connectionId", "issue"}, required...), optional...) {
+var actionProperties = map[string]any{
+	"issue":        expression("input.resourceKey"),
+	"fields":       expression(""),
+	"targetStatus": expression(""),
+	"text":         expression(""),
+	"query":        expression("'assignee is EMPTY AND statusCategory != Done ORDER BY created DESC'"),
+	"maxResults":   map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
+	"space":        expression(""),
+	"title":        expression(""),
+	"body":         expression(""),
+	"parentId":     expression(""),
+	"page":         expression(""),
+	"to":           expression(""),
+	"subject":      expression(""),
+}
+
+// ConnectionProperty is the connectionId field of a node. x-connector limits
+// the editor's choices to connections of that connector.
+func ConnectionProperty(connectorType string) map[string]any {
+	return map[string]any{"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "x-options": "connections", "x-connector": connectorType}
+}
+
+// actionSchema builds a configuration schema. Every field except connectionId
+// and maxResults is a CEL expression.
+func actionSchema(connectorType string, required []string, optional ...string) json.RawMessage {
+	properties := map[string]any{"connectionId": ConnectionProperty(connectorType)}
+	for _, name := range append(append([]string{}, required...), optional...) {
 		properties[name] = actionProperties[name]
 	}
 	doc, _ := json.Marshal(map[string]any{
 		"type": "object", "additionalProperties": false,
-		"required": append([]string{"connectionId", "issue"}, required...), "properties": properties,
+		"required": append([]string{"connectionId"}, required...), "properties": properties,
 	})
 	return doc
 }
 
 func registerActions() {
 	workflow.Register(workflow.Extension{
-		Type: JiraUpdateIssue, Schema: actionSchema([]string{"fields"}),
+		Type: JiraUpdateIssue, Schema: actionSchema("jira", []string{"issue", "fields"}),
 		Action: updateIssue{}, Expressions: []string{"issue", "fields"},
 	})
 	workflow.Register(workflow.Extension{
-		Type: JiraTransitionIssue, Schema: actionSchema([]string{"targetStatus"}, "fields"),
+		Type: JiraTransitionIssue, Schema: actionSchema("jira", []string{"issue", "targetStatus"}, "fields"),
 		Action: transitionIssue{}, Expressions: []string{"issue", "targetStatus", "fields"},
 	})
 	workflow.Register(workflow.Extension{
-		Type: JiraAddComment, Schema: actionSchema([]string{"text"}),
+		Type: JiraAddComment, Schema: actionSchema("jira", []string{"issue", "text"}),
 		Action: addComment{}, Expressions: []string{"issue", "text"},
 	})
+	registerMoreActions()
 }
 
 type target struct {
@@ -82,14 +106,14 @@ type target struct {
 	deps  *runtime
 }
 
-// resolve checks the connection belongs to the execution's workspace and is not paused by a rate limit.
-func resolve(ctx context.Context, call workflow.ActionCall) (target, error) {
+// resolve checks the connection belongs to the execution's workspace, is of
+// the expected connector and is not paused by a rate limit.
+func resolveConnection(ctx context.Context, call workflow.ActionCall, connectorType string) (target, error) {
 	d := deps.Load()
 	if d == nil {
 		return target{}, &workflow.ActionError{Code: "connections_disabled", Permanent: true}
 	}
 	id, _ := call.Params["connectionId"].(string)
-	issue, _ := call.Params["issue"].(string)
 	rt, err := d.connections.Resolve(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && rt.Workspace != call.Workspace) {
 		return target{}, &workflow.ActionError{Code: "connection_not_found", Permanent: true}
@@ -97,13 +121,25 @@ func resolve(ctx context.Context, call workflow.ActionCall) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
-	if wait := time.Until(rt.RateLimitedUntil); wait > 0 {
-		return target{}, &workflow.ActionError{Code: "jira_rate_limited", RetryAfter: wait}
+	if rt.Connector != connectorType {
+		return target{}, &workflow.ActionError{Code: "wrong_connection_type", Permanent: true}
 	}
-	if issue == "" {
+	if wait := time.Until(rt.RateLimitedUntil); wait > 0 {
+		return target{}, &workflow.ActionError{Code: connectorType + "_rate_limited", RetryAfter: wait}
+	}
+	return target{rt: rt, deps: d}, nil
+}
+
+// resolve is resolveConnection for Jira issue actions.
+func resolve(ctx context.Context, call workflow.ActionCall) (target, error) {
+	t, err := resolveConnection(ctx, call, "jira")
+	if err != nil {
+		return t, err
+	}
+	if t.issue, _ = call.Params["issue"].(string); t.issue == "" {
 		return target{}, &workflow.ActionError{Code: "invalid_issue", Permanent: true}
 	}
-	return target{rt: rt, issue: issue, deps: d}, nil
+	return t, nil
 }
 
 // observe records usage and health and converts connector errors to action errors.
@@ -118,7 +154,7 @@ func (t target) observe(ctx context.Context, started time.Time, err error) error
 	}
 	var upstream *jira.UpstreamError
 	if !errors.As(err, &upstream) {
-		return err
+		return classify("jira", err)
 	}
 	switch {
 	case upstream.Uncertain:

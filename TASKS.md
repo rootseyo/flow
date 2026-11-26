@@ -108,6 +108,16 @@ Hosted operation (ADR 0014, 0015)
 - [ ] Real SMTP relay and Google OAuth client for app.brightnetworks.kr; not verified against Google or a real mail provider.
 - [x] Published terms of service and privacy policy for BrightFlow, version 2026-11-26, served at /terms and /privacy from docs/legal via scripts/render-legal.py. Values confirmed by the owner; not legally reviewed. Before charging: business registration number, address and mail-order registration in the company information, payment processor in the privacy policy.
 
+More connectors and templates (ADR 0016)
+- [x] Connector-typed connections (`connections.connector`, migration 00011), `x-connector` on node schemas, editor and actions accept only matching connections; polling and Jira operations Jira-only. Verified by TestConnectors (wrong type → `wrong_connection_type`, Confluence refresh refused).
+- [x] OAuth 2.0 authorization code connections with PKCE, hashed state, binding cookie and encrypted refresh tokens; connector-neutral token manager with rotation inside the token row lock. Verified by TestConnectors (tampered binding refused, rotation stored, plaintext absent).
+- [x] Jira Data Center: incoming link authorization, REST v2, offset search, plain-text comments, user key identity, Data Center metadata paths. Verified against a mock Data Center only; not run against a real instance.
+- [x] Confluence Cloud: service account OAuth 2.0, connection test, create page (escaped storage format, reconciliation by title), footer comment (reconciliation by text). Verified against a mock Confluence only.
+- [x] Gmail: gmail.send authorization (consent without the scope refused), send with header-injection checks, never repeated after an unknown outcome; opt-in with `BRIGHTFLOW_GMAIL_CONNECTOR=enabled`. Verified against a mock Google only; Google app verification not started.
+- [x] `jira.searchIssues`, eight templates validated by tests, new-workflow start panel (Jira Cloud, Jira Data Center, Confluence, Gmail, schedule, manual). Verified by unit tests and the browser tests (blank workflow path; Data Center notice and disabled Gmail in the connection form).
+- [ ] Confluence trigger (needs a connector-neutral polling engine).
+- [ ] Gmail on app.brightnetworks.kr: Google consent screen scope, redirect URI, Google verification, privacy policy update.
+
 Operations
 - [x] Corporate proxy (CONNECT with Basic credentials, NO_PROXY) and custom CA support; verified against a local authenticating proxy and a TLS server with a private CA; untrusted certificates and non-proxy private addresses stay rejected.
 - [x] ARM64 image built and run by a Docker daemon (Raspberry Pi, Debian 13, Docker 26.1): both containers healthy, `/readyz` 200 before and after `docker compose restart`, non-root user, read-only root filesystem, all capabilities dropped; 24.5 MB image. This found and fixed two defects: a clean `npm ci` failed on an openapi-typescript peer conflict hidden by a local `legacy-peer-deps` setting, and `start-db.sh` leaked `umask 077` into the PostgreSQL entrypoint so the first start could not create PGDATA. See docs/deployment/raspberry-pi.md.

@@ -1,0 +1,588 @@
+package tests
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
+	"github.com/BrightNetworks-kr/B-Flow/database"
+	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
+	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
+	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
+	"github.com/BrightNetworks-kr/B-Flow/internal/integrations"
+	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
+	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
+	"github.com/BrightNetworks-kr/B-Flow/internal/server"
+	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
+	"github.com/BrightNetworks-kr/B-Flow/web"
+)
+
+const (
+	dcHost         = "jira.example.test"
+	dcClientID     = "0123456789abcdef0123456789abcdef"
+	dcClientSecret = "dc-secret-value-123456"
+	googleClientID = "test-client.apps.googleusercontent.com"
+	googleSecret   = "google-secret-value"
+	confluenceID   = "8f2b2a5e-6a3e-4c55-9d62-5c0a2a0d1e77"
+)
+
+// mockServices plays Jira Data Center, Confluence Cloud (with the Atlassian
+// token endpoint) and Google (token endpoint and Gmail).
+type mockServices struct {
+	t  *testing.T
+	mu sync.Mutex
+	// OAuth state per provider.
+	challenges   map[string]string // provider -> code_challenge from the authorize URL
+	dcRefresh    string
+	dcAccess     string
+	dcRotations  int
+	googleScope  string
+	googleAccess string
+	// Recorded effects.
+	dcComments  []any
+	pages       []map[string]any
+	pageFails   int
+	comments    []map[string]any
+	mails       []string
+	searchStart []int
+}
+
+func (m *mockServices) json(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (m *mockServices) bearer(r *http.Request, want string) bool {
+	return r.Header.Get("Authorization") == "Bearer "+want
+}
+
+func (m *mockServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	host := r.Header.Get("X-Test-Host")
+	body, _ := io.ReadAll(r.Body)
+	switch {
+	case host == dcHost:
+		m.dataCenter(w, r, body)
+	case host == "auth.atlassian.com" && r.URL.Path == "/oauth/token":
+		form, _ := url.ParseQuery(string(body))
+		if form.Get("client_id") != "conf-client-id" || form.Get("client_secret") != "conf-secret-123456" {
+			m.json(w, 401, map[string]string{"error": "invalid_client"})
+			return
+		}
+		m.json(w, 200, map[string]any{"access_token": "conf-access", "token_type": "Bearer", "expires_in": 3600})
+	case host == "api.atlassian.com":
+		m.confluence(w, r, body)
+	case host == "oauth2.googleapis.com":
+		m.google(w, r, body)
+	case host == "gmail.googleapis.com":
+		if !m.bearer(r, m.googleAccess) || r.URL.Path != "/gmail/v1/users/me/messages/send" {
+			m.json(w, 401, nil)
+			return
+		}
+		var msg struct{ Raw string }
+		_ = json.Unmarshal(body, &msg)
+		raw, err := base64.RawURLEncoding.DecodeString(msg.Raw)
+		if err != nil {
+			m.json(w, 400, nil)
+			return
+		}
+		m.mails = append(m.mails, string(raw))
+		m.json(w, 200, map[string]string{"id": fmt.Sprintf("m%d", len(m.mails))})
+	default:
+		m.t.Errorf("unexpected request %s %s %s", r.Method, host, r.URL)
+		w.WriteHeader(404)
+	}
+}
+
+func verifier(t *testing.T, form url.Values, challenge string) bool {
+	t.Helper()
+	sum := sha256.Sum256([]byte(form.Get("code_verifier")))
+	return challenge != "" && base64.RawURLEncoding.EncodeToString(sum[:]) == challenge
+}
+
+func (m *mockServices) dataCenter(w http.ResponseWriter, r *http.Request, body []byte) {
+	switch {
+	case r.URL.Path == "/jira/rest/oauth2/latest/token":
+		form, _ := url.ParseQuery(string(body))
+		if r.URL.RawQuery != "" || form.Get("client_id") != dcClientID || form.Get("client_secret") != dcClientSecret {
+			m.json(w, 401, map[string]string{"error": "invalid_client"})
+			return
+		}
+		switch form.Get("grant_type") {
+		case "authorization_code":
+			if form.Get("code") != "dc-code" || !verifier(m.t, form, m.challenges["dc"]) ||
+				form.Get("redirect_uri") != "http://localhost:8080/api/connections/oauth/callback" {
+				m.json(w, 400, map[string]string{"error": "invalid_grant"})
+				return
+			}
+		case "refresh_token":
+			if form.Get("refresh_token") != m.dcRefresh {
+				m.json(w, 400, map[string]string{"error": "invalid_grant"})
+				return
+			}
+		default:
+			m.json(w, 400, nil)
+			return
+		}
+		// Data Center rotates the refresh token on every grant.
+		m.dcRotations++
+		m.dcAccess, m.dcRefresh = fmt.Sprintf("dc-access-%d", m.dcRotations), fmt.Sprintf("dc-refresh-%d", m.dcRotations)
+		m.json(w, 200, map[string]any{"access_token": m.dcAccess, "refresh_token": m.dcRefresh, "token_type": "Bearer", "expires_in": 7200})
+	case !m.bearer(r, m.dcAccess):
+		m.json(w, 401, nil)
+	case r.URL.Path == "/jira/rest/api/2/myself":
+		m.json(w, 200, map[string]string{"key": "JIRAUSER10100", "name": "bot", "displayName": "Automation Bot", "timeZone": "Asia/Seoul"})
+	case r.URL.Path == "/jira/rest/api/2/search":
+		var req struct {
+			StartAt    int `json:"startAt"`
+			MaxResults int `json:"maxResults"`
+		}
+		_ = json.Unmarshal(body, &req)
+		m.searchStart = append(m.searchStart, req.StartAt)
+		issues := []map[string]any{}
+		for i := req.StartAt; i < min(req.StartAt+req.MaxResults, 3); i++ {
+			issues = append(issues, map[string]any{"id": fmt.Sprint(10000 + i), "key": fmt.Sprintf("DEV-%d", i+1), "fields": map[string]any{
+				"summary": fmt.Sprintf("Issue %d", i+1), "status": map[string]string{"name": "Open"}, "updated": "2026-11-26T10:00:00.000+0900",
+			}})
+		}
+		m.json(w, 200, map[string]any{"startAt": req.StartAt, "maxResults": req.MaxResults, "total": 3, "issues": issues})
+	case r.URL.Path == "/jira/rest/api/2/issue/DEV-1/comment" && r.Method == http.MethodPost:
+		var req map[string]any
+		_ = json.Unmarshal(body, &req)
+		m.dcComments = append(m.dcComments, req["body"])
+		m.json(w, 201, map[string]string{"id": "100"})
+	case r.URL.Path == "/jira/rest/api/2/issue/DEV-1":
+		m.json(w, 200, map[string]any{"id": "10000", "key": "DEV-1", "fields": map[string]any{
+			"updated": "2026-11-26T10:00:00.000+0900", "status": map[string]string{"id": "1", "name": "Open"}}})
+	default:
+		m.t.Errorf("unexpected Data Center request %s %s", r.Method, r.URL)
+		w.WriteHeader(404)
+	}
+}
+
+func (m *mockServices) confluence(w http.ResponseWriter, r *http.Request, body []byte) {
+	prefix := "/ex/confluence/" + confluenceID + "/wiki"
+	if !m.bearer(r, "conf-access") || !strings.HasPrefix(r.URL.Path, prefix) {
+		m.json(w, 401, nil)
+		return
+	}
+	path := strings.TrimPrefix(r.URL.Path, prefix)
+	switch {
+	case path == "/rest/api/user/current":
+		m.json(w, 200, map[string]string{"accountId": "svc-1", "displayName": "Service Bot"})
+	case path == "/api/v2/spaces" && r.URL.Query().Get("keys") == "TEAM":
+		m.json(w, 200, map[string]any{"results": []map[string]string{{"id": "123", "key": "TEAM"}}})
+	case path == "/api/v2/spaces":
+		m.json(w, 200, map[string]any{"results": []any{}})
+	case path == "/api/v2/pages" && r.Method == http.MethodPost:
+		var page map[string]any
+		_ = json.Unmarshal(body, &page)
+		page["id"] = fmt.Sprint(9000 + len(m.pages))
+		m.pages = append(m.pages, page)
+		if m.pageFails > 0 {
+			// The page was created but the response was lost.
+			m.pageFails--
+			w.WriteHeader(502)
+			return
+		}
+		m.json(w, 200, map[string]any{"id": page["id"], "title": page["title"], "_links": map[string]string{"base": "https://example.atlassian.net/wiki", "webui": "/spaces/TEAM/pages/" + page["id"].(string)}})
+	case path == "/api/v2/pages":
+		results := []map[string]any{}
+		for _, p := range m.pages {
+			if p["title"] == r.URL.Query().Get("title") && r.URL.Query().Get("space-id") == "123" {
+				results = append(results, map[string]any{"id": p["id"], "title": p["title"]})
+			}
+		}
+		m.json(w, 200, map[string]any{"results": results})
+	case path == "/api/v2/footer-comments" && r.Method == http.MethodPost:
+		var comment map[string]any
+		_ = json.Unmarshal(body, &comment)
+		m.comments = append(m.comments, comment)
+		m.json(w, 200, map[string]string{"id": "c1"})
+	default:
+		m.t.Errorf("unexpected Confluence request %s %s", r.Method, r.URL)
+		w.WriteHeader(404)
+	}
+}
+
+func (m *mockServices) google(w http.ResponseWriter, r *http.Request, body []byte) {
+	form, _ := url.ParseQuery(string(body))
+	if r.URL.Path != "/token" || form.Get("client_id") != googleClientID || form.Get("client_secret") != googleSecret {
+		m.json(w, 401, map[string]string{"error": "invalid_client"})
+		return
+	}
+	switch form.Get("grant_type") {
+	case "authorization_code":
+		if form.Get("code") != "google-code" || !verifier(m.t, form, m.challenges["google"]) {
+			m.json(w, 400, map[string]string{"error": "invalid_grant"})
+			return
+		}
+	case "refresh_token":
+		if form.Get("refresh_token") != "google-refresh" {
+			m.json(w, 400, map[string]string{"error": "invalid_grant"})
+			return
+		}
+	}
+	claims, _ := json.Marshal(map[string]any{"iss": "https://accounts.google.com", "aud": googleClientID, "email": "sender@example.test", "email_verified": true})
+	m.googleAccess = "google-access-" + rand.Text()[:6]
+	m.json(w, 200, map[string]any{
+		"access_token": m.googleAccess, "refresh_token": "google-refresh", "token_type": "Bearer", "expires_in": 3600, "scope": m.googleScope,
+		"id_token": "e30." + base64.RawURLEncoding.EncodeToString(claims) + ".sig",
+	})
+}
+
+func TestConnectors(t *testing.T) {
+	p, _ := cluster(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if err := database.Migrate(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	mock := &mockServices{t: t, challenges: map[string]string{}, googleScope: "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/gmail.send"}
+	upstream := httptest.NewTLSServer(mock)
+	defer upstream.Close()
+	target, _ := url.Parse(upstream.URL)
+	client := jira.NewClient(transportFunc(func(req *http.Request) (*http.Response, error) {
+		copy := req.Clone(req.Context())
+		copy.Header.Set("X-Test-Host", req.URL.Hostname())
+		copy.URL.Host = target.Host
+		return upstream.Client().Transport.RoundTrip(copy)
+	}))
+	var rawKey [32]byte
+	rand.Read(rawKey[:])
+	key, _ := credential.New(base64.StdEncoding.EncodeToString(rawKey[:]))
+	connections := connection.New(p, key, client)
+	connections.Google = &connection.GoogleApp{ClientID: googleClientID, ClientSecret: googleSecret}
+	integrations.Configure(p, connections)
+	defer integrations.Configure(nil, nil)
+	engine := polling.New(p, connections, polling.DefaultOptions())
+	inserter, _ := queue.Inserter(p)
+	store := auth.NewStore(p)
+	password := rand.Text()
+	if err := store.CreateAccount(ctx, "connectors@example.test", password, "Connectors", "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	session, _ := store.Login(ctx, "connectors@example.test", password)
+	srv := httptest.NewServer(server.New(store, web.Assets(), false, connections, workflow.New(p, inserter), polling.NewManager(p, engine, inserter)))
+	defer srv.Close()
+	worker, err := queue.New(p, queue.Config{Workers: 2, Workflows: true, RetryPolicy: fastRetry{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { stopWorker(t, worker) }()
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+	send := func(method, path string, body any, cookies ...*http.Cookie) *http.Response {
+		t.Helper()
+		var reader io.Reader
+		if body != nil {
+			data, _ := json.Marshal(body)
+			reader = bytes.NewReader(data)
+		}
+		req, _ := http.NewRequestWithContext(ctx, method, srv.URL+path, reader)
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: "brightflow_session", Value: session})
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		res, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	call := func(method, path string, body any, want int, out any) {
+		t.Helper()
+		res := send(method, path, body)
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		if res.StatusCode != want {
+			t.Fatalf("%s %s: got %d want %d: %s", method, path, res.StatusCode, want, data)
+		}
+		if out != nil {
+			if err := json.Unmarshal(data, out); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	type conn struct {
+		ID       string `json:"id"`
+		Status   string `json:"status"`
+		Email    string `json:"email"`
+		Support  string `json:"support"`
+		Revision int64  `json:"revision"`
+	}
+	// authorize runs the browser part of the authorization code flow and returns the callback redirect.
+	authorize := func(id, provider, code string, tamper bool) string {
+		t.Helper()
+		res := send("POST", "/api/v1/connections/"+id+"/authorize", nil)
+		defer res.Body.Close()
+		var started struct{ URL string }
+		json.NewDecoder(res.Body).Decode(&started)
+		if res.StatusCode != 200 || started.URL == "" {
+			t.Fatalf("authorize: %d", res.StatusCode)
+		}
+		var binding *http.Cookie
+		for _, c := range res.Cookies() {
+			if c.Name == "brightflow_connect" {
+				binding = c
+			}
+		}
+		u, _ := url.Parse(started.URL)
+		q := u.Query()
+		if q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") != "http://localhost:8080/api/connections/oauth/callback" || binding == nil {
+			t.Fatalf("authorization URL lacks PKCE or redirect: %s", started.URL)
+		}
+		mock.mu.Lock()
+		mock.challenges[provider] = q.Get("code_challenge")
+		mock.mu.Unlock()
+		if tamper {
+			binding = &http.Cookie{Name: "brightflow_connect", Value: "someone-else"}
+		}
+		back := send("GET", "/api/connections/oauth/callback?state="+url.QueryEscape(q.Get("state"))+"&code="+code, nil, binding)
+		back.Body.Close()
+		if back.StatusCode != http.StatusSeeOther {
+			t.Fatalf("callback: %d", back.StatusCode)
+		}
+		return started.URL + " -> " + back.Header.Get("Location")
+	}
+	runManual := func(name string, definition string, input map[string]any) map[string]any {
+		t.Helper()
+		var created struct{ ID string }
+		call("POST", "/api/v1/workflows", map[string]any{"name": name, "definition": json.RawMessage(definition)}, 201, &created)
+		if input == nil {
+			input = map[string]any{}
+		}
+		var execution struct{ ID string }
+		call("POST", "/api/v1/workflows/"+created.ID+"/versions/1/executions", map[string]any{"input": input}, 202, &execution)
+		var result map[string]any
+		for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+			call("GET", "/api/v1/executions/"+execution.ID, nil, 200, &result)
+			if s := result["status"]; s != "queued" && s != "running" {
+				return result
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s did not finish", name)
+			}
+		}
+	}
+	nodeOutput := func(result map[string]any, id string) map[string]any {
+		t.Helper()
+		nodes, _ := result["nodes"].([]any)
+		for _, n := range nodes {
+			node := n.(map[string]any)
+			if node["nodeId"] == id {
+				out, _ := node["output"].(map[string]any)
+				return out
+			}
+		}
+		t.Fatalf("no node %s in %v", id, result)
+		return nil
+	}
+
+	// The connector catalogue reports Gmail as available because Google is configured.
+	var catalogue struct {
+		Items []struct {
+			Type      string
+			Available bool
+		}
+	}
+	call("GET", "/api/v1/connectors", nil, 200, &catalogue)
+	if len(catalogue.Items) != 3 || !catalogue.Items[2].Available || catalogue.Items[2].Type != "gmail" {
+		t.Fatalf("connectors: %+v", catalogue)
+	}
+
+	t.Run("jira data center", func(t *testing.T) {
+		call("POST", "/api/v1/connections", map[string]any{"name": "Cloud as DC", "connector": "jira", "authType": "oauth_authorization_code",
+			"site": "https://acme.atlassian.net", "clientId": dcClientID, "clientSecret": dcClientSecret}, 422, nil)
+		var dc conn
+		call("POST", "/api/v1/connections", map[string]any{"name": "DC", "connector": "jira", "authType": "oauth_authorization_code",
+			"site": "https://" + dcHost + "/jira", "clientId": dcClientID, "clientSecret": dcClientSecret}, 201, &dc)
+		if dc.Status != "CONFIGURATION_REQUIRED" || dc.Support != "pending_verification" {
+			t.Fatalf("new DC connection: %+v", dc)
+		}
+		// Before authorization the connection cannot be used.
+		call("POST", "/api/v1/connections/"+dc.ID+"/test", nil, 422, nil)
+		// A callback from another browser (wrong binding cookie) is refused.
+		if got := authorize(dc.ID, "dc", "dc-code", true); !strings.HasSuffix(got, "connection_error=authorization_failed") {
+			t.Fatalf("tampered callback: %s", got)
+		}
+		got := authorize(dc.ID, "dc", "dc-code", false)
+		if !strings.Contains(got, "https://"+dcHost+"/jira/rest/oauth2/latest/authorize?") || !strings.Contains(got, "scope=WRITE") || !strings.HasSuffix(got, "/?connection="+dc.ID) {
+			t.Fatalf("authorization: %s", got)
+		}
+		call("GET", "/api/v1/connections/"+dc.ID, nil, 200, &dc)
+		if dc.Status != "CONNECTED" {
+			t.Fatalf("after authorization: %+v", dc)
+		}
+		var me struct{ AccountID, DisplayName string }
+		call("POST", "/api/v1/connections/"+dc.ID+"/test", nil, 200, &me)
+		if me.AccountID != "JIRAUSER10100" {
+			t.Fatalf("myself: %+v", me)
+		}
+		// The stored refresh token is encrypted, never plain text.
+		var stored []byte
+		p.QueryRow(ctx, `SELECT ciphertext FROM credentials WHERE connection_id = $1`, dc.ID).Scan(&stored)
+		if bytes.Contains(stored, []byte("dc-refresh")) || bytes.Contains(stored, []byte(dcClientSecret)) {
+			t.Fatal("credential stored in plain text")
+		}
+		// An expired access token is refreshed; Data Center rotates the refresh token.
+		p.Exec(ctx, `UPDATE oauth_tokens SET expires_at = now() - interval '1 minute', obtained_at = now() - interval '3 hours' WHERE connection_id = $1`, dc.ID)
+		connections = connection.New(p, key, client) // a new process: no in-memory token
+		connections.Google = &connection.GoogleApp{ClientID: googleClientID, ClientSecret: googleSecret}
+		integrations.Configure(p, connections)
+		before := mock.dcRotations
+		result := runManual("DC flow", `{"schemaVersion":1,"nodes":[
+			{"id":"start","type":"core.trigger","config":{}},
+			{"id":"search","type":"jira.searchIssues","config":{"connectionId":"`+dc.ID+`","query":"'project = DEV'","maxResults":2}},
+			{"id":"comment","type":"jira.addComment","config":{"connectionId":"`+dc.ID+`","issue":"input.issue","text":"'Seen ' + string(nodes.search.count)"}}],
+			"edges":[{"from":"start","to":"search"},{"from":"search","to":"comment"}]}`, map[string]any{"issue": "DEV-1"})
+		if result["status"] != "succeeded" {
+			t.Fatalf("DC workflow: %v", result)
+		}
+		search := nodeOutput(result, "search")
+		if search["count"] != float64(2) || search["more"] != true || !strings.Contains(search["text"].(string), "DEV-1 [Open] Issue 1") {
+			t.Fatalf("search output: %v", search)
+		}
+		mock.mu.Lock()
+		defer mock.mu.Unlock()
+		if mock.dcRotations != before+1 {
+			t.Fatalf("expected one refresh, got %d", mock.dcRotations-before)
+		}
+		if len(mock.dcComments) != 1 || mock.dcComments[0] != "Seen 2" {
+			t.Fatalf("Data Center comment must be plain text: %#v", mock.dcComments)
+		}
+		var rotated []byte
+		p.QueryRow(ctx, `SELECT ciphertext FROM credentials WHERE connection_id = $1`, dc.ID).Scan(&rotated)
+		if bytes.Equal(rotated, stored) {
+			t.Fatal("rotated refresh token was not stored")
+		}
+	})
+
+	t.Run("confluence", func(t *testing.T) {
+		call("POST", "/api/v1/connections", map[string]any{"name": "Wiki", "connector": "confluence", "authType": "api_token",
+			"cloudId": confluenceID, "token": "abcdefghijkl"}, 422, nil)
+		var wiki conn
+		call("POST", "/api/v1/connections", map[string]any{"name": "Wiki", "connector": "confluence", "authType": "oauth_client_credentials",
+			"cloudId": confluenceID, "clientId": "conf-client-id", "clientSecret": "conf-secret-123456"}, 201, &wiki)
+		var me struct{ AccountID string }
+		call("POST", "/api/v1/connections/"+wiki.ID+"/test", nil, 200, &me)
+		if me.AccountID != "svc-1" {
+			t.Fatalf("confluence test: %+v", me)
+		}
+		// Jira-only operations are refused for a Confluence connection.
+		call("POST", "/api/v1/connections/"+wiki.ID+"/refresh", nil, 422, nil)
+		// A Jira node cannot use a Confluence connection.
+		wrong := runManual("Wrong type", `{"schemaVersion":1,"nodes":[{"id":"start","type":"core.trigger","config":{}},
+			{"id":"c","type":"jira.addComment","config":{"connectionId":"`+wiki.ID+`","issue":"'DEV-1'","text":"'x'"}}],"edges":[{"from":"start","to":"c"}]}`, nil)
+		if wrong["status"] != "failed" || wrong["errorCode"] != "wrong_connection_type" {
+			t.Fatalf("wrong connection type: %v", wrong)
+		}
+		// The first create loses its response; reconciliation finds the page instead of creating it twice.
+		mock.mu.Lock()
+		mock.pageFails = 1
+		mock.mu.Unlock()
+		result := runManual("Wiki flow", `{"schemaVersion":1,"nodes":[
+			{"id":"start","type":"core.trigger","config":{}},
+			{"id":"page","type":"confluence.createPage","config":{"connectionId":"`+wiki.ID+`","space":"'TEAM'","title":"input.title","body":"'<b>bold</b>\\nline 2'"}},
+			{"id":"note","type":"confluence.addComment","config":{"connectionId":"`+wiki.ID+`","page":"nodes.page.pageId","text":"'Created by BrightFlow'"}}],
+			"edges":[{"from":"start","to":"page"},{"from":"page","to":"note"}]}`, map[string]any{"title": "Release notes"})
+		if result["status"] != "succeeded" {
+			t.Fatalf("confluence workflow: %v", result)
+		}
+		page := nodeOutput(result, "page")
+		if page["reconciled"] != true || page["pageId"] != "9000" {
+			t.Fatalf("page output: %v", page)
+		}
+		mock.mu.Lock()
+		defer mock.mu.Unlock()
+		if len(mock.pages) != 1 {
+			t.Fatalf("expected one page, got %d", len(mock.pages))
+		}
+		storage := mock.pages[0]["body"].(map[string]any)["value"]
+		if storage != "<p>&lt;b&gt;bold&lt;/b&gt;</p><p>line 2</p>" {
+			t.Fatalf("page body not escaped storage format: %v", storage)
+		}
+		if len(mock.comments) != 1 || mock.comments[0]["pageId"] != "9000" {
+			t.Fatalf("comments: %v", mock.comments)
+		}
+	})
+
+	t.Run("gmail", func(t *testing.T) {
+		var mail conn
+		call("POST", "/api/v1/connections", map[string]any{"name": "Mail", "connector": "gmail", "authType": "oauth_authorization_code", "clientSecret": "nope-nope"}, 422, nil)
+		call("POST", "/api/v1/connections", map[string]any{"name": "Mail", "connector": "gmail", "authType": "oauth_authorization_code"}, 201, &mail)
+		// Consent without gmail.send is rejected.
+		mock.mu.Lock()
+		mock.googleScope = "openid https://www.googleapis.com/auth/userinfo.email"
+		mock.mu.Unlock()
+		if got := authorize(mail.ID, "google", "google-code", false); !strings.HasSuffix(got, "connection_error=gmail_send_not_granted") {
+			t.Fatalf("missing scope: %s", got)
+		}
+		mock.mu.Lock()
+		mock.googleScope = "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/gmail.send"
+		mock.mu.Unlock()
+		got := authorize(mail.ID, "google", "google-code", false)
+		if !strings.HasPrefix(got, "https://accounts.google.com/o/oauth2/v2/auth?") || !strings.Contains(got, "access_type=offline") ||
+			!strings.Contains(got, "gmail.send") || strings.Contains(got, "mail.google.com") || !strings.HasSuffix(got, "/?connection="+mail.ID) {
+			t.Fatalf("google authorization: %s", got)
+		}
+		call("GET", "/api/v1/connections/"+mail.ID, nil, 200, &mail)
+		if mail.Status != "CONNECTED" || mail.Email != "sender@example.test" {
+			t.Fatalf("gmail connection: %+v", mail)
+		}
+		call("POST", "/api/v1/connections/"+mail.ID+"/test", nil, 200, nil)
+		result := runManual("Mail flow", `{"schemaVersion":1,"nodes":[
+			{"id":"start","type":"core.trigger","config":{}},
+			{"id":"mail","type":"gmail.sendEmail","config":{"connectionId":"`+mail.ID+`","to":"input.to","subject":"'주간 보고 ' + input.week","body":"'안녕하세요\\n본문'"}}],
+			"edges":[{"from":"start","to":"mail"}]}`, map[string]any{"to": []string{"a@example.test", "b@example.test"}, "week": "48"})
+		if result["status"] != "succeeded" || nodeOutput(result, "mail")["from"] != "sender@example.test" {
+			t.Fatalf("gmail workflow: %v", result)
+		}
+		bad := runManual("Header injection", `{"schemaVersion":1,"nodes":[{"id":"start","type":"core.trigger","config":{}},
+			{"id":"mail","type":"gmail.sendEmail","config":{"connectionId":"`+mail.ID+`","to":"'a@example.test\\r\\nBcc: x@example.test'","subject":"'s'","body":"'b'"}}],"edges":[{"from":"start","to":"mail"}]}`, nil)
+		if bad["status"] != "failed" || bad["errorCode"] != "invalid_recipients" {
+			t.Fatalf("header injection: %v", bad)
+		}
+		mock.mu.Lock()
+		defer mock.mu.Unlock()
+		if len(mock.mails) != 1 {
+			t.Fatalf("expected one mail, got %d", len(mock.mails))
+		}
+		raw := mock.mails[0]
+		if !strings.Contains(raw, "To: a@example.test, b@example.test\r\n") || !strings.Contains(raw, "Subject: =?UTF-8?b?") || strings.Contains(raw, "Bcc") {
+			t.Fatalf("raw message: %s", raw)
+		}
+	})
+
+	t.Run("templates", func(t *testing.T) {
+		var templates struct {
+			Items []struct {
+				ID, Start string
+				Apps      []string
+			}
+		}
+		call("GET", "/api/v1/workflow-templates", nil, 200, &templates)
+		if len(templates.Items) < 8 {
+			t.Fatalf("templates: %+v", templates)
+		}
+	})
+}

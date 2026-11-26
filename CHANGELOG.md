@@ -20,3 +20,4 @@
 - Added `/terms` and `/privacy` pages (static, embedded in the binary). They carry the review drafts and a draft notice until the text is approved.
 - Added the BrightFlow app icon (favicon, SVG, Apple touch icon, web app manifest), drawn from the sidebar logo.
 - Finalised the terms of service and privacy policy (version 2026-11-26) and generate their pages from docs/legal with `scripts/render-legal.py`. The sign-up consent now confirms the user is 14 or older.
+- Added Jira Data Center (OAuth 2.0 incoming link with PKCE), Confluence Cloud (service account OAuth 2.0) and Gmail (gmail.send, opt-in with `BRIGHTFLOW_GMAIL_CONNECTOR=enabled`) connections, the `jira.searchIssues`, `confluence.createPage`, `confluence.addComment` and `gmail.sendEmail` nodes, eight workflow templates, and a new-workflow panel that starts from Jira Cloud, Jira Data Center, Confluence, Gmail, a schedule or a manual run (migration 00011). See ADR 0016.

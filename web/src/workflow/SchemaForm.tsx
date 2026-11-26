@@ -16,6 +16,8 @@ export type JSONSchema = {
   pattern?: string;
   /** Names a list of dynamic options supplied by the editor, e.g. "connections". */
   "x-options"?: string;
+  /** Narrows "connections" options to one connector, e.g. "jira". */
+  "x-connector"?: string;
   $defs?: Record<string, JSONSchema>;
 };
 
@@ -99,7 +101,10 @@ export function SchemaForm({
         const items = property.items
           ? resolve(root, property.items)
           : undefined;
-        const dynamic = property["x-options"];
+        const dynamic =
+          property["x-options"] &&
+          property["x-options"] +
+            (property["x-connector"] ? ":" + property["x-connector"] : "");
         if (property.type === "array" && items?.enum) {
           const selected = Array.isArray(current) ? current.map(String) : [];
           return (

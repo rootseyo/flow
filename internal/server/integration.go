@@ -8,9 +8,9 @@ import (
 
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
+	"github.com/BrightNetworks-kr/B-Flow/internal/integrations"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
-	"github.com/BrightNetworks-kr/B-Flow/pkg/connector"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 )
@@ -28,6 +28,9 @@ func (a *api) registerIntegration(r chi.Router, connections *connection.Service,
 		r.Use(a.signedIn)
 		r.Get("/api/v1/connectors", h.connectors)
 		r.Get("/api/v1/connection-options", h.options)
+		r.Get("/api/v1/workflow-templates", func(w http.ResponseWriter, r *http.Request) {
+			respond(w, 200, map[string]any{"items": integrations.Templates()})
+		})
 		r.Group(func(r chi.Router) {
 			r.Use(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +74,11 @@ func (a *api) registerIntegration(r chi.Router, connections *connection.Service,
 }
 
 func (h integrationRoutes) connectors(w http.ResponseWriter, r *http.Request) {
-	respond(w, 200, map[string]any{"items": []connector.Descriptor{(jira.Connector{}).Descriptor()}})
+	if h.connections == nil {
+		respond(w, 200, map[string]any{"items": []connection.Descriptor{{Descriptor: (jira.Connector{}).Descriptor()}}})
+		return
+	}
+	respond(w, 200, map[string]any{"items": h.connections.Connectors()})
 }
 
 func (h integrationRoutes) options(w http.ResponseWriter, r *http.Request) {

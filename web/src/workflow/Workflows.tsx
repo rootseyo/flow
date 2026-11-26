@@ -1,10 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, GitBranch, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, GitBranch } from "lucide-react";
 import type { components } from "../api/schema";
 import { ApiError, request } from "../api/client";
 import i18n from "../locale";
 import { Editor } from "./Editor";
-import { starter } from "./model";
+import { NewWorkflow } from "./NewWorkflow";
 
 type Workflow = components["schemas"]["Workflow"];
 type Page = { items: Workflow[]; next?: string };
@@ -22,7 +22,6 @@ export function Workflows({
   const canCreate = role === "Administrator" || role === "Editor";
   const [list, setList] = useState<Page>({ items: [] });
   const [open, setOpen] = useState<Workflow | null>(null);
-  const [name, setName] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   async function load(next?: string) {
@@ -48,18 +47,6 @@ export function Workflows({
   useEffect(() => {
     if (!open) void run(() => load());
   }, [open]);
-  function create(e: FormEvent) {
-    e.preventDefault();
-    void run(async () => {
-      const workflow = await request<Workflow>("workflows", "POST", {
-        name,
-        definition: starter(),
-        layout: { nodes: { start: { x: 0, y: 0 } } },
-      });
-      setName("");
-      setOpen(workflow);
-    });
-  }
   if (open) {
     return (
       <Editor
@@ -114,26 +101,12 @@ export function Workflows({
           )}
         </section>
         {canCreate && (
-          <form className="panel" onSubmit={create}>
-            <h2>{t("new_workflow")}</h2>
-            <fieldset disabled={busy}>
-              <label>
-                {t("workflow_name")}
-                <input
-                  required
-                  maxLength={120}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-              <div className="actions">
-                <button className="primary">
-                  <Plus size={15} />
-                  {t("create_workflow")}
-                </button>
-              </div>
-            </fieldset>
-          </form>
+          <NewWorkflow
+            lang={lang}
+            busy={busy}
+            run={(job) => void run(job)}
+            created={setOpen}
+          />
         )}
       </div>
     </>

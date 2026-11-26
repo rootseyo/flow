@@ -22,6 +22,8 @@ test("build, validate, publish and run a workflow visually", async ({
     .getByRole("navigation")
     .getByRole("button", { name: "Workflows" })
     .click();
+  await page.getByRole("radio", { name: "Manual run" }).click();
+  await page.getByRole("radio", { name: /^Blank workflow/ }).click();
   await page.getByLabel("Workflow name").fill("Browser routing");
   await page.getByRole("button", { name: "Create workflow" }).click();
   await expect(
@@ -67,6 +69,8 @@ test("build, validate, publish and run a workflow visually", async ({
   await expect(page.getByRole("note")).toHaveText(
     "Draft revision 1, based on version 1",
   );
+  // More node types make the palette longer; bring the node into view before dragging.
+  await node("backlog").scrollIntoViewIfNeeded();
   const box = (await node("backlog").boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();

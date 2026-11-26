@@ -977,3 +977,49 @@ button.link:hover {
   width: auto;
   height: auto;
 }
+.kindPicker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.kindOption,
+.templateOption {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--ink);
+}
+.kindOption small,
+.templateOption small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.kindOption.active,
+.templateOption.active {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.kindOption:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.templateList {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.copyable {
+  display: block;
+  margin-top: 8px;
+  padding: 6px 8px;
+  overflow-x: auto;
+  user-select: all;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}

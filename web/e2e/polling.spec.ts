@@ -24,6 +24,8 @@ test("configure, activate and observe a Jira polling trigger", async ({
     .getByRole("navigation")
     .getByRole("button", { name: "Workflows" })
     .click();
+  await page.getByRole("radio", { name: "Manual run" }).click();
+  await page.getByRole("radio", { name: /^Blank workflow/ }).click();
   await page.getByLabel("Workflow name").fill("Browser polling");
   await page.getByRole("button", { name: "Create workflow" }).click();
   await page.locator(".react-flow__node", { hasText: "start" }).click();

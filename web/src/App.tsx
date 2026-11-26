@@ -56,6 +56,9 @@ export function App() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [returned, setReturned] = useState<
+    { id?: string; error?: string } | undefined
+  >();
   const [lang, setLang] = useState(i18n.language);
   const [dark, setDark] = useState(
     () => localStorage.getItem("theme") === "dark",
@@ -73,10 +76,26 @@ export function App() {
     setError("");
     try {
       setIdentity(await api("auth/me"));
+      const params = new URLSearchParams(window.location.search);
       // The email confirmation link signs in and lands here with ?verified=1.
-      if (new URLSearchParams(window.location.search).get("verified")) {
+      if (params.get("verified")) {
         setNotice("email_verified");
         window.history.replaceState(null, "", "/");
+      }
+      // A connection authorization returns with ?connection= or ?connection_error=.
+      const connection = params.get("connection");
+      const failure = params.get("connection_error");
+      if (connection || failure) {
+        setReturned({
+          id:
+            connection && /^[0-9a-f-]{36}$/.test(connection)
+              ? connection
+              : undefined,
+          error: failure ?? undefined,
+        });
+        window.history.replaceState(null, "", "/");
+        setPage("connections");
+        return;
       }
       setPage("home");
     } catch (e) {
@@ -191,7 +210,7 @@ export function App() {
           ) : page === "auth" || !identity ? (
             <Auth lang={lang} onSignedIn={open} />
           ) : page === "connections" && identity.role === "Administrator" ? (
-            <Connections lang={lang} back={home} />
+            <Connections lang={lang} back={home} returned={returned} />
           ) : page === "executions" ? (
             <Executions lang={lang} back={home} />
           ) : page === "system" ? (

@@ -29,6 +29,9 @@ const (
 	ServiceAccount = "service_account"
 	// Service account OAuth 2.0 client credentials (2LO).
 	OAuthClientCredentials = "oauth_client_credentials"
+	// OAuth 2.0 authorization code with PKCE through a Jira Data Center
+	// incoming application link. The site is the Data Center base URL.
+	OAuthAuthorizationCode = "oauth_authorization_code"
 )
 
 const tokenURL = "https://auth.atlassian.com/oauth/token"
@@ -46,8 +49,51 @@ var clientIDPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]{8,128}$`)
 var siteName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.atlassian\.net$`)
 var cloudID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 
+// DataCenter reports whether the connection targets a Jira Data Center site.
+func (c Config) DataCenter() bool { return c.AuthType == OAuthAuthorizationCode }
+
+// OAuth reports whether requests carry an OAuth access token that can be renewed.
+func (c Config) OAuth() bool {
+	return c.AuthType == OAuthClientCredentials || c.AuthType == OAuthAuthorizationCode
+}
+
+var contextPath = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+){0,4}$`)
+
+// DataCenterSite validates and normalizes a Jira Data Center base URL. Only
+// public HTTPS sites on port 443 can be reached.
+func DataCenterSite(site string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(site))
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
+		u.Fragment != "" || (u.Port() != "" && u.Port() != "443") || len(site) > 200 {
+		return "", ErrInput("invalid_jira_site")
+	}
+	if strings.HasSuffix(strings.ToLower(u.Hostname()), ".atlassian.net") {
+		return "", ErrInput("use_jira_cloud")
+	}
+	path := strings.TrimSuffix(u.EscapedPath(), "/")
+	if !contextPath.MatchString(path) {
+		return "", ErrInput("invalid_jira_site")
+	}
+	return "https://" + strings.ToLower(u.Hostname()) + path, nil
+}
+
+// OAuthURL is the Data Center OAuth 2.0 provider base (authorize and token endpoints).
+func (c Config) OAuthURL() string { return c.Site + "/rest/oauth2/latest" }
+
 func (c Config) BaseURL() (string, error) {
 	switch c.AuthType {
+	case OAuthAuthorizationCode:
+		site, err := DataCenterSite(c.Site)
+		if err != nil || site != c.Site {
+			return "", ErrInput("invalid_jira_site")
+		}
+		if c.CloudID != "" || c.Email != "" {
+			return "", ErrInput("invalid_jira_site")
+		}
+		if !clientIDPattern.MatchString(c.ClientID) {
+			return "", ErrInput("invalid_oauth_client_id")
+		}
+		return c.Site + "/rest/api/2", nil
 	case APIToken:
 		if c.ClientID != "" {
 			return "", ErrInput("invalid_oauth_client_id")
@@ -132,6 +178,10 @@ func (e *UpstreamError) RetryAfter() time.Duration {
 }
 
 type Client struct{ http *http.Client }
+
+// HTTP returns the client's HTTP client, which only reaches public HTTPS
+// destinations (or the configured proxy). Other connectors share it.
+func (c *Client) HTTP() *http.Client { return c.http }
 
 func NewClient(transport http.RoundTripper) *Client {
 	if transport == nil {
@@ -218,7 +268,7 @@ func (c *Client) call(ctx context.Context, config Config, auth connector.AuthPro
 		var upstream *UpstreamError
 		// A rejected bearer token is discarded once; reads are retried with a new token.
 		// Writes are never repeated automatically.
-		if errors.As(err, &upstream) && upstream.Status == 401 && config.AuthType == OAuthClientCredentials && attempt == 0 {
+		if errors.As(err, &upstream) && upstream.Status == 401 && config.OAuth() && attempt == 0 {
 			if invalidateErr := auth.Invalidate(ctx); invalidateErr != nil {
 				return nil, invalidateErr
 			}

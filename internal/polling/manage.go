@@ -144,11 +144,13 @@ func (m *Manager) Activate(ctx context.Context, actor auth.Identity, workflowID 
 		if time.Duration(config.Interval)*time.Second < m.engine.opts.MinInterval {
 			return workflow.ValidationError("interval is shorter than the minimum allowed by the administrator")
 		}
-		if _, err := q.GetConnection(ctx, dbsql.GetConnectionParams{WorkspaceID: actor.WorkspaceID, ID: config.ConnectionID}); err != nil {
+		if conn, err := q.GetConnection(ctx, dbsql.GetConnectionParams{WorkspaceID: actor.WorkspaceID, ID: config.ConnectionID}); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return workflow.ValidationError("the trigger's connection does not exist in this workspace")
 			}
 			return err
+		} else if conn.Connector != "jira" {
+			return workflow.ValidationError("the trigger's connection is not a Jira connection")
 		}
 		historical := config.InitialSync == "start_from_date"
 		if historical && !confirmHistorical {
@@ -306,7 +308,7 @@ func (m *Manager) Preview(ctx context.Context, workspace, connectionID, jql stri
 		return nil, ErrPollingDisabled
 	}
 	rt, err := m.engine.connections.Resolve(ctx, connectionID)
-	if err == nil && rt.Workspace != workspace {
+	if err == nil && (rt.Workspace != workspace || rt.Connector != "jira") {
 		err = pgx.ErrNoRows
 	}
 	if err != nil {

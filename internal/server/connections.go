@@ -2,14 +2,19 @@ package server
 
 import (
 	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
+	"github.com/BrightNetworks-kr/B-Flow/pkg/connector"
 	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -21,6 +26,7 @@ var uuidPattern = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0
 
 func (a *api) registerConnections(r chi.Router, service *connection.Service) {
 	h := jiraRoutes{service: service}
+	r.Get(connection.CallbackPath, a.connectionCallback(service))
 	r.Route("/api/v1/connections", func(r chi.Router) {
 		r.Use(a.signedIn, func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,6 +49,7 @@ func (a *api) registerConnections(r chi.Router, service *connection.Service) {
 			r.Put("/", h.save)
 			r.Delete("/", h.delete)
 			r.Post("/test", h.test)
+			r.Post("/authorize", a.authorizeConnection(service))
 			r.Get("/metadata/{resource}", h.metadata)
 			r.Post("/refresh", h.metadata)
 			r.Post("/jira", h.execute)
@@ -168,6 +175,70 @@ func replyJira(w http.ResponseWriter, r *http.Request, code int, value any, err 
 			problem(w, 502, "jira_unavailable")
 		}
 	default:
-		internal(w, r, err)
+		var classified connector.ClassifiedError
+		if !errors.As(err, &classified) {
+			internal(w, r, err)
+			return
+		}
+		switch classified.Class() {
+		case connector.ErrAuthentication, connector.ErrPermission:
+			problem(w, 422, "connection_access_denied")
+		case connector.ErrRateLimited:
+			problem(w, 429, "connection_rate_limited")
+		case connector.ErrInvalidRequest:
+			problem(w, 422, "connection_request_rejected")
+		default:
+			problem(w, 502, "connection_unavailable")
+		}
+	}
+}
+
+const connectionBindingCookie = "brightflow_connect"
+
+func (a *api) connectionBinding(value string, age int) *http.Cookie {
+	return &http.Cookie{Name: connectionBindingCookie, Value: value, Path: connection.CallbackPath, HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode, MaxAge: age}
+}
+
+// authorizeConnection starts the OAuth authorization of a connection. The
+// browser keeps a binding cookie that the callback must present.
+func (a *api) authorizeConnection(service *connection.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		started, err := service.BeginAuthorization(r.Context(), actor(r), chi.URLParam(r, "id"))
+		if err != nil {
+			replyJira(w, r, 200, nil, err)
+			return
+		}
+		http.SetCookie(w, a.connectionBinding(started.Binding, 600))
+		respond(w, 200, started)
+	}
+}
+
+// connectionCallback completes an authorization and returns to the Connections page.
+func (a *api) connectionCallback(service *connection.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, a.connectionBinding("", -1))
+		query := r.URL.Query()
+		if service == nil || query.Get("error") != "" {
+			http.Redirect(w, r, "/?connection_error=authorization_cancelled", http.StatusSeeOther)
+			return
+		}
+		binding, _ := r.Cookie(connectionBindingCookie)
+		value := ""
+		if binding != nil {
+			value = binding.Value
+		}
+		id, err := service.CompleteAuthorization(r.Context(), query.Get("state"), value, query.Get("code"))
+		var validation jira.ErrInput
+		switch {
+		case err == nil:
+			http.Redirect(w, r, "/?connection="+url.QueryEscape(id), http.StatusSeeOther)
+		case errors.As(err, &validation):
+			http.Redirect(w, r, "/?connection_error="+url.QueryEscape(validation.Error()), http.StatusSeeOther)
+		default:
+			if !errors.Is(err, connection.ErrAuthorizationFailed) {
+				slog.Error("Connection authorization failed", "error_type", fmt.Sprintf("%T", err), "request_id", middleware.GetReqID(r.Context()))
+			}
+			http.Redirect(w, r, "/?connection_error=authorization_failed", http.StatusSeeOther)
+		}
 	}
 }

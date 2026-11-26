@@ -130,6 +130,7 @@ func readJSON(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) b
 	}
 	return true
 }
+
 // clientIP is the peer address, or the proxy-supplied header for loopback peers.
 func (a *api) clientIP(r *http.Request) string {
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -165,6 +166,7 @@ func (a *api) admit(w http.ResponseWriter, r *http.Request, keys ...string) bool
 		return false
 	}
 }
+
 const cookieName = "brightflow_session"
 
 func (a *api) cookie(value string, age int) *http.Cookie {

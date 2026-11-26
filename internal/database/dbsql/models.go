@@ -51,6 +51,16 @@ type Connection struct {
 	UpdatedAt        pgtype.Timestamptz
 }
 
+type ConnectionAuthorization struct {
+	StateHash    []byte
+	BindingHash  []byte
+	ConnectionID string
+	UserID       string
+	Verifier     string
+	CreatedAt    pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+}
+
 type ConnectionMetadatum struct {
 	ConnectionID string
 	Resource     string

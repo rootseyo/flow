@@ -105,8 +105,8 @@ func (q *Queries) ClearOAuthToken(ctx context.Context, connectionID string) erro
 }
 
 const createConnection = `-- name: CreateConnection :one
-INSERT INTO connections(id, workspace_id, name, auth_type, site, cloud_id, email, client_id, event_mode)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at
+INSERT INTO connections(id, workspace_id, name, auth_type, site, cloud_id, email, client_id, event_mode, connector)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at
 `
 
 type CreateConnectionParams struct {
@@ -119,6 +119,7 @@ type CreateConnectionParams struct {
 	Email       string
 	ClientID    string
 	EventMode   string
+	Connector   string
 }
 
 func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionParams) (Connection, error) {
@@ -132,6 +133,7 @@ func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionPara
 		arg.Email,
 		arg.ClientID,
 		arg.EventMode,
+		arg.Connector,
 	)
 	var i Connection
 	err := row.Scan(
@@ -158,6 +160,30 @@ func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionPara
 	return i, err
 }
 
+const createConnectionAuthorization = `-- name: CreateConnectionAuthorization :exec
+INSERT INTO connection_authorizations (state_hash, binding_hash, connection_id, user_id, verifier, expires_at)
+VALUES ($1, $2, $3, $4, $5, now() + interval '10 minutes')
+`
+
+type CreateConnectionAuthorizationParams struct {
+	StateHash    []byte
+	BindingHash  []byte
+	ConnectionID string
+	UserID       string
+	Verifier     string
+}
+
+func (q *Queries) CreateConnectionAuthorization(ctx context.Context, arg CreateConnectionAuthorizationParams) error {
+	_, err := q.db.Exec(ctx, createConnectionAuthorization,
+		arg.StateHash,
+		arg.BindingHash,
+		arg.ConnectionID,
+		arg.UserID,
+		arg.Verifier,
+	)
+	return err
+}
+
 const deleteConnection = `-- name: DeleteConnection :execrows
 DELETE FROM connections WHERE workspace_id=$1 AND id=$2 AND revision=$3
 `
@@ -174,6 +200,15 @@ func (q *Queries) DeleteConnection(ctx context.Context, arg DeleteConnectionPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteExpiredConnectionAuthorizations = `-- name: DeleteExpiredConnectionAuthorizations :exec
+DELETE FROM connection_authorizations WHERE expires_at < now()
+`
+
+func (q *Queries) DeleteExpiredConnectionAuthorizations(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteExpiredConnectionAuthorizations)
+	return err
 }
 
 const getConnection = `-- name: GetConnection :one
@@ -359,6 +394,22 @@ func (q *Queries) GetConnectionSecret(ctx context.Context, arg GetConnectionSecr
 	return i, err
 }
 
+const getCredential = `-- name: GetCredential :one
+SELECT key_version, ciphertext FROM credentials WHERE connection_id = $1
+`
+
+type GetCredentialRow struct {
+	KeyVersion int32
+	Ciphertext []byte
+}
+
+func (q *Queries) GetCredential(ctx context.Context, connectionID string) (GetCredentialRow, error) {
+	row := q.db.QueryRow(ctx, getCredential, connectionID)
+	var i GetCredentialRow
+	err := row.Scan(&i.KeyVersion, &i.Ciphertext)
+	return i, err
+}
+
 const listConnectionOptions = `-- name: ListConnectionOptions :many
 SELECT id, name, connector, auth_type, status FROM connections WHERE workspace_id = $1 ORDER BY name LIMIT 200
 `
@@ -465,6 +516,23 @@ func (q *Queries) LockOAuthToken(ctx context.Context, connectionID string) (Oaut
 		&i.ObtainedAt,
 	)
 	return i, err
+}
+
+const markConnectionAuthorized = `-- name: MarkConnectionAuthorized :exec
+UPDATE connections
+SET email = CASE WHEN connector = 'gmail' THEN $2::text ELSE email END,
+    status = 'CONNECTED', last_error = '', last_tested_at = now(), last_success_at = now(), updated_at = now()
+WHERE id = $1
+`
+
+type MarkConnectionAuthorizedParams struct {
+	ID    string
+	Email string
+}
+
+func (q *Queries) MarkConnectionAuthorized(ctx context.Context, arg MarkConnectionAuthorizedParams) error {
+	_, err := q.db.Exec(ctx, markConnectionAuthorized, arg.ID, arg.Email)
+	return err
 }
 
 const putConnectionMetadata = `-- name: PutConnectionMetadata :exec
@@ -612,6 +680,30 @@ func (q *Queries) StoreOAuthToken(ctx context.Context, arg StoreOAuthTokenParams
 		arg.ExpiresAt,
 	)
 	return err
+}
+
+const takeConnectionAuthorization = `-- name: TakeConnectionAuthorization :one
+DELETE FROM connection_authorizations
+WHERE state_hash = $1 AND binding_hash = $2 AND expires_at > now()
+RETURNING connection_id, user_id, verifier
+`
+
+type TakeConnectionAuthorizationParams struct {
+	StateHash   []byte
+	BindingHash []byte
+}
+
+type TakeConnectionAuthorizationRow struct {
+	ConnectionID string
+	UserID       string
+	Verifier     string
+}
+
+func (q *Queries) TakeConnectionAuthorization(ctx context.Context, arg TakeConnectionAuthorizationParams) (TakeConnectionAuthorizationRow, error) {
+	row := q.db.QueryRow(ctx, takeConnectionAuthorization, arg.StateHash, arg.BindingHash)
+	var i TakeConnectionAuthorizationRow
+	err := row.Scan(&i.ConnectionID, &i.UserID, &i.Verifier)
+	return i, err
 }
 
 const updateConnection = `-- name: UpdateConnection :one

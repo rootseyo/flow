@@ -117,7 +117,7 @@ paths:
       security: [{session: []}]
       responses:
         '200':
-          description: Jira account identity
+          description: Account the connection acts as
           content:
             application/json:
               schema:
@@ -126,6 +126,57 @@ paths:
                 properties:
                   accountId: {type: string}
                   displayName: {type: string}
+  /api/v1/connections/{id}/authorize:
+    parameters: [{$ref: '#/components/parameters/ConnectionId'}]
+    post:
+      operationId: authorizeConnection
+      description: >-
+        Starts the OAuth 2.0 authorization code flow (PKCE) for a Jira Data Center or Gmail connection. Sets a binding
+        cookie; the browser must open the returned URL and the provider returns to /api/connections/oauth/callback.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Provider authorization URL
+          content:
+            application/json:
+              schema: {type: object, required: [url], properties: {url: {type: string, format: uri}}}
+        '422': {description: The connection does not use authorization code or the connector is unavailable}
+  /api/connections/oauth/callback:
+    get:
+      operationId: connectionOAuthCallback
+      description: Provider redirect. Completes the authorization and redirects to /?connection={id} or /?connection_error={code}.
+      parameters:
+        - {name: state, in: query, schema: {type: string}}
+        - {name: code, in: query, schema: {type: string}}
+        - {name: error, in: query, schema: {type: string}}
+      responses:
+        '303': {description: Redirect to the web client}
+  /api/v1/workflow-templates:
+    get:
+      operationId: listWorkflowTemplates
+      security: [{session: []}]
+      responses:
+        '200':
+          description: >-
+            Ready-made workflows. connectionId values "$jira", "$confluence" and "$gmail" and "@@key@@" text placeholders
+            are filled in by the client before POST /api/v1/workflows.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, start, apps, definition, layout]
+                      properties:
+                        id: {type: string}
+                        start: {type: string, enum: [jira, schedule, manual]}
+                        apps: {type: array, items: {$ref: '#/components/schemas/ConnectorType'}}
+                        definition: {$ref: '#/components/schemas/WorkflowDefinition'}
+                        layout: {type: object, additionalProperties: true}
   /api/v1/connections/{id}/metadata/{resource}:
     parameters:
       - {$ref: '#/components/parameters/ConnectionId'}
@@ -850,10 +901,13 @@ components:
   schemas:
     AuthType:
       type: string
-      enum: [oauth_client_credentials, api_token, scoped_token, service_account]
+      enum: [oauth_client_credentials, oauth_authorization_code, api_token, scoped_token, service_account]
       description: >-
-        oauth_client_credentials is a service account OAuth 2.0 (2LO) credential; distributed use is pending Atlassian
-        confirmation. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens.
+        oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed
+        use is pending Atlassian confirmation. oauth_authorization_code is a Jira Data Center incoming link or a Google
+        (Gmail) authorization, completed with POST /api/v1/connections/{id}/authorize. The token types are for internal
+        testing only — Atlassian does not allow third-party products to collect API tokens.
+    ConnectorType: {type: string, enum: [jira, confluence, gmail]}
     ConnectionStatus: {type: string, enum: [CONNECTED, DISCONNECTED, AUTHENTICATION_FAILED, PERMISSION_DENIED, TOKEN_EXPIRED, RATE_LIMITED, UNREACHABLE, CONFIGURATION_REQUIRED]}
     MetadataResource: {type: string, enum: [projects, fields, priorities, statuses, issue-types, users, components, versions]}
     ConnectionInput:
@@ -861,8 +915,9 @@ components:
       required: [name, authType]
       properties:
         name: {type: string}
+        connector: {$ref: '#/components/schemas/ConnectorType'}
         authType: {$ref: '#/components/schemas/AuthType'}
-        site: {type: string}
+        site: {type: string, description: Jira Data Center base URL (https, port 443), or a Jira Cloud site for API tokens}
         cloudId: {type: string}
         email: {type: string}
         clientId: {type: string}
@@ -876,11 +931,11 @@ components:
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
-        connector: {type: string}
+        connector: {$ref: '#/components/schemas/ConnectorType'}
         authType: {$ref: '#/components/schemas/AuthType'}
         site: {type: string}
         cloudId: {type: string}
-        email: {type: string}
+        email: {type: string, description: For Gmail, the authorized Google account}
         clientId: {type: string}
         eventMode: {type: string, enum: [polling, webhook, hybrid]}
         status: {$ref: '#/components/schemas/ConnectionStatus'}

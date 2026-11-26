@@ -1,4 +1,6 @@
-// Package oauth manages access tokens obtained with OAuth 2.0 client credentials.
+// Package oauth manages OAuth 2.0 access tokens for connections: client
+// credentials (Atlassian service accounts) and refresh tokens obtained with the
+// authorization code flow (Jira Data Center, Google).
 package oauth
 
 import (
@@ -7,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/usage"
@@ -27,7 +28,6 @@ const (
 type Manager struct {
 	pool   *pgxpool.Pool
 	cipher *credential.Cipher
-	client *jira.Client
 	mu     sync.Mutex
 	cache  map[string]cached
 	// flights serializes token work per connection inside this process, so that
@@ -41,16 +41,25 @@ type cached struct {
 	expiry time.Time
 }
 
-func New(pool *pgxpool.Pool, cipher *credential.Cipher, client *jira.Client) *Manager {
-	return &Manager{pool: pool, cipher: cipher, client: client, cache: map[string]cached{}, flights: map[string]*sync.Mutex{}}
+func New(pool *pgxpool.Pool, cipher *credential.Cipher) *Manager {
+	return &Manager{pool: pool, cipher: cipher, cache: map[string]cached{}, flights: map[string]*sync.Mutex{}}
 }
 
-// Credentials identify one connection's client credentials.
+// Token is an access token and its lifetime, which always comes from the token response.
+type Token struct {
+	AccessToken string
+	Scope       string
+	ExpiresAt   time.Time
+}
+
+// Credentials identify one connection and how to obtain a new access token for it.
 type Credentials struct {
 	Workspace    string
 	ConnectionID string
-	ClientID     string
-	ClientSecret string
+	// Request obtains a new access token. It runs while the connection's token
+	// row is locked, inside that transaction, so a rotated refresh token can be
+	// stored atomically with q.
+	Request func(ctx context.Context, q *dbsql.Queries) (Token, error)
 }
 
 // Provider returns an AuthProvider that authorizes requests with a cached access token.
@@ -123,7 +132,7 @@ func (m *Manager) Token(ctx context.Context, c Credentials) (string, error) {
 			}
 		}
 		started := time.Now()
-		issued, err := m.client.RequestToken(ctx, c.ClientID, c.ClientSecret)
+		issued, err := c.Request(ctx, q)
 		// Record on the same connection: the row lock holder must not wait for another pooled connection.
 		usage.Record(ctx, q, c.ConnectionID, usage.Auth, started, err)
 		if err != nil {

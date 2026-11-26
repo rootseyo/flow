@@ -68,7 +68,7 @@ func (c *Client) CommentOnce(ctx context.Context, config Config, auth connector.
 		return "", ErrInput("invalid_comment")
 	}
 	data, err := c.call(ctx, config, auth, http.MethodPost, "/issue/"+issue+"/comment", map[string]any{
-		"body":       document(text),
+		"body":       commentBody(config, text),
 		"properties": []map[string]any{{"key": IdempotencyProperty, "value": map[string]string{"idempotencyKey": key}}},
 	}, true)
 	if err != nil {

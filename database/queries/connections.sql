@@ -11,8 +11,8 @@ FROM connections c JOIN credentials s ON s.connection_id = c.id
 WHERE c.workspace_id = $1 AND c.id = $2;
 
 -- name: CreateConnection :one
-INSERT INTO connections(id, workspace_id, name, auth_type, site, cloud_id, email, client_id, event_mode)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *;
+INSERT INTO connections(id, workspace_id, name, auth_type, site, cloud_id, email, client_id, event_mode, connector)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *;
 
 -- name: UpdateConnection :one
 UPDATE connections SET name=$3, auth_type=$4, site=$5, cloud_id=$6, email=$7, client_id=$9, event_mode=$10,
@@ -95,3 +95,24 @@ SELECT m.connection_id, c.name AS connection_name, c.connector, m.kind,
 FROM api_request_metrics m JOIN connections c ON c.id = m.connection_id
 WHERE c.workspace_id = $1 AND m.bucket >= now() - make_interval(hours => sqlc.arg(hours)::int)
 GROUP BY m.connection_id, c.name, c.connector, m.kind ORDER BY c.name, m.kind;
+
+-- name: GetCredential :one
+SELECT key_version, ciphertext FROM credentials WHERE connection_id = $1;
+
+-- name: CreateConnectionAuthorization :exec
+INSERT INTO connection_authorizations (state_hash, binding_hash, connection_id, user_id, verifier, expires_at)
+VALUES ($1, $2, $3, $4, $5, now() + interval '10 minutes');
+
+-- name: DeleteExpiredConnectionAuthorizations :exec
+DELETE FROM connection_authorizations WHERE expires_at < now();
+
+-- name: TakeConnectionAuthorization :one
+DELETE FROM connection_authorizations
+WHERE state_hash = $1 AND binding_hash = $2 AND expires_at > now()
+RETURNING connection_id, user_id, verifier;
+
+-- name: MarkConnectionAuthorized :exec
+UPDATE connections
+SET email = CASE WHEN connector = 'gmail' THEN sqlc.arg(email)::text ELSE email END,
+    status = 'CONNECTED', last_error = '', last_tested_at = now(), last_success_at = now(), updated_at = now()
+WHERE id = $1;

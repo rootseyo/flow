@@ -10,7 +10,9 @@ What works today:
 - A durable workflow engine: executions are pinned to a version and resume after worker restarts without re-running completed steps.
 - Jira Cloud connections with service account OAuth 2.0 client credentials, connection health, and API usage tracking.
 - A polling engine. Workflows with a Jira polling trigger detect created, updated and transitioned issues in a JQL scope. No inbound port is needed. Workflows on the same connection and scope share one polling stream. Events are normalized and deduplicated, and each event starts a workflow at most once.
-- Jira action steps (update, transition, comment) that never repeat an uncertain write blindly, with loop prevention, and cron schedules.
+- Jira action steps (search, update, transition, comment) that never repeat an uncertain write blindly, with loop prevention, and cron schedules.
+- Jira Data Center (OAuth 2.0 incoming link), Confluence Cloud (create pages, comment) and Gmail (send mail, opt-in) connections; Data Center and Confluence are not yet verified against live instances. See ADR 0016.
+- Workflow templates and a start panel: begin from Jira Cloud, Jira Data Center, Confluence, Gmail, a schedule or a manual run.
 
 Webhook and hybrid event modes, issue creation and further connectors are planned; see IMPLEMENTATION_PLAN.md. Read [docs/compliance/atlassian.md](docs/compliance/atlassian.md) before connecting a customer's Jira site.
 

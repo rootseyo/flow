@@ -23,7 +23,7 @@ var JiraTriggerSchema = json.RawMessage(`{
   "additionalProperties": false,
   "required": ["connectionId", "events", "jql", "interval"],
   "properties": {
-    "connectionId": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "x-options": "connections"},
+    "connectionId": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "x-options": "connections", "x-connector": "jira"},
     "events": {"type": "array", "minItems": 1, "uniqueItems": true,
       "items": {"type": "string", "enum": ["jira.issue.created", "jira.issue.updated", "jira.issue.transitioned"]},
       "default": ["jira.issue.created"]},

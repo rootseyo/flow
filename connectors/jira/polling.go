@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
@@ -61,10 +60,10 @@ func (Connector) Descriptor() connector.Descriptor {
 	limitation := "Detected by comparing snapshots between polls. Several changes to the same field between two polls appear as one change; deleted issues are not detected."
 	return connector.Descriptor{
 		Type: "jira",
-		Name: "Jira Cloud",
+		Name: "Jira",
 		AuthMethods: []connector.AuthMethod{
 			{Type: OAuthClientCredentials, Support: connector.PendingVerification, Note: "Service account OAuth 2.0 (2LO). Atlassian has not confirmed use by distributed third-party products."},
-			{Type: "oauth_authorization_code", Support: connector.Planned, Note: "OAuth 2.0 (3LO) requires a vendor-owned distributable app."},
+			{Type: OAuthAuthorizationCode, Support: connector.PendingVerification, Note: "Jira Data Center 8.22+: OAuth 2.0 incoming application link (authorization code with PKCE). Not yet verified against a live Data Center instance. Jira Cloud OAuth 2.0 (3LO) is not offered: it requires a vendor-owned distributable app."},
 			{Type: APIToken, Support: connector.InternalUseOnly, Note: "Atlassian does not allow third-party products to collect API tokens."},
 			{Type: ScopedToken, Support: connector.InternalUseOnly},
 			{Type: ServiceAccount, Support: connector.InternalUseOnly},
@@ -116,7 +115,7 @@ func (c *Client) PollPage(ctx context.Context, config Config, auth connector.Aut
 	if request.PageToken != "" {
 		body["nextPageToken"] = request.PageToken
 	}
-	data, err := c.call(ctx, config, auth, http.MethodPost, "/search/jql", body, false)
+	data, err := c.search(ctx, config, auth, body)
 	if err != nil {
 		return connector.PollPage{}, err
 	}
@@ -318,13 +317,13 @@ func (c *Client) Preview(ctx context.Context, config Config, auth connector.Auth
 	if err := ValidScope(scope); err != nil {
 		return nil, err
 	}
-	count, err := c.call(ctx, config, auth, http.MethodPost, "/search/approximate-count", map[string]string{"jql": scope}, false)
+	count, err := c.count(ctx, config, auth, scope)
 	if err != nil {
 		return nil, err
 	}
-	sample, err := c.call(ctx, config, auth, http.MethodPost, "/search/jql", map[string]any{
+	sample, err := c.search(ctx, config, auth, map[string]any{
 		"jql": strings.TrimSpace(scope) + " ORDER BY updated DESC", "maxResults": 5, "fields": []string{"summary", "status", "updated"},
-	}, false)
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -39,6 +39,7 @@ type Store struct {
 }
 
 func NewStore(db *pgxpool.Pool) *Store { return &Store{DB: db, dummyHash: Hash(rand.Text())} }
+
 // CreateAccount creates a verified password account that administers a new
 // workspace. Operators use it (the create-account command and tests); customers
 // sign up through the accounts service.

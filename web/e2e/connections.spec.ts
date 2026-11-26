@@ -16,6 +16,15 @@ test("manage and verify a Jira connection", async ({ page }) => {
     .getByRole("button", { name: "Jira connections" })
     .click();
   await page.getByRole("button", { name: "Add connection" }).click();
+  // Jira Data Center shows the redirect URL to register in its incoming link.
+  await page.getByRole("radio", { name: /^Jira Data Center/ }).click();
+  await expect(page.locator("code.copyable")).toContainText(
+    "/api/connections/oauth/callback",
+  );
+  await expect(page.getByLabel("Jira Data Center URL")).toBeVisible();
+  // Gmail needs BrightFlow's Google client, which this fixture does not configure.
+  await expect(page.getByRole("radio", { name: /^Gmail/ })).toBeDisabled();
+  await page.getByRole("radio", { name: /^Jira Cloud/ }).click();
   await page.getByLabel("Connection name").fill("Browser Jira");
   // OAuth is the default; API tokens are internal-use only and must be chosen explicitly.
   await page.getByLabel("Authentication").selectOption("api_token");

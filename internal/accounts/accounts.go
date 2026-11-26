@@ -116,8 +116,8 @@ func cleanName(name string) string {
 func validPassword(p string) bool { return utf8.RuneCountInString(p) >= MinPassword && len(p) <= 256 }
 
 type SignupInput struct {
-	Email, Password, Name          string
-	TermsVersion, PrivacyVersion   string
+	Email, Password, Name        string
+	TermsVersion, PrivacyVersion string
 }
 
 // Signup creates an unverified account and emails a verification link. The

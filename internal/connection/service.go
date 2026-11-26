@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/BrightNetworks-kr/B-Flow/connectors/confluence"
+	"github.com/BrightNetworks-kr/B-Flow/connectors/gmail"
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
@@ -22,17 +25,49 @@ import (
 )
 
 type Service struct {
-	pool   *pgxpool.Pool
-	cipher *credential.Cipher
-	jira   *jira.Client
-	tokens *oauth.Manager
+	pool       *pgxpool.Pool
+	cipher     *credential.Cipher
+	jira       *jira.Client
+	confluence *confluence.Client
+	gmail      *gmail.Client
+	tokens     *oauth.Manager
+	// Google is BrightFlow's Google OAuth client, used for Gmail connections.
+	// Gmail is unavailable without it.
+	Google *GoogleApp
+	// PublicURL is the origin the OAuth callback is served from.
+	PublicURL string
 	// RefuseInternalAuth rejects internal-use-only authentication methods (API
 	// tokens). BrightFlow sets it unless BRIGHTFLOW_INTERNAL_AUTH=allow.
 	RefuseInternalAuth bool
 }
 
+// GoogleApp is an OAuth client registered with Google.
+type GoogleApp struct{ ClientID, ClientSecret string }
+
 func New(pool *pgxpool.Pool, cipher *credential.Cipher, client *jira.Client) *Service {
-	return &Service{pool: pool, cipher: cipher, jira: client, tokens: oauth.New(pool, cipher, client)}
+	return &Service{
+		pool: pool, cipher: cipher, jira: client, tokens: oauth.New(pool, cipher),
+		confluence: confluence.New(client.HTTP()), gmail: gmail.New(client.HTTP()), PublicURL: "http://localhost:8080",
+	}
+}
+
+// Confluence and Gmail return the connector clients used by workflow actions.
+func (s *Service) Confluence() *confluence.Client { return s.confluence }
+func (s *Service) Gmail() *gmail.Client           { return s.gmail }
+
+// Connectors lists the connector descriptors and whether each can be used here.
+func (s *Service) Connectors() []Descriptor {
+	return []Descriptor{
+		{Descriptor: (jira.Connector{}).Descriptor(), Available: true},
+		{Descriptor: confluence.Descriptor(), Available: true},
+		{Descriptor: gmail.Descriptor(), Available: s.Google != nil},
+	}
+}
+
+// Descriptor is a connector descriptor and its availability on this instance.
+type Descriptor struct {
+	connector.Descriptor
+	Available bool `json:"available"`
 }
 
 // Jira returns the connector client shared by the connection manager and the poller.
@@ -55,6 +90,8 @@ type Connection struct {
 }
 type Input struct {
 	Name string `json:"name"`
+	// Connector is jira (the default), confluence or gmail.
+	Connector string `json:"connector"`
 	jira.Config
 	EventMode string `json:"eventMode"`
 	// Token is an API token (internal use only); ClientSecret belongs to OAuth client credentials.
@@ -75,6 +112,7 @@ type Option struct {
 // Runtime is everything the engine needs to call a connection.
 type Runtime struct {
 	ID        string
+	Connector string
 	Workspace string
 	Config    jira.Config
 	Auth      connector.AuthProvider
@@ -99,8 +137,11 @@ func timePointer(value pgtype.Timestamptz) *time.Time {
 	return &value.Time
 }
 
-func support(authType string) string {
-	for _, method := range (jira.Connector{}).Descriptor().AuthMethods {
+func support(connectorType, authType string) string {
+	descriptors := map[string]connector.Descriptor{
+		"jira": (jira.Connector{}).Descriptor(), confluence.Type: confluence.Descriptor(), gmail.Type: gmail.Descriptor(),
+	}
+	for _, method := range descriptors[connectorType].AuthMethods {
 		if method.Type == authType {
 			return string(method.Support)
 		}
@@ -115,7 +156,7 @@ func config(row dbsql.Connection) jira.Config {
 func entity(row dbsql.Connection) Connection {
 	return Connection{
 		ID: row.ID, Name: row.Name, Connector: row.Connector, Config: config(row), EventMode: row.EventMode,
-		Status: row.Status, Support: support(row.AuthType), AccountTimeZone: row.AccountTimeZone,
+		Status: row.Status, Support: support(row.Connector, row.AuthType), AccountTimeZone: row.AccountTimeZone,
 		LastTestedAt: timePointer(row.LastTestedAt), LastSuccessAt: timePointer(row.LastSuccessAt),
 		LastError: row.LastError, Revision: row.Revision, CreatedAt: row.CreatedAt.Time,
 	}
@@ -141,13 +182,19 @@ func (s *Service) Get(ctx context.Context, ref Ref) (Connection, error) {
 	return entity(row), err
 }
 
+// grant is the stored credential of an authorization code connection.
+type grant struct {
+	ClientSecret string `json:"clientSecret,omitempty"`
+	RefreshToken string `json:"refreshToken,omitempty"`
+}
+
 func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, input Input) (Connection, error) {
 	input.Name = strings.TrimSpace(input.Name)
 	if input.Name == "" || len(input.Name) > 120 {
 		return Connection{}, jira.ErrInput("invalid_connection_name")
 	}
-	if _, err := input.Config.BaseURL(); err != nil {
-		return Connection{}, err
+	if input.Connector == "" {
+		input.Connector = "jira"
 	}
 	if input.EventMode == "" {
 		input.EventMode = "polling"
@@ -156,21 +203,13 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		// Webhook and hybrid modes need the webhook gateway, which is not implemented yet.
 		return Connection{}, jira.ErrInput("event_mode_unavailable")
 	}
-	if s.RefuseInternalAuth && support(input.AuthType) == string(connector.InternalUseOnly) {
-		// The service must not collect customers' API tokens (docs/compliance/atlassian.md).
-		return Connection{}, jira.ErrInput("auth_method_not_available")
+	secret, secretCode, err := s.checkInput(&input)
+	if err != nil {
+		return Connection{}, err
 	}
 	create := id == ""
-	secret, secretCode := input.Token, "invalid_jira_token"
-	if input.AuthType == jira.OAuthClientCredentials {
-		if input.Token != "" {
-			return Connection{}, jira.ErrInput("invalid_jira_token")
-		}
-		secret, secretCode = input.ClientSecret, "invalid_oauth_client_secret"
-	} else if input.ClientSecret != "" {
-		return Connection{}, jira.ErrInput("invalid_oauth_client_secret")
-	}
-	if (create || secret != "") && (len(secret) < 8 || len(secret) > 4096 || !tokenPattern.MatchString(secret)) {
+	if (create || secret != "") && input.Connector != gmail.Type &&
+		(len(secret) < 8 || len(secret) > 4096 || !tokenPattern.MatchString(secret)) {
 		return Connection{}, jira.ErrInput(secretCode)
 	}
 	if create {
@@ -179,13 +218,14 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		return Connection{}, jira.ErrInput("invalid_revision")
 	}
 	ref := Ref{ID: id, Workspace: actor.WorkspaceID}
+	authorizationCode := input.AuthType == jira.OAuthAuthorizationCode
 	var row dbsql.Connection
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
 		var err error
 		action := "connection.created"
 		if create {
-			row, err = q.CreateConnection(ctx, dbsql.CreateConnectionParams{ID: id, WorkspaceID: ref.Workspace, Name: input.Name, AuthType: input.AuthType, Site: input.Site, CloudID: input.CloudID, Email: input.Email, ClientID: input.ClientID, EventMode: input.EventMode})
+			row, err = q.CreateConnection(ctx, dbsql.CreateConnectionParams{ID: id, WorkspaceID: ref.Workspace, Name: input.Name, AuthType: input.AuthType, Site: input.Site, CloudID: input.CloudID, Email: input.Email, ClientID: input.ClientID, EventMode: input.EventMode, Connector: input.Connector})
 		} else {
 			action = "connection.updated"
 			old, getErr := q.GetConnection(ctx, dbsql.GetConnectionParams{ID: id, WorkspaceID: ref.Workspace})
@@ -194,6 +234,13 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 			}
 			if input.Revision != old.Revision {
 				return ErrConflict
+			}
+			if old.Connector != input.Connector {
+				return jira.ErrInput("connector_cannot_change")
+			}
+			if input.Connector == gmail.Type {
+				// The account address is set by authorization, not by the form.
+				input.Email = old.Email
 			}
 			changed := config(old) != input.Config
 			if changed && secret == "" {
@@ -216,8 +263,14 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		if err != nil {
 			return err
 		}
-		if secret != "" {
-			params := dbsql.PutCredentialParams{ConnectionID: id, KeyVersion: credential.Version, Ciphertext: s.cipher.Seal(ref.Workspace, id, secret)}
+		stored := secret
+		if authorizationCode && (create || secret != "") {
+			// A new client secret invalidates the refresh token: the connection must be authorized again.
+			data, _ := json.Marshal(grant{ClientSecret: secret})
+			stored = string(data)
+		}
+		if stored != "" {
+			params := dbsql.PutCredentialParams{ConnectionID: id, KeyVersion: credential.Version, Ciphertext: s.cipher.Seal(ref.Workspace, id, stored)}
 			if err = q.PutCredential(ctx, params); err != nil {
 				return err
 			}
@@ -225,6 +278,54 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		return audit(ctx, q, actor, id, action)
 	})
 	return entity(row), err
+}
+
+// checkInput validates a connection form per connector and returns the secret to store.
+func (s *Service) checkInput(input *Input) (secret, code string, err error) {
+	switch input.Connector {
+	case "jira":
+		if _, err := input.Config.BaseURL(); err != nil {
+			return "", "", err
+		}
+		if s.RefuseInternalAuth && support("jira", input.AuthType) == string(connector.InternalUseOnly) {
+			// The service must not collect customers' API tokens (docs/compliance/atlassian.md).
+			return "", "", jira.ErrInput("auth_method_not_available")
+		}
+		if input.Config.OAuth() {
+			if input.Token != "" {
+				return "", "", jira.ErrInput("invalid_jira_token")
+			}
+			return input.ClientSecret, "invalid_oauth_client_secret", nil
+		}
+		if input.ClientSecret != "" {
+			return "", "", jira.ErrInput("invalid_oauth_client_secret")
+		}
+		return input.Token, "invalid_jira_token", nil
+	case confluence.Type:
+		if input.AuthType != jira.OAuthClientCredentials || input.Token != "" || input.Site != "" || input.Email != "" {
+			return "", "", jira.ErrInput("invalid_connection_auth")
+		}
+		if !confluence.ValidCloudID(input.CloudID) {
+			return "", "", jira.ErrInput("invalid_confluence_cloud_id")
+		}
+		// Same client ID rules as Jira service accounts.
+		probe := jira.Config{AuthType: jira.OAuthClientCredentials, CloudID: input.CloudID, ClientID: input.ClientID}
+		if _, err := probe.BaseURL(); err != nil {
+			return "", "", err
+		}
+		return input.ClientSecret, "invalid_oauth_client_secret", nil
+	case gmail.Type:
+		if s.Google == nil {
+			return "", "", jira.ErrInput("gmail_not_configured")
+		}
+		if input.AuthType != jira.OAuthAuthorizationCode || input.Token != "" || input.ClientSecret != "" ||
+			input.Site != "" || input.CloudID != "" || input.ClientID != "" {
+			return "", "", jira.ErrInput("invalid_connection_auth")
+		}
+		input.Email = ""
+		return "", "", nil
+	}
+	return "", "", jira.ErrInput("invalid_connector")
 }
 
 func (s *Service) Delete(ctx context.Context, actor auth.Identity, id string, revision int64) error {
@@ -268,16 +369,26 @@ func (s *Service) runtime(row dbsql.GetConnectionByIDRow) (Runtime, error) {
 		return Runtime{}, err
 	}
 	cfg := jira.Config{AuthType: row.AuthType, Site: row.Site, CloudID: row.CloudID, Email: row.Email, ClientID: row.ClientID}
-	runtime := Runtime{ID: row.ID, Workspace: row.WorkspaceID, Config: cfg, TimeZone: time.UTC, Tenant: strings.ToLower(row.CloudID), RateLimitedUntil: row.RateLimitedUntil.Time}
+	runtime := Runtime{ID: row.ID, Connector: row.Connector, Workspace: row.WorkspaceID, Config: cfg, TimeZone: time.UTC, Tenant: strings.ToLower(row.CloudID), RateLimitedUntil: row.RateLimitedUntil.Time}
 	if runtime.Tenant == "" {
 		runtime.Tenant = strings.TrimPrefix(row.Site, "https://")
 	}
 	if zone, err := time.LoadLocation(row.AccountTimeZone); err == nil && row.AccountTimeZone != "" {
 		runtime.TimeZone = zone
 	}
-	if cfg.AuthType == jira.OAuthClientCredentials {
-		runtime.Auth = s.tokens.Provider(oauth.Credentials{Workspace: row.WorkspaceID, ConnectionID: row.ID, ClientID: row.ClientID, ClientSecret: secret})
-	} else {
+	switch cfg.AuthType {
+	case jira.OAuthClientCredentials:
+		runtime.Auth = s.tokens.Provider(oauth.Credentials{Workspace: row.WorkspaceID, ConnectionID: row.ID,
+			Request: func(ctx context.Context, _ *dbsql.Queries) (oauth.Token, error) {
+				issued, err := s.jira.RequestToken(ctx, row.ClientID, secret)
+				return oauth.Token{AccessToken: issued.AccessToken, Scope: issued.Scope, ExpiresAt: issued.ExpiresAt}, err
+			}})
+	case jira.OAuthAuthorizationCode:
+		runtime.Auth = s.tokens.Provider(oauth.Credentials{Workspace: row.WorkspaceID, ConnectionID: row.ID,
+			Request: func(ctx context.Context, q *dbsql.Queries) (oauth.Token, error) {
+				return s.refresh(ctx, q, row.WorkspaceID, row.ID, row.Connector, cfg)
+			}})
+	default:
 		runtime.Auth = jira.StaticAuth{Config: cfg, Token: secret}
 	}
 	return runtime, nil
@@ -338,7 +449,7 @@ func (s *Service) Test(ctx context.Context, ref Ref) (json.RawMessage, error) {
 		return nil, err
 	}
 	started := time.Now()
-	data, err := s.jira.Test(ctx, rt.Config, rt.Auth)
+	data, err := s.test(ctx, rt)
 	usage.Record(ctx, dbsql.New(s.pool), ref.ID, usage.Test, started, err)
 	params := dbsql.RecordConnectionTestParams{ID: ref.ID, Status: "CONNECTED"}
 	if err != nil {
@@ -358,10 +469,34 @@ func (s *Service) Test(ctx context.Context, ref Ref) (json.RawMessage, error) {
 	return redact(data, ""), err
 }
 
+// test checks a connection against its service and returns the account it acts as.
+func (s *Service) test(ctx context.Context, rt Runtime) (json.RawMessage, error) {
+	switch rt.Connector {
+	case confluence.Type:
+		identity, err := s.confluence.Test(ctx, rt.Config.CloudID, rt.Auth)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(identity)
+	case gmail.Type:
+		// gmail.send cannot read the profile; obtaining an access token proves
+		// the authorization is still valid.
+		probe, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://gmail.googleapis.com/", nil)
+		if err := rt.Auth.Authorize(ctx, probe); err != nil {
+			return nil, err
+		}
+		return json.Marshal(connector.Identity{AccountID: rt.Config.Email, DisplayName: rt.Config.Email})
+	}
+	return s.jira.Test(ctx, rt.Config, rt.Auth)
+}
+
 func (s *Service) Execute(ctx context.Context, actor auth.Identity, id string, operation jira.Operation) (json.RawMessage, error) {
 	rt, err := s.resolve(ctx, Ref{ID: id, Workspace: actor.WorkspaceID})
 	if err != nil {
 		return nil, err
+	}
+	if rt.Connector != "jira" {
+		return nil, jira.ErrInput("unsupported_connector")
 	}
 	if operation.Mutates() {
 		if err := audit(ctx, dbsql.New(s.pool), actor, id, "jira."+operation.Action+".requested"); err != nil {
@@ -385,6 +520,9 @@ func (s *Service) Metadata(ctx context.Context, ref Ref, resource, key string, s
 	rt, err := s.resolve(ctx, ref)
 	if err != nil {
 		return nil, err
+	}
+	if rt.Connector != "jira" {
+		return nil, jira.ErrInput("unsupported_connector")
 	}
 	row, err := dbsql.New(s.pool).GetConnection(ctx, dbsql.GetConnectionParams{WorkspaceID: ref.Workspace, ID: ref.ID})
 	if err != nil {

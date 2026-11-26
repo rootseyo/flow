@@ -16,8 +16,8 @@ import (
 	_ "time/tzdata"
 
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
-	"github.com/BrightNetworks-kr/B-Flow/internal/accounts"
 	"github.com/BrightNetworks-kr/B-Flow/database"
+	"github.com/BrightNetworks-kr/B-Flow/internal/accounts"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
@@ -121,6 +121,17 @@ func Run(ctx context.Context, args []string) error {
 		connections = connection.New(pool, key, jira.NewNetworkClient(network))
 		// API tokens are internal-use only (Atlassian forbids collecting them).
 		connections.RefuseInternalAuth = os.Getenv("BRIGHTFLOW_INTERNAL_AUTH") != "allow"
+		// Gmail connections use BrightFlow's Google OAuth client; every role
+		// that runs actions needs it to refresh tokens. The web role reports
+		// configuration errors when it reads the same settings below.
+		if accountConfig, err := accounts.FromEnvironment(); err == nil {
+			connections.PublicURL = accountConfig.PublicURL
+			// Gmail also needs the gmail.send scope and the connection callback
+			// registered on the Google OAuth client, so it is opt-in.
+			if g := accountConfig.Google; g != nil && os.Getenv("BRIGHTFLOW_GMAIL_CONNECTOR") == "enabled" {
+				connections.Google = &connection.GoogleApp{ClientID: g.ClientID, ClientSecret: g.ClientSecret}
+			}
+		}
 		opts := polling.DefaultOptions()
 		minimum, err := strconv.Atoi(env("BRIGHTFLOW_MIN_POLL_INTERVAL", "60"))
 		if err != nil || minimum < 30 || minimum > 86400 {

@@ -136,6 +136,58 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/connections/{id}/authorize": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ConnectionId"];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Starts the OAuth 2.0 authorization code flow (PKCE) for a Jira Data Center or Gmail connection. Sets a binding cookie; the browser must open the returned URL and the provider returns to /api/connections/oauth/callback. */
+    post: operations["authorizeConnection"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/connections/oauth/callback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Provider redirect. Completes the authorization and redirects to /?connection={id} or /?connection_error={code}. */
+    get: operations["connectionOAuthCallback"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/workflow-templates": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["listWorkflowTemplates"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/connections/{id}/metadata/{resource}": {
     parameters: {
       query?: {
@@ -825,14 +877,17 @@ export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
     /**
-     * @description oauth_client_credentials is a service account OAuth 2.0 (2LO) credential; distributed use is pending Atlassian confirmation. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens.
+     * @description oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed use is pending Atlassian confirmation. oauth_authorization_code is a Jira Data Center incoming link or a Google (Gmail) authorization, completed with POST /api/v1/connections/{id}/authorize. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens.
      * @enum {string}
      */
     AuthType:
       | "oauth_client_credentials"
+      | "oauth_authorization_code"
       | "api_token"
       | "scoped_token"
       | "service_account";
+    /** @enum {string} */
+    ConnectorType: "jira" | "confluence" | "gmail";
     /** @enum {string} */
     ConnectionStatus:
       | "CONNECTED"
@@ -855,7 +910,9 @@ export interface components {
       | "versions";
     ConnectionInput: {
       name: string;
+      connector?: components["schemas"]["ConnectorType"];
       authType: components["schemas"]["AuthType"];
+      /** @description Jira Data Center base URL (https */
       site?: string;
       cloudId?: string;
       email?: string;
@@ -876,10 +933,11 @@ export interface components {
       /** Format: uuid */
       id: string;
       name: string;
-      connector: string;
+      connector: components["schemas"]["ConnectorType"];
       authType: components["schemas"]["AuthType"];
       site: string;
       cloudId: string;
+      /** @description For Gmail */
       email: string;
       clientId: string;
       /** @enum {string} */
@@ -1493,7 +1551,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Jira account identity */
+      /** @description Account the connection acts as */
       200: {
         headers: {
           [name: string]: unknown;
@@ -1502,6 +1560,91 @@ export interface operations {
           "application/json": {
             accountId: string;
             displayName: string;
+          };
+        };
+      };
+    };
+  };
+  authorizeConnection: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components["parameters"]["ConnectionId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Provider authorization URL */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            /** Format: uri */
+            url: string;
+          };
+        };
+      };
+      /** @description The connection does not use authorization code or the connector is unavailable */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  connectionOAuthCallback: {
+    parameters: {
+      query?: {
+        state?: string;
+        code?: string;
+        error?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Redirect to the web client */
+      303: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  listWorkflowTemplates: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Ready-made workflows. connectionId values "$jira", "$confluence" and "$gmail" and "@@key@@" text placeholders are filled in by the client before POST /api/v1/workflows. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            items: {
+              id: string;
+              /** @enum {string} */
+              start: "jira" | "schedule" | "manual";
+              apps: components["schemas"]["ConnectorType"][];
+              definition: components["schemas"]["WorkflowDefinition"];
+              layout: {
+                [key: string]: unknown;
+              };
+            }[];
           };
         };
       };

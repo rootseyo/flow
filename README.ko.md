@@ -9,6 +9,8 @@ BrightFlow는 BrightNetworks의 워크플로 자동화 서비스로, https://app
 - 초안, 변경 불가능한 게시 버전, CEL 조건·변환, 실시간 실행 진행 표시를 갖춘 시각적 워크플로 편집기
 - 버전에 고정된 실행과 노드 단위 기록으로, 워커가 재시작돼도 완료한 단계를 다시 실행하지 않는 실행 엔진
 - 서비스 계정 OAuth 2.0 Client Credentials 기반 Jira Cloud 연결, 연결 상태와 API 사용량 추적
+- Jira Data Center(OAuth 2.0 수신 링크), Confluence Cloud(페이지 생성, 댓글), Gmail(메일 보내기, 선택 기능) 연결. Data Center와 Confluence는 실제 환경 검증 전입니다(ADR 0016).
+- Workflow 템플릿과 시작 화면: Jira Cloud, Jira Data Center, Confluence, Gmail, 스케줄, 수동 실행에서 시작
 - Polling 엔진: Jira Polling 트리거가 JQL 범위에서 이슈 생성·변경·상태 전환을 감지합니다. Inbound 포트가 필요 없습니다. 같은 연결과 범위를 쓰는 워크플로는 Polling 스트림 하나를 공유합니다. 이벤트는 정규화·중복 제거되며 이벤트 하나가 같은 워크플로를 두 번 실행하지 않습니다.
 - 결과가 불확실한 쓰기를 확인 없이 반복하지 않는 Jira 작업 단계(이슈 수정·상태 전환·댓글)와 루프 방지, cron 스케줄 트리거
 

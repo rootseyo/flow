@@ -91,6 +91,8 @@ BRIGHTFLOW_GOOGLE_CLIENT_SECRET_PATH=/home/<user>/work/brightflow/secrets/google
 
 Google sign-in needs an OAuth client (type "Web application") in Google Cloud Console with the authorized redirect URI `https://app.brightnetworks.kr/api/auth/google/callback` and the consent screen published. Put its secret in `secrets/google-client-secret`.
 
+Gmail connections (ADR 0016) reuse the same Google client and stay off until `BRIGHTFLOW_GMAIL_CONNECTOR=enabled` is set in `.env`. Before setting it: add the `https://www.googleapis.com/auth/gmail.send` scope to the OAuth consent screen, add `https://app.brightnetworks.kr/api/connections/oauth/callback` as an authorized redirect URI, and add Gmail to the privacy policy. Until Google verifies the app, users see an unverified-app warning. Jira Data Center connections use the same callback URL, which customers register in their incoming application link.
+
 The operator API listens on `127.0.0.1:18081` only. No nginx block may proxy to it. The admin console on the same Pi reads `BRIGHTFLOW_OPERATOR_URL` and `BRIGHTFLOW_OPERATOR_TOKEN` from its ignored `.env.brightflow` (0600).
 
 Opening sign-up:

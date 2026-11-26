@@ -69,6 +69,7 @@ type Version = components["schemas"]["WorkflowVersion"];
 type ConnectionOption = {
   id: string;
   name: string;
+  connector: string;
   status: string;
 };
 type SchemaResponse = { schema: JSONSchema; nodeTypes: NodeType[] };
@@ -204,12 +205,17 @@ export function Editor({
       loadExecutions(),
     ]);
     setSchema(types);
-    setOptions({
-      connections: connections.items.map((c) => ({
-        value: c.id,
-        label: `${c.name} (${t("status_" + c.status)})`,
-      })),
+    const option = (c: ConnectionOption) => ({
+      value: c.id,
+      label: `${c.name} (${t("status_" + c.status)})`,
     });
+    const byConnector: Record<string, Option[]> = {
+      connections: connections.items.map(option),
+    };
+    for (const c of connections.items) {
+      (byConnector["connections:" + c.connector] ??= []).push(option(c));
+    }
+    setOptions(byConnector);
     applyDraft(next);
   }
 
