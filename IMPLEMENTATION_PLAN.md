@@ -16,13 +16,44 @@ Administrator setup and sessions, workspace, Goose and River migrations, contain
 | 4. Workflow integration | Unified event router, `jira.trigger`, activation, idempotent job registration; Jira action nodes with idempotency; scheduled trigger; loop prevention | Event → workflow → approved Jira write, no duplicates | Router, triggers (polling, schedule), actions and loop prevention done |
 | 5. UI | Connections with auth and status, trigger configuration, Test JQL, activation, Event sources, API usage | Configure and observe a polling trigger in the browser | Done (basic), executions page and system health; Administration open |
 | 6. Hybrid event mode | Webhook gateway on a separate listener, registration, HMAC where supported, cross-source dedup, reconciliation | Same change via webhook and polling runs once | Not started |
-| 7. Migration & release | Jira Automation analyzer with recommended event mode, Docker packaging checks, proxy/custom CA, security review, docs, private beta | Final acceptance criteria in SPEC.md | Not started |
+| 7. Migration & release | Jira Automation analyzer with recommended event mode, Docker packaging checks, proxy/custom CA, security review, docs, private beta | Final acceptance criteria in SPEC.md | Proxy/custom CA done; ARM64 image verified on the Pi; rest open |
 
-## Next steps, in order
+## Backlog (SaaS-first, planned 2026-11-28)
 
-1. Changelog-based change events; create-issue action design.
-2. Administration pages (users and roles, retention settings).
-3. Docker daemon verification (two-container restart, image layer scan, AMD64/ARM64).
-4. Live test-tenant verification and Atlassian written confirmation for item 4 of the compliance checklist.
+BrightFlow is a hosted SaaS at app.brightnetworks.kr (ADR 0014, 0015). The backlog is ordered by what is needed to open sign-up. Start the items with long external lead times (P0.4 and P2.6) early, in parallel.
+
+### P0 — before sign-up opens
+
+1. Real SMTP relay and Google OAuth client on app.brightnetworks.kr: verification mail, password reset and Google sign-in verified against the real providers.
+2. Automated PostgreSQL backups on the Pi (scheduled `pg_dump`, retention policy) and a recorded restore rehearsal.
+3. Per-workspace usage limits: workflows, executions, connections and a minimum polling interval, so one tenant cannot exhaust the host.
+4. Legal review of the terms and privacy policy. Before charging: business registration number, address, mail-order registration and payment processor.
+5. Security review of authentication, sessions, the operator API and the SSRF-safe transport; image layer and secret scan.
+
+### P1 — accounts and collaboration
+
+1. Member invitations to an existing workspace.
+2. Linking Google to an existing password account; email address change (`internal/accounts`).
+3. Administration pages: users and roles, retention settings.
+4. Live Jira Cloud test-tenant verification and written Atlassian confirmation for item 4 of the compliance checklist.
+
+### P2 — product capabilities
+
+1. Changelog-based change events (intermediate changes between polls).
+2. Jira create-issue action with a reconciliation strategy.
+3. `RateLimit-*` header handling, circuit breaker and request budgets.
+4. Connector-neutral polling engine, then the Confluence trigger (design together with P2.1).
+5. Test trigger: load a sample event and preview the payload.
+6. Gmail on app.brightnetworks.kr: consent screen scope, redirect URI and Google app verification.
+7. Live verification of Jira Data Center and Confluence.
+
+### P3 — later
+
+1. Phase 6 hybrid event mode: webhook gateway, HMAC, cross-source deduplication.
+2. OAuth 3LO: revisit ADR 0006, since the hosted service can act as the broker.
+3. Phase 7: Jira Automation analyzer and private beta.
+4. Observability: OpenTelemetry and alerting for the single-host deployment.
+5. Remaining Docker verification: AMD64 image, restart with data and a polling workload (ARM64 is verified on the Pi).
+6. Update gap-analysis.md from the self-hosted framing to the SaaS decision.
 
 Publication, production deployment and changes to customer Jira require separate approval.
