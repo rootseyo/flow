@@ -13,6 +13,7 @@ import {
   Radio,
   Sun,
   UserRound,
+  Users,
 } from "lucide-react";
 import i18n from "./locale";
 import { Account } from "./Account";
@@ -20,8 +21,13 @@ import { Auth } from "./Auth";
 import { Connections } from "./Connections";
 import { EventSources } from "./EventSources";
 import { Executions } from "./Executions";
+import { Invitation, invitationKey } from "./Invitation";
+import { Members } from "./Members";
 import { System } from "./System";
-import { api, ApiError, type Identity } from "./api/client";
+import { api, ApiError, request, type Identity } from "./api/client";
+import type { components } from "./api/schema";
+
+type Membership = components["schemas"]["WorkspaceMembership"];
 
 // The editor bundles React Flow, so load it only when it is opened.
 const Workflows = lazy(() =>
@@ -38,6 +44,8 @@ type Page =
   | "executions"
   | "system"
   | "account"
+  | "members"
+  | "invite"
   | "error";
 
 const sections: Partial<Record<Page, string>> = {
@@ -49,11 +57,17 @@ const sections: Partial<Record<Page, string>> = {
   executions: "execution_history",
   system: "system_health",
   account: "account_settings",
+  members: "members",
+  invite: "invitation_title",
 };
 
 export function App() {
   const [page, setPage] = useState<Page>("loading");
   const [identity, setIdentity] = useState<Identity | null>(null);
+  const [workspaces, setWorkspaces] = useState<Membership[]>([]);
+  const [invitation, setInvitation] = useState(
+    () => sessionStorage.getItem(invitationKey) ?? "",
+  );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [returned, setReturned] = useState<
@@ -74,9 +88,19 @@ export function App() {
   }, [dark]);
   async function open() {
     setError("");
+    const params = new URLSearchParams(window.location.search);
+    // An invitation link (/?invite=…) is kept until it is accepted or declined.
+    const invite = params.get("invite");
+    if (invite) {
+      sessionStorage.setItem(invitationKey, invite);
+      setInvitation(invite);
+      window.history.replaceState(null, "", "/");
+    }
     try {
       setIdentity(await api("auth/me"));
-      const params = new URLSearchParams(window.location.search);
+      request<{ items: Membership[] }>("account/workspaces")
+        .then((list) => setWorkspaces(list.items))
+        .catch(() => setWorkspaces([]));
       // The email confirmation link signs in and lands here with ?verified=1.
       if (params.get("verified")) {
         setNotice("email_verified");
@@ -97,7 +121,7 @@ export function App() {
         setPage("connections");
         return;
       }
-      setPage("home");
+      setPage(sessionStorage.getItem(invitationKey) ? "invite" : "home");
     } catch (e) {
       setIdentity(null);
       setPage(
@@ -126,6 +150,7 @@ export function App() {
     { page: "executions", name: "execution_history", icon: History },
     { page: "events", name: "event_sources", icon: Radio },
     { page: "system", name: "system_health", icon: Activity },
+    { page: "members", name: "members", icon: Users },
     ...(identity?.role === "Administrator"
       ? [{ page: "connections", name: "connections", icon: Plug }]
       : []),
@@ -141,7 +166,28 @@ export function App() {
         </div>
         {signedIn ? (
           <>
-            <div className="railTitle">{identity.workspace}</div>
+            {workspaces.length > 1 ? (
+              <select
+                className="railTitle"
+                aria-label={t("switch_workspace")}
+                value={identity.workspaceId}
+                onChange={(e) =>
+                  void request("auth/workspace", "POST", {
+                    workspaceId: e.target.value,
+                  })
+                    .then(open)
+                    .catch(() => setError("failed"))
+                }
+              >
+                {workspaces.map((w) => (
+                  <option key={w.id} value={w.id} disabled={w.suspended}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="railTitle">{identity.workspace}</div>
+            )}
             <nav aria-label={t("navigation")}>
               {nav.map((item) => (
                 <button
@@ -208,7 +254,39 @@ export function App() {
               {page === "error" && <button onClick={open}>{t("retry")}</button>}
             </div>
           ) : page === "auth" || !identity ? (
-            <Auth lang={lang} onSignedIn={open} />
+            <>
+              {invitation && (
+                <Invitation
+                  lang={lang}
+                  token={invitation}
+                  identity={null}
+                  onDone={() => setInvitation("")}
+                />
+              )}
+              <Auth lang={lang} onSignedIn={open} />
+            </>
+          ) : page === "invite" && invitation ? (
+            <Invitation
+              lang={lang}
+              token={invitation}
+              identity={identity}
+              onSignOut={logout}
+              onDone={(joined) => {
+                setInvitation("");
+                setNotice(joined ? "joined_workspace" : "");
+                void open();
+              }}
+            />
+          ) : page === "members" ? (
+            <Members
+              lang={lang}
+              identity={identity}
+              back={home}
+              onChanged={() => {
+                setIdentity(null);
+                setPage("auth");
+              }}
+            />
           ) : page === "connections" && identity.role === "Administrator" ? (
             <Connections lang={lang} back={home} returned={returned} />
           ) : page === "executions" ? (

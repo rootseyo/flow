@@ -466,6 +466,55 @@ const en = {
     "Permanently deletes your account and your workspace, including workflows, run history, Jira connections and stored credentials. This cannot be undone.",
   shared_workspace:
     "Other members still use your workspace. Remove them or hand it over before deleting your account.",
+  members: "Members",
+  members_sub:
+    "People in this workspace and their roles. Administrators invite members and change roles.",
+  member_role: "Role",
+  member_name: "Name",
+  role_of: "Role of {{name}}",
+  you: "you",
+  remove_member: "Remove",
+  leave_workspace: "Leave",
+  confirm_remove:
+    "Remove {{name}} from this workspace? Their sessions here end.",
+  confirm_leave:
+    "Leave {{workspace}}? You lose access to its workflows. An account without another workspace gets a new one at the next sign-in.",
+  invite_member: "Invite a member",
+  invite_hint:
+    "The invitation link works for 7 days and only for an account with this email address.",
+  invite: "Invite",
+  invitation_emailed:
+    "Invitation sent to {{email}}. You can also share the link yourself:",
+  invitation_copy:
+    "Email delivery is not configured. Send this link to {{email}} yourself:",
+  copy_link: "Copy link",
+  copied: "Copied",
+  open_invitations: "Open invitations",
+  no_invitations: "No open invitations.",
+  expires: "Expires",
+  revoke: "Revoke",
+  invitation_title: "Workspace invitation",
+  invitation_body: "{{invitedBy}} invited you to {{workspace}} as {{role}}.",
+  someone: "Someone",
+  invitation_signin_hint:
+    "Sign in or sign up with {{email}} (email or Google) to join.",
+  invitation_wrong_account:
+    "You are signed in as {{current}}. Sign out and sign in with {{email}} to accept.",
+  join_workspace: "Join workspace",
+  decline: "Not now",
+  joined_workspace: "You joined the workspace.",
+  switch_workspace: "Switch workspace",
+  invalid_invitation: "Enter a valid email address and role.",
+  already_member: "That person is already a member.",
+  invitation_limit_reached:
+    "Too many invitations. Revoke unused ones or try again later.",
+  invitation_email_mismatch: "This invitation is for another email address.",
+  last_administrator: "A workspace needs at least one Administrator.",
+  member_not_found: "That member is no longer in this workspace.",
+  not_a_member: "You are not a member of that workspace.",
+  invitation_not_found: "That invitation is no longer open.",
+  account_has_shared_history:
+    "Your account published or ran workflows in a workspace you left, so it cannot be deleted yet. Contact support.",
   confirm_with_password: "Enter your password to confirm",
   confirm_with_email: "Type your email address to confirm",
   confirmation_mismatch: "The email address does not match.",
@@ -1076,6 +1125,56 @@ const ko: typeof en = {
     "계정과 워크스페이스를 영구 삭제합니다. 워크플로, 실행 기록, Jira 연결과 저장된 인증 정보가 모두 삭제되며 되돌릴 수 없습니다.",
   shared_workspace:
     "다른 구성원이 아직 워크스페이스를 쓰고 있습니다. 구성원을 정리하거나 넘긴 뒤 계정을 삭제하세요.",
+  members: "구성원",
+  members_sub:
+    "이 워크스페이스의 사람과 역할입니다. 관리자는 구성원을 초대하고 역할을 바꿀 수 있습니다.",
+  member_role: "역할",
+  member_name: "이름",
+  role_of: "{{name}}의 역할",
+  you: "나",
+  remove_member: "제거",
+  leave_workspace: "나가기",
+  confirm_remove:
+    "{{name}}님을 이 워크스페이스에서 제거할까요? 이 워크스페이스의 로그인이 끊깁니다.",
+  confirm_leave:
+    "{{workspace}}에서 나갈까요? 워크플로에 더 이상 접근할 수 없습니다. 다른 워크스페이스가 없으면 다음 로그인 때 새 워크스페이스가 만들어집니다.",
+  invite_member: "구성원 초대",
+  invite_hint:
+    "초대 링크는 7일 동안 유효하며, 이 이메일 주소의 계정으로만 수락할 수 있습니다.",
+  invite: "초대",
+  invitation_emailed:
+    "{{email}}에게 초대 메일을 보냈습니다. 링크를 직접 전달해도 됩니다:",
+  invitation_copy:
+    "이메일 발송이 설정되어 있지 않습니다. 아래 링크를 {{email}}에게 직접 전달하세요:",
+  copy_link: "링크 복사",
+  copied: "복사됨",
+  open_invitations: "대기 중인 초대",
+  no_invitations: "대기 중인 초대가 없습니다.",
+  expires: "만료",
+  revoke: "취소",
+  invitation_title: "워크스페이스 초대",
+  invitation_body:
+    "{{invitedBy}}님이 {{workspace}}에 {{role}} 역할로 초대했습니다.",
+  someone: "누군가",
+  invitation_signin_hint:
+    "{{email}} 계정으로 로그인하거나 가입(이메일 또는 Google)하면 참여합니다.",
+  invitation_wrong_account:
+    "현재 {{current}}로 로그인되어 있습니다. 로그아웃한 뒤 {{email}}로 로그인해 수락하세요.",
+  join_workspace: "워크스페이스 참여",
+  decline: "나중에",
+  joined_workspace: "워크스페이스에 참여했습니다.",
+  switch_workspace: "워크스페이스 전환",
+  invalid_invitation: "올바른 이메일 주소와 역할을 입력하세요.",
+  already_member: "이미 구성원입니다.",
+  invitation_limit_reached:
+    "초대가 너무 많습니다. 쓰지 않는 초대를 취소하거나 잠시 후 다시 시도하세요.",
+  invitation_email_mismatch: "다른 이메일 주소로 보낸 초대입니다.",
+  last_administrator: "워크스페이스에는 관리자가 한 명 이상 있어야 합니다.",
+  member_not_found: "이미 이 워크스페이스의 구성원이 아닙니다.",
+  not_a_member: "해당 워크스페이스의 구성원이 아닙니다.",
+  invitation_not_found: "이미 닫힌 초대입니다.",
+  account_has_shared_history:
+    "나간 워크스페이스에서 워크플로를 게시하거나 실행한 기록이 있어 아직 계정을 삭제할 수 없습니다. 고객 지원에 문의하세요.",
   confirm_with_password: "확인을 위해 비밀번호를 입력하세요",
   confirm_with_email: "확인을 위해 이메일 주소를 입력하세요",
   confirmation_mismatch: "이메일 주소가 일치하지 않습니다.",
@@ -1226,5 +1325,7 @@ void i18n.init({
   fallbackLng: "en",
   resources: { en: { translation: en }, ko: { translation: ko } },
   initAsync: false,
+  // React escapes text; escaping here too would show names like "Kim's" as "Kim&#39;s".
+  interpolation: { escapeValue: false },
 });
 export default i18n;

@@ -260,7 +260,7 @@ func TestBrowser(t *testing.T) {
 	if *browserChannel != "" {
 		t.Setenv("BRIGHTFLOW_BROWSER_CHANNEL", *browserChannel)
 	}
-	cmd := exec.CommandContext(ctx, "npm", "run", "test:e2e", "--", "signup.spec.ts")
+	cmd := exec.CommandContext(ctx, "npm", "run", "test:e2e", "--", "signup.spec.ts", "invite.spec.ts")
 	cmd.Dir = "../web"
 	cmd.Env = append(os.Environ(), "BRIGHTFLOW_TEST_URL=http://"+host, "BRIGHTFLOW_TEST_INBOX="+smtp.inbox.URL)
 	out, err := cmd.CombinedOutput()

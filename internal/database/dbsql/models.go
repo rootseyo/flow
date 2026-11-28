@@ -326,6 +326,20 @@ type Workspace struct {
 	CreatedVia      string
 }
 
+type WorkspaceInvitation struct {
+	ID          string
+	WorkspaceID string
+	Email       string
+	Role        string
+	TokenHash   []byte
+	InvitedBy   pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+	AcceptedAt  pgtype.Timestamptz
+	AcceptedBy  pgtype.UUID
+	RevokedAt   pgtype.Timestamptz
+}
+
 type WorkspaceMember struct {
 	WorkspaceID string
 	UserID      string

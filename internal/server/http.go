@@ -10,8 +10,8 @@ import (
 	"log/slog"
 	"mime"
 	"net"
-	"net/netip"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -102,6 +102,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	r.Get("/api/v1/auth/me", a.me)
 	r.Post("/api/v1/auth/logout", a.logout)
 	a.registerAccounts(r)
+	a.registerMembers(r)
 	a.registerConnections(r, jira)
 	a.registerWorkflows(r, workflows)
 	a.registerIntegration(r, jira, events)
@@ -241,6 +242,10 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { <-a.hashes }()
 	token, err := a.store.Login(r.Context(), strings.TrimSpace(input.Email), input.Password)
+	var homeless auth.NoWorkspace
+	if errors.As(err, &homeless) && a.accounts != nil {
+		token, err = a.accounts.StartWithoutWorkspace(r.Context(), homeless.UserID)
+	}
 	switch {
 	case errors.Is(err, auth.ErrDenied):
 		problem(w, 401, "invalid_credentials")
@@ -248,7 +253,10 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, auth.ErrDisabled):
 		problem(w, 403, "account_disabled")
 		return
-	case errors.Is(err, auth.ErrSuspended):
+	case errors.As(err, &homeless):
+		problem(w, 401, "invalid_credentials")
+		return
+	case errors.Is(err, auth.ErrSuspended), errors.Is(err, accounts.ErrSuspended):
 		problem(w, 403, "workspace_suspended")
 		return
 	case errors.Is(err, auth.ErrUnverified):

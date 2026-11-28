@@ -32,7 +32,7 @@ BrightFlow is a hosted SaaS at app.brightnetworks.kr (ADR 0014, 0015). The backl
 
 ### P1 — accounts and collaboration
 
-1. Member invitations to an existing workspace.
+1. Member invitations to an existing workspace. Done (ADR 0018).
 2. Linking Google to an existing password account; email address change (`internal/accounts`).
 3. Administration pages: users and roles, retention settings.
 4. Live Jira Cloud test-tenant verification and written Atlassian confirmation for item 4 of the compliance checklist.

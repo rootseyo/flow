@@ -16,6 +16,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -31,6 +32,7 @@ var (
 	ErrWrongPassword   = errors.New("wrong_password")
 	ErrConfirm         = errors.New("confirmation_mismatch")
 	ErrSharedWorkspace = errors.New("shared_workspace")
+	ErrAccountHistory  = errors.New("account_has_shared_history")
 	ErrDisabled        = errors.New("account_disabled")
 	ErrSuspended       = errors.New("workspace_suspended")
 	ErrEmailInUse      = errors.New("email_in_use")
@@ -288,6 +290,11 @@ func (s *Service) ensureWorkspace(ctx context.Context, q *dbsql.Queries, user, v
 	if err != nil {
 		return "", err
 	}
+	// A new account that was invited joins that workspace instead of getting
+	// its own. Its address was just verified (email link or Google).
+	if workspace, joined, err := joinInvited(ctx, q, user, account.Email); err != nil || joined {
+		return workspace, err
+	}
 	label := account.Name
 	if label == "" {
 		label = strings.SplitN(account.Email, "@", 2)[0]
@@ -460,8 +467,23 @@ func (s *Service) Delete(ctx context.Context, user, password, confirm string) er
 				return fmt.Errorf("delete workspace: %w", err)
 			}
 		}
-		return q.DeleteAccount(ctx, user)
+		if err := q.DetachAuditActor(ctx, auth.UUID(user)); err != nil {
+			return err
+		}
+		// Work published or run in a workspace the account has left still
+		// references it; such accounts cannot be deleted yet.
+		if err := q.DeleteAccount(ctx, user); isForeignKeyViolation(err) {
+			return ErrAccountHistory
+		} else if err != nil {
+			return err
+		}
+		return nil
 	})
+}
+
+func isForeignKeyViolation(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "23503"
 }
 
 // DeleteWorkspace removes a workspace and everything in it, in foreign-key order.

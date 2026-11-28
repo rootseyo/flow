@@ -530,6 +530,175 @@ paths:
         email_in_use, signup_closed, account_disabled, workspace_suspended or auth_failed.
       responses:
         '303': {description: Redirect}
+  /api/v1/members:
+    get:
+      operationId: listMembers
+      description: Members of the caller's workspace.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Member'}}
+  /api/v1/members/{user}:
+    parameters: [{name: user, in: path, required: true, schema: {type: string, format: uuid}}]
+    put:
+      operationId: setMemberRole
+      description: Administrators only. A workspace keeps at least one enabled Administrator.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: {type: string, enum: [Administrator, Operator, Editor, Viewer]}
+      responses:
+        '204': {description: Role changed; applies to existing sessions}
+        '403': {description: permission_denied}
+        '404': {description: member_not_found}
+        '409': {description: last_administrator}
+    delete:
+      operationId: removeMember
+      description: >-
+        Administrators remove members; any member may remove themselves (leave). The member's sessions for this
+        workspace end. An account left without a workspace gets a new one at its next sign-in.
+      security: [{session: []}]
+      responses:
+        '204': {description: Removed}
+        '403': {description: permission_denied}
+        '404': {description: member_not_found}
+        '409': {description: last_administrator}
+  /api/v1/invitations:
+    get:
+      operationId: listInvitations
+      description: Open invitations (Administrators only). Links are not repeated.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Open invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Invitation'}}
+    post:
+      operationId: createInvitation
+      description: >-
+        Invites an address (Administrators only). Replaces an open invitation for the same address. The link is
+        returned once and emailed when mail delivery is configured. Valid for 7 days; at most 50 open invitations
+        and 20 new ones per hour per workspace.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: {type: string, format: email}
+                role: {type: string, enum: [Administrator, Operator, Editor, Viewer]}
+      responses:
+        '201':
+          description: Invitation with its link
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invitation'}
+        '409': {description: already_member}
+        '422': {description: invalid_invitation}
+        '429': {description: invitation_limit_reached}
+  /api/v1/invitations/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+    delete:
+      operationId: revokeInvitation
+      security: [{session: []}]
+      responses:
+        '204': {description: Revoked}
+        '404': {description: invitation_not_found}
+  /api/v1/invitations/lookup:
+    post:
+      operationId: lookupInvitation
+      description: Describes an open invitation to the holder of its link. No session needed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+      responses:
+        '200':
+          description: Invitation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InvitationInfo'}
+        '410': {description: link_invalid (unknown, used, revoked or expired)}
+  /api/v1/invitations/accept:
+    post:
+      operationId: acceptInvitation
+      description: >-
+        Adds the signed-in account to the invited workspace and switches the session to it. The account's
+        address must match the invitation. New accounts with an invited address join automatically when their
+        address is verified (email link or Google).
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: {type: string}
+      responses:
+        '204': {description: Joined; a new session cookie is set}
+        '403': {description: invitation_email_mismatch}
+        '410': {description: link_invalid}
+  /api/v1/account/workspaces:
+    get:
+      operationId: accountWorkspaces
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Workspaces the account belongs to
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, current]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/WorkspaceMembership'}}
+                  current: {type: string, format: uuid}
+  /api/v1/auth/workspace:
+    post:
+      operationId: switchWorkspace
+      description: Ends the current session and starts one in another workspace of the account.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspaceId]
+              properties:
+                workspaceId: {type: string, format: uuid}
+      responses:
+        '204': {description: Switched; a new session cookie is set}
+        '403': {description: workspace_suspended}
+        '404': {description: not_a_member}
   /api/v1/account:
     get:
       operationId: getAccount
@@ -916,6 +1085,44 @@ components:
         application/json:
           schema: {}
   schemas:
+    Member:
+      type: object
+      required: [id, email, name, role, disabled]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string}
+        name: {type: string}
+        role: {type: string, enum: [Administrator, Operator, Editor, Viewer]}
+        disabled: {type: boolean}
+    Invitation:
+      type: object
+      required: [id, email, role, createdAt, expiresAt, emailed]
+      properties:
+        id: {type: string, format: uuid}
+        email: {type: string}
+        role: {type: string, enum: [Administrator, Operator, Editor, Viewer]}
+        invitedBy: {type: string}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        link: {type: string, description: Only in the response that creates the invitation}
+        emailed: {type: boolean}
+    InvitationInfo:
+      type: object
+      required: [workspace, email, role, expiresAt]
+      properties:
+        workspace: {type: string}
+        email: {type: string}
+        role: {type: string}
+        invitedBy: {type: string}
+        expiresAt: {type: string, format: date-time}
+    WorkspaceMembership:
+      type: object
+      required: [id, name, role, suspended]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        role: {type: string}
+        suspended: {type: boolean}
     AuthType:
       type: string
       enum: [oauth_client_credentials, oauth_authorization_code, api_token, scoped_token, service_account]

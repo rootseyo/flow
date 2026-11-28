@@ -1023,3 +1023,36 @@ button.link:hover {
   background: var(--panel);
   border: 1px solid var(--border);
 }
+/* Members page */
+.memberStack {
+  display: grid;
+  gap: 20px;
+  margin-top: 24px;
+}
+.inviteFields {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) 200px;
+  gap: 0 16px;
+}
+.memberStack label select,
+.memberStack td select {
+  display: block;
+  width: 100%;
+  height: 42px;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 0 10px;
+}
+.memberStack td select {
+  height: 34px;
+  margin: 0;
+  max-width: 180px;
+}
+.inviteLink code {
+  display: block;
+  margin: 8px 0;
+  word-break: break-all;
+}

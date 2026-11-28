@@ -25,6 +25,12 @@ var (
 	ErrUnverified = errors.New("email not verified")
 )
 
+// NoWorkspace is returned after a correct password for an account that
+// belongs to no workspace; the accounts service gives it a new one.
+type NoWorkspace struct{ UserID string }
+
+func (NoWorkspace) Error() string { return "account has no workspace" }
+
 type Identity struct {
 	UserID      string `json:"-"`
 	Email       string `json:"email"`
@@ -83,7 +89,8 @@ func (s *Store) Login(ctx context.Context, email, password string) (string, erro
 	case !account.Verified:
 		return "", ErrUnverified
 	case account.WorkspaceID == "":
-		return "", ErrDenied // verified accounts always have a workspace
+		// A verified account that left or was removed from its last workspace.
+		return "", NoWorkspace{UserID: account.ID}
 	case account.Suspended:
 		return "", ErrSuspended
 	}
@@ -115,6 +122,12 @@ func (s *Store) Me(ctx context.Context, token string) (Identity, error) {
 	}
 	return Identity{UserID: row.UserID, Email: row.Email, Workspace: row.Workspace, WorkspaceID: row.WorkspaceID, Role: row.Role, Timezone: row.Timezone}, err
 }
+
+// EndSession revokes a session inside the caller's transaction.
+func (s *Store) EndSession(ctx context.Context, queries *dbsql.Queries, token string) error {
+	return queries.RevokeSession(ctx, tokenDigest(token))
+}
+
 func (s *Store) Logout(ctx context.Context, token string) error {
 	return dbsql.New(s.DB).RevokeSession(ctx, tokenDigest(token))
 }
