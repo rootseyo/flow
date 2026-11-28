@@ -173,6 +173,11 @@ func (s *Service) signInGoogle(ctx context.Context, c claims, accepted bool) (st
 			if !accepted {
 				return ErrPolicies
 			}
+			// Google verified the address, so an unverified password account for
+			// it (possibly created by someone else) gives way. It has no workspace.
+			if _, err := q.DeleteUnverifiedAccount(ctx, email); err != nil {
+				return err
+			}
 			if used, err := q.EmailInUse(ctx, email); err != nil || used {
 				if err == nil {
 					err = ErrEmailInUse

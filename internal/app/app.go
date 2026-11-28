@@ -196,7 +196,11 @@ func Run(ctx context.Context, args []string) error {
 			return errors.New("invalid BRIGHTFLOW_SECURE_COOKIE")
 		}
 		store := auth.NewStore(pool)
-		options := []server.Option{server.WithClientIPHeader(os.Getenv("BRIGHTFLOW_CLIENT_IP_HEADER"))}
+		proxies, err := server.ParseTrustedProxies(os.Getenv("BRIGHTFLOW_TRUSTED_PROXIES"))
+		if err != nil {
+			return err
+		}
+		options := []server.Option{server.WithClientIPHeader(os.Getenv("BRIGHTFLOW_CLIENT_IP_HEADER")), server.WithTrustedProxies(proxies)}
 		accountConfig, err := accounts.FromEnvironment()
 		if err != nil {
 			return err

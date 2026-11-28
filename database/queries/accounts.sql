@@ -3,6 +3,13 @@
 -- name: EmailInUse :one
 SELECT EXISTS (SELECT 1 FROM users WHERE email = $1)::bool;
 
+-- name: DeleteUnverifiedAccount :execrows
+-- Removes an unverified account that has no Google identity and no workspace,
+-- so that the verified owner of the address can sign up with Google.
+DELETE FROM users u WHERE u.email = $1 AND u.email_verified_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id);
+
 -- name: CreateAccount :one
 -- password_hash is NULL for Google-only accounts; Google accounts are verified on creation.
 INSERT INTO users (email, name, password_hash, email_verified_at, terms_version, privacy_version, accepted_at)
@@ -14,7 +21,8 @@ SELECT id, (email_verified_at IS NOT NULL)::bool AS verified, (disabled_at IS NO
 FROM users WHERE email = $1;
 
 -- name: CreateEmailToken :exec
-INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4);
+INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at, password_hash)
+VALUES (@token_hash, @user_id, @purpose, @expires_at, sqlc.narg(password_hash));
 
 -- name: RecentEmailTokens :one
 SELECT count(*)::int FROM email_tokens WHERE user_id = $1 AND purpose = $2 AND created_at > $3;
@@ -22,7 +30,7 @@ SELECT count(*)::int FROM email_tokens WHERE user_id = $1 AND purpose = $2 AND c
 -- name: ConsumeEmailToken :one
 UPDATE email_tokens SET used_at = now()
 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
-RETURNING user_id;
+RETURNING user_id, password_hash;
 
 -- name: InvalidateEmailTokens :exec
 UPDATE email_tokens SET used_at = now() WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL;

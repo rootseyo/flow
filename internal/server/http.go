@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"mime"
 	"net"
+	"net/netip"
 	"net/http"
 	"strings"
 	"time"
@@ -35,8 +36,10 @@ type api struct {
 	// account settings. Without it only password sign-in to existing accounts works.
 	accounts *accounts.Service
 	// ipHeader names a header holding the client address set by the reverse proxy
-	// (for example CF-Connecting-IP); it is trusted only from loopback peers.
+	// (for example CF-Connecting-IP); it is trusted only from proxies, which
+	// are loopback peers unless WithTrustedProxies widens them.
 	ipHeader string
+	proxies  []netip.Prefix
 	// usage limits reported by /api/v1/workspace/usage (ADR 0017); enforced by the services.
 	usage quota.Limits
 }
@@ -52,6 +55,42 @@ func WithAccounts(service *accounts.Service) Option { return func(a *api) { a.ac
 // WithClientIPHeader trusts header for the client address on requests from a
 // loopback reverse proxy, so per-client limits work behind nginx.
 func WithClientIPHeader(header string) Option { return func(a *api) { a.ipHeader = header } }
+
+// WithTrustedProxies sets the peer networks whose client address header is
+// trusted. In a container the reverse proxy on the host connects from the
+// container network's gateway, not from loopback.
+func WithTrustedProxies(networks []netip.Prefix) Option {
+	return func(a *api) { a.proxies = networks }
+}
+
+// ParseTrustedProxies reads a comma-separated list of CIDR networks.
+func ParseTrustedProxies(value string) ([]netip.Prefix, error) {
+	var networks []netip.Prefix
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item == "" {
+			continue
+		}
+		network, err := netip.ParsePrefix(item)
+		if err != nil {
+			return nil, fmt.Errorf("invalid trusted proxy network %q", item)
+		}
+		networks = append(networks, network.Masked())
+	}
+	return networks, nil
+}
+
+func (a *api) trustedProxy(peer netip.Addr) bool {
+	peer = peer.Unmap()
+	if peer.IsLoopback() {
+		return true
+	}
+	for _, network := range a.proxies {
+		if network.Contains(peer) {
+			return true
+		}
+	}
+	return false
+}
 
 func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service, workflows *workflow.Service, events *polling.Manager, options ...Option) http.Handler {
 	a := &api{store: store, secure: secure, limits: limiter{clients: make(map[string]bucket)}, hashes: make(chan struct{}, 4)}
@@ -154,9 +193,9 @@ func (a *api) clientIP(r *http.Request) string {
 		ip = r.RemoteAddr
 	}
 	if a.ipHeader != "" {
-		if peer := net.ParseIP(ip); peer != nil && peer.IsLoopback() {
-			if forwarded := net.ParseIP(strings.TrimSpace(r.Header.Get(a.ipHeader))); forwarded != nil {
-				return forwarded.String()
+		if peer, err := netip.ParseAddr(ip); err == nil && a.trustedProxy(peer) {
+			if forwarded, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get(a.ipHeader))); err == nil {
+				return forwarded.Unmap().String()
 			}
 		}
 	}

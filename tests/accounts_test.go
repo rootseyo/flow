@@ -289,12 +289,13 @@ func TestAccountsAndOperator(t *testing.T) {
 	if link == first || !strings.HasPrefix(link, app.URL+"/api/auth/verify?token=") {
 		t.Fatalf("verification link %q", link)
 	}
-	if loc, _ := open(first); loc != "/?auth_error=link_invalid" {
-		t.Fatalf("superseded link: %s", loc)
-	}
 	loc, alice := open(link)
 	if loc != "/?verified=1" || alice == "" {
 		t.Fatalf("verification: %s", loc)
+	}
+	// Earlier links stay valid until one is used, then all of them expire.
+	if loc, _ := open(first); loc != "/?auth_error=link_invalid" {
+		t.Fatalf("earlier link after verification: %s", loc)
 	}
 	if loc, _ := open(link); loc != "/?auth_error=link_invalid" {
 		t.Fatalf("reused link: %s", loc)
@@ -389,7 +390,22 @@ func TestAccountsAndOperator(t *testing.T) {
 	}
 	api("PUT", "/api/v1/account", alice, map[string]string{"name": "Alice Kim"}, 204, nil)
 	api("POST", "/api/v1/account/password", alice, map[string]string{"current": "wrong password!", "password": "another long password"}, 403, nil)
-	api("POST", "/api/v1/account/password", alice, map[string]string{"current": "a new long password", "password": "another long password"}, 204, nil)
+	// Changing the password ends every other session and renews the caller's.
+	elsewhere := login("alice@example.test", "a new long password", 204)
+	req, _ := http.NewRequestWithContext(ctx, "POST", app.URL+"/api/v1/account/password", strings.NewReader(`{"current":"a new long password","password":"another long password"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(&http.Cookie{Name: "brightflow_session", Value: alice})
+	client(req)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil || res.StatusCode != 204 {
+		t.Fatalf("change password: %v %v", res, err)
+	}
+	res.Body.Close()
+	renewed := session(res)
+	api("GET", "/api/v1/auth/me", elsewhere, nil, 401, nil)
+	api("GET", "/api/v1/auth/me", alice, nil, 401, nil)
+	api("GET", "/api/v1/auth/me", renewed, nil, 200, nil)
+	alice = renewed
 	login("alice@example.test", "another long password", 204)
 
 	// Internal-use-only connection methods can be refused.
@@ -486,6 +502,51 @@ func TestAccountsAndOperator(t *testing.T) {
 	}
 	// The address can sign up again afterwards.
 	api("POST", "/api/v1/auth/signup", "", signup, 202, nil)
+
+	// Account pre-hijacking: someone signs up first with another person's
+	// address and their own password. When the owner signs up and opens their
+	// link, the owner's password applies and the earlier password and link are void.
+	squat := map[string]string{"name": "Mallory", "email": "dave@example.test", "password": "mallory chose this", "termsVersion": "2026-11", "privacyVersion": "2026-11"}
+	api("POST", "/api/v1/auth/signup", "", squat, 202, nil)
+	mallorysLink := mail.last(t, "dave@example.test")
+	owner := map[string]string{"name": "Dave", "email": "dave@example.test", "password": "dave chose this one", "termsVersion": "2026-11", "privacyVersion": "2026-11"}
+	api("POST", "/api/v1/auth/signup", "", owner, 202, nil)
+	davesLink := mail.last(t, "dave@example.test")
+	if loc, s := open(davesLink); loc != "/?verified=1" || s == "" {
+		t.Fatalf("owner verification: %s", loc)
+	}
+	login("dave@example.test", squat["password"], 401)
+	login("dave@example.test", owner["password"], 204)
+	if loc, _ := open(mallorysLink); loc != "/?auth_error=link_invalid" {
+		t.Fatalf("squatter's link after verification: %s", loc)
+	}
+	// The same when the other sign-up comes after the owner's: the owner's own
+	// (earlier) link is still valid and applies the owner's password.
+	owner["email"], squat["email"] = "frank@example.test", "frank@example.test"
+	api("POST", "/api/v1/auth/signup", "", owner, 202, nil)
+	franksLink := mail.last(t, "frank@example.test")
+	api("POST", "/api/v1/auth/signup", "", squat, 202, nil)
+	if loc, _ := open(franksLink); loc != "/?verified=1" {
+		t.Fatalf("owner's earlier link: %s", loc)
+	}
+	login("frank@example.test", squat["password"], 401)
+	login("frank@example.test", owner["password"], 204)
+	// An unverified account does not block the address owner's Google sign-up.
+	squat["email"] = "erin@example.test"
+	api("POST", "/api/v1/auth/signup", "", squat, 202, nil)
+	erinsSquatLink := mail.last(t, "erin@example.test")
+	google.set(map[string]any{"sub": "g-erin", "email": "erin@example.test", "email_verified": true, "name": "Erin"})
+	if u, s := googleSignIn(true); u.Path != "/" || s == "" {
+		t.Fatalf("google sign-up over an unverified account: %s", u)
+	}
+	if scalar(`SELECT count(*) FROM users u JOIN user_identities i ON i.user_id = u.id WHERE u.email = 'erin@example.test' AND u.password_hash IS NULL`) != 1 {
+		t.Fatal("the unverified account was not replaced")
+	}
+	login("erin@example.test", squat["password"], 401)
+	if loc, _ := open(erinsSquatLink); loc != "/?auth_error=link_invalid" {
+		t.Fatalf("link of the replaced account: %s", loc)
+	}
+
 
 	// Sign-up is closed until the policies are configured.
 	closed := httptest.NewServer(server.New(store, web.Assets(), false, nil, nil, nil,

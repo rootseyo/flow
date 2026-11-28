@@ -37,7 +37,7 @@ ssh -L 18080:127.0.0.1:18080 pi-local-server   # then browse http://localhost:18
 
 - nginx still denies non-GET requests to `/api/v1/setup`; the endpoint no longer exists (ADR 0015) and the rule can be removed.
 - `proxy_buffering off` and a 300 s read timeout keep execution Server-Sent Events flowing.
-- Known limitation: login throttling is keyed by the connecting address, which is nginx (127.0.0.1) for all public users. Trusted-proxy client addresses (Cloudflare `CF-Connecting-IP` via nginx `real_ip`) are a follow-up.
+- Sign-in throttling uses the client address from `CF-Connecting-IP`. nginx reaches the container from the Docker network gateway, so the header is trusted from `BRIGHTFLOW_TRUSTED_PROXIES` (Compose default `172.16.0.0/12,192.168.0.0/16`) as well as loopback. Check that the origin only accepts requests from Cloudflare; otherwise clients can set the header themselves (docs/security/review-2026-11-29.md).
 
 Change nginx with a dated backup, `sudo nginx -t`, then `sudo nginx -s reload`.
 

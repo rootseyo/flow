@@ -207,10 +207,12 @@ func (a *api) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-a.hashes }()
-	if err := a.accounts.ChangePassword(r.Context(), actor(r).UserID, in.Current, in.Password); err != nil {
+	token, err := a.accounts.ChangePassword(r.Context(), actor(r).UserID, actor(r).WorkspaceID, in.Current, in.Password)
+	if err != nil {
 		a.accountError(w, r, err)
 		return
 	}
+	http.SetCookie(w, a.cookie(token, int(auth.SessionLifetime.Seconds())))
 	w.WriteHeader(204)
 }
 

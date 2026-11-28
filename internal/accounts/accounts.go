@@ -138,10 +138,18 @@ func (s *Service) Signup(ctx context.Context, in SignupInput) error {
 		return ErrPolicies
 	}
 	q := dbsql.New(s.pool)
+	hash := auth.Hash(in.Password)
 	existing, err := q.FindAccountByEmail(ctx, email)
 	if err == nil {
 		if !existing.Verified && existing.HasPassword && !existing.Disabled {
-			return s.sendVerification(ctx, existing.ID, email)
+			// Someone else may have signed up with this address first. The new
+			// link carries this sign-up's password: whoever opens it gets the
+			// password they chose, never the earlier one. The latest password
+			// is also stored for links sent by "resend".
+			if err := q.SetPassword(ctx, dbsql.SetPasswordParams{ID: existing.ID, PasswordHash: pgtype.Text{String: hash, Valid: true}}); err != nil {
+				return err
+			}
+			return s.sendVerification(ctx, existing.ID, email, hash)
 		}
 		return nil
 	}
@@ -149,7 +157,7 @@ func (s *Service) Signup(ctx context.Context, in SignupInput) error {
 		return err
 	}
 	id, err := q.CreateAccount(ctx, dbsql.CreateAccountParams{
-		Email: email, Name: name, PasswordHash: pgtype.Text{String: auth.Hash(in.Password), Valid: true},
+		Email: email, Name: name, PasswordHash: pgtype.Text{String: hash, Valid: true},
 		TermsVersion: s.cfg.TermsVersion, PrivacyVersion: s.cfg.PrivacyVersion,
 	})
 	if isUniqueViolation(err) {
@@ -158,7 +166,7 @@ func (s *Service) Signup(ctx context.Context, in SignupInput) error {
 	if err != nil {
 		return err
 	}
-	return s.sendVerification(ctx, id, email)
+	return s.sendVerification(ctx, id, email, hash)
 }
 
 // ResendVerification sends a new link to an unverified account. Unknown
@@ -175,11 +183,13 @@ func (s *Service) ResendVerification(ctx context.Context, email string) error {
 	if err != nil {
 		return err
 	}
-	return s.sendVerification(ctx, account.ID, email)
+	return s.sendVerification(ctx, account.ID, email, "")
 }
 
-func (s *Service) sendVerification(ctx context.Context, user, email string) error {
-	token, ok, err := s.issue(ctx, user, "verify", verifyLifetime)
+// sendVerification emails a verification link. password is the hash the link
+// applies when opened; empty keeps the stored password.
+func (s *Service) sendVerification(ctx context.Context, user, email, password string) error {
+	token, ok, err := s.issue(ctx, user, "verify", verifyLifetime, password)
 	if err != nil || !ok {
 		return err
 	}
@@ -190,9 +200,11 @@ func (s *Service) sendVerification(ctx context.Context, user, email string) erro
 	return s.deliver(ctx, email, "BrightFlow 이메일 주소 확인 / Confirm your email", body)
 }
 
-// issue invalidates earlier links of the same kind and stores a new one. It
-// returns ok=false (and sends nothing) when the hourly limit is reached.
-func (s *Service) issue(ctx context.Context, user, purpose string, lifetime time.Duration) (string, bool, error) {
+// issue stores a new link and returns ok=false (and sends nothing) when the
+// hourly limit is reached. A new reset link invalidates earlier ones. Earlier
+// verification links stay valid until one is used, so that a sign-up by
+// someone else cannot invalidate the owner's own link.
+func (s *Service) issue(ctx context.Context, user, purpose string, lifetime time.Duration, password string) (string, bool, error) {
 	token := random()
 	ok := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -202,11 +214,16 @@ func (s *Service) issue(ctx context.Context, user, purpose string, lifetime time
 		if err != nil || recent >= emailsPerHour {
 			return err
 		}
-		if err := q.InvalidateEmailTokens(ctx, dbsql.InvalidateEmailTokensParams{UserID: user, Purpose: purpose}); err != nil {
-			return err
+		if purpose == "reset" {
+			if err := q.InvalidateEmailTokens(ctx, dbsql.InvalidateEmailTokensParams{UserID: user, Purpose: purpose}); err != nil {
+				return err
+			}
 		}
 		ok = true
-		return q.CreateEmailToken(ctx, dbsql.CreateEmailTokenParams{TokenHash: digest(token), UserID: user, Purpose: purpose, ExpiresAt: ts(time.Now().Add(lifetime))})
+		return q.CreateEmailToken(ctx, dbsql.CreateEmailTokenParams{
+			TokenHash: digest(token), UserID: user, Purpose: purpose, ExpiresAt: ts(time.Now().Add(lifetime)),
+			PasswordHash: pgtype.Text{String: password, Valid: password != ""},
+		})
 	})
 	return token, ok, err
 }
@@ -225,11 +242,21 @@ func (s *Service) Verify(ctx context.Context, token string) (string, error) {
 	var session string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
-		user, err := q.ConsumeEmailToken(ctx, dbsql.ConsumeEmailTokenParams{TokenHash: digest(token), Purpose: "verify"})
+		link, err := q.ConsumeEmailToken(ctx, dbsql.ConsumeEmailTokenParams{TokenHash: digest(token), Purpose: "verify"})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrLinkInvalid
 		}
 		if err != nil {
+			return err
+		}
+		user := link.UserID
+		if link.PasswordHash.Valid {
+			if err := q.SetPassword(ctx, dbsql.SetPasswordParams{ID: user, PasswordHash: link.PasswordHash}); err != nil {
+				return err
+			}
+		}
+		// The other outstanding links (other sign-ups for this address) expire now.
+		if err := q.InvalidateEmailTokens(ctx, dbsql.InvalidateEmailTokensParams{UserID: user, Purpose: "verify"}); err != nil {
 			return err
 		}
 		if err := q.MarkEmailVerified(ctx, user); err != nil {
@@ -293,7 +320,7 @@ func (s *Service) RequestReset(ctx context.Context, email string) error {
 	if err != nil {
 		return err
 	}
-	token, ok, err := s.issue(ctx, account.ID, "reset", resetLifetime)
+	token, ok, err := s.issue(ctx, account.ID, "reset", resetLifetime, "")
 	if err != nil || !ok {
 		return err
 	}
@@ -312,13 +339,14 @@ func (s *Service) ConfirmReset(ctx context.Context, token, password string) erro
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
-		user, err := q.ConsumeEmailToken(ctx, dbsql.ConsumeEmailTokenParams{TokenHash: digest(token), Purpose: "reset"})
+		link, err := q.ConsumeEmailToken(ctx, dbsql.ConsumeEmailTokenParams{TokenHash: digest(token), Purpose: "reset"})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrLinkInvalid
 		}
 		if err != nil {
 			return err
 		}
+		user := link.UserID
 		if err := q.SetPassword(ctx, dbsql.SetPasswordParams{ID: user, PasswordHash: pgtype.Text{String: auth.Hash(password), Valid: true}}); err != nil {
 			return err
 		}
@@ -371,19 +399,33 @@ func (s *Service) Rename(ctx context.Context, user, name string) error {
 
 // ChangePassword requires the current password. Google-only accounts set a
 // password through the reset link instead.
-func (s *Service) ChangePassword(ctx context.Context, user, current, next string) error {
+// ChangePassword sets a new password and ends every session of the account,
+// including other browsers that may belong to someone who learned the old
+// password. It returns a new session token for the caller's workspace.
+func (s *Service) ChangePassword(ctx context.Context, user, workspace, current, next string) (string, error) {
 	if !validPassword(next) {
-		return ErrPassword
+		return "", ErrPassword
 	}
-	q := dbsql.New(s.pool)
-	row, err := q.GetAccount(ctx, user)
-	if err != nil {
+	var session string
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		row, err := q.GetAccount(ctx, user)
+		if err != nil {
+			return err
+		}
+		if row.PasswordHash == "" || !auth.Verify(current, row.PasswordHash) {
+			return ErrWrongPassword
+		}
+		if err := q.SetPassword(ctx, dbsql.SetPasswordParams{ID: user, PasswordHash: pgtype.Text{String: auth.Hash(next), Valid: true}}); err != nil {
+			return err
+		}
+		if err := q.RevokeUserSessions(ctx, user); err != nil {
+			return err
+		}
+		session, err = s.store.StartSession(ctx, q, user, workspace)
 		return err
-	}
-	if row.PasswordHash == "" || !auth.Verify(current, row.PasswordHash) {
-		return ErrWrongPassword
-	}
-	return q.SetPassword(ctx, dbsql.SetPasswordParams{ID: user, PasswordHash: pgtype.Text{String: auth.Hash(next), Valid: true}})
+	})
+	return session, err
 }
 
 // Delete removes the account and every workspace it owns alone, with all of

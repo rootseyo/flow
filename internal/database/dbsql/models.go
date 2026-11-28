@@ -84,12 +84,13 @@ type Credential struct {
 }
 
 type EmailToken struct {
-	TokenHash []byte
-	UserID    string
-	Purpose   string
-	CreatedAt pgtype.Timestamptz
-	ExpiresAt pgtype.Timestamptz
-	UsedAt    pgtype.Timestamptz
+	TokenHash    []byte
+	UserID       string
+	Purpose      string
+	CreatedAt    pgtype.Timestamptz
+	ExpiresAt    pgtype.Timestamptz
+	UsedAt       pgtype.Timestamptz
+	PasswordHash pgtype.Text
 }
 
 type EventDelivery struct {

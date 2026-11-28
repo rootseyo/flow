@@ -53,7 +53,7 @@ func (q *Queries) CleanEmailTokens(ctx context.Context) error {
 const consumeEmailToken = `-- name: ConsumeEmailToken :one
 UPDATE email_tokens SET used_at = now()
 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
-RETURNING user_id
+RETURNING user_id, password_hash
 `
 
 type ConsumeEmailTokenParams struct {
@@ -61,11 +61,16 @@ type ConsumeEmailTokenParams struct {
 	Purpose   string
 }
 
-func (q *Queries) ConsumeEmailToken(ctx context.Context, arg ConsumeEmailTokenParams) (string, error) {
+type ConsumeEmailTokenRow struct {
+	UserID       string
+	PasswordHash pgtype.Text
+}
+
+func (q *Queries) ConsumeEmailToken(ctx context.Context, arg ConsumeEmailTokenParams) (ConsumeEmailTokenRow, error) {
 	row := q.db.QueryRow(ctx, consumeEmailToken, arg.TokenHash, arg.Purpose)
-	var user_id string
-	err := row.Scan(&user_id)
-	return user_id, err
+	var i ConsumeEmailTokenRow
+	err := row.Scan(&i.UserID, &i.PasswordHash)
+	return i, err
 }
 
 const createAccount = `-- name: CreateAccount :one
@@ -98,14 +103,16 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (s
 }
 
 const createEmailToken = `-- name: CreateEmailToken :exec
-INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at) VALUES ($1, $2, $3, $4)
+INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at, password_hash)
+VALUES ($1, $2, $3, $4, $5)
 `
 
 type CreateEmailTokenParams struct {
-	TokenHash []byte
-	UserID    string
-	Purpose   string
-	ExpiresAt pgtype.Timestamptz
+	TokenHash    []byte
+	UserID       string
+	Purpose      string
+	ExpiresAt    pgtype.Timestamptz
+	PasswordHash pgtype.Text
 }
 
 func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenParams) error {
@@ -114,6 +121,7 @@ func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenPara
 		arg.UserID,
 		arg.Purpose,
 		arg.ExpiresAt,
+		arg.PasswordHash,
 	)
 	return err
 }
@@ -125,6 +133,22 @@ DELETE FROM users WHERE id = $1
 func (q *Queries) DeleteAccount(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, deleteAccount, id)
 	return err
+}
+
+const deleteUnverifiedAccount = `-- name: DeleteUnverifiedAccount :execrows
+DELETE FROM users u WHERE u.email = $1 AND u.email_verified_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = u.id)
+`
+
+// Removes an unverified account that has no Google identity and no workspace,
+// so that the verified owner of the address can sign up with Google.
+func (q *Queries) DeleteUnverifiedAccount(ctx context.Context, email string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUnverifiedAccount, email)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteWorkflowsOnly = `-- name: DeleteWorkflowsOnly :exec
