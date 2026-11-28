@@ -11,6 +11,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -31,6 +32,8 @@ var ErrVersionConflict = errors.New("workflow version conflicts")
 type Service struct {
 	pool   *pgxpool.Pool
 	client *river.Client[pgx.Tx]
+	// Limits caps manual executions per month (ADR 0017).
+	Limits quota.Limits
 }
 
 func New(pool *pgxpool.Pool, client *river.Client[pgx.Tx]) *Service {
@@ -255,6 +258,9 @@ func (s *Service) Execute(ctx context.Context, actor auth.Identity, id string, v
 		if _, err := q.GetWorkflowVersion(ctx, dbsql.GetWorkflowVersionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id, Version: version}); err != nil {
 			return err
 		}
+		if err := s.Limits.ReserveExecution(ctx, q, actor.WorkspaceID); err != nil {
+			return err
+		}
 		executionID := credential.NewID()
 		job, err := s.client.InsertTx(ctx, tx, JobArgs{ExecutionID: executionID}, nil)
 		if err != nil {
@@ -328,12 +334,18 @@ type EventExecution struct {
 	RequestedBy string
 	EventID     string
 	Input       json.RawMessage
+	// Limits caps executions per month; a quota.Exceeded error leaves the
+	// transaction usable so that the caller can record a suppressed delivery.
+	Limits quota.Limits
 }
 
 // EnqueueEventTx creates an execution and its River job inside the caller's
 // transaction, so that event persistence and job registration commit together.
 func EnqueueEventTx(ctx context.Context, tx pgx.Tx, client *river.Client[pgx.Tx], e EventExecution) (string, error) {
 	if err := ValidateInput(e.Input); err != nil {
+		return "", err
+	}
+	if err := e.Limits.ReserveExecution(ctx, dbsql.New(tx), e.Workspace); err != nil {
 		return "", err
 	}
 	executionID := credential.NewID()

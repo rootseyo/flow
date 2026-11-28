@@ -32,6 +32,10 @@ services:
       BRIGHTFLOW_GMAIL_CONNECTOR: ${BRIGHTFLOW_GMAIL_CONNECTOR:-}
       # Client address header set by the reverse proxy (trusted from loopback peers only).
       BRIGHTFLOW_CLIENT_IP_HEADER: ${BRIGHTFLOW_CLIENT_IP_HEADER:-}
+      # Per-workspace usage limits (ADR 0017); empty or 0 means unlimited.
+      BRIGHTFLOW_LIMIT_CONNECTIONS: ${BRIGHTFLOW_LIMIT_CONNECTIONS:-}
+      BRIGHTFLOW_LIMIT_ACTIVE_WORKFLOWS: ${BRIGHTFLOW_LIMIT_ACTIVE_WORKFLOWS:-}
+      BRIGHTFLOW_LIMIT_MONTHLY_EXECUTIONS: ${BRIGHTFLOW_LIMIT_MONTHLY_EXECUTIONS:-}
     ports:
       - "127.0.0.1:${BRIGHTFLOW_PORT:-8080}:8080"
     volumes:

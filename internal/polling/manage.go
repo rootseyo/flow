@@ -11,6 +11,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/integrations"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/schedule"
 	"github.com/BrightNetworks-kr/B-Flow/internal/usage"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
@@ -33,6 +34,8 @@ type Manager struct {
 	pool   *pgxpool.Pool
 	engine *Engine
 	client *river.Client[pgx.Tx]
+	// Limits caps the number of active workflows per workspace (ADR 0017).
+	Limits quota.Limits
 }
 
 func NewManager(pool *pgxpool.Pool, engine *Engine, client *river.Client[pgx.Tx]) *Manager {
@@ -128,6 +131,9 @@ func (m *Manager) Activate(ctx context.Context, actor auth.Identity, workflowID 
 			return err
 		}
 		if err := workflow.Validate(row.Definition); err != nil {
+			return err
+		}
+		if err := m.Limits.CheckActivation(ctx, q, actor.WorkspaceID, workflowID); err != nil {
 			return err
 		}
 		if nodeID, sched, ok := scheduleOf(row.Definition); ok {

@@ -330,3 +330,9 @@ type WorkspaceMember struct {
 	UserID      string
 	Role        string
 }
+
+type WorkspaceUsage struct {
+	WorkspaceID string
+	Period      pgtype.Date
+	Executions  int32
+}

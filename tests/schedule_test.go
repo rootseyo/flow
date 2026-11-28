@@ -17,6 +17,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/schedule"
 	"github.com/BrightNetworks-kr/B-Flow/internal/server"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
@@ -105,7 +106,7 @@ func TestScheduleTrigger(t *testing.T) {
 	}
 
 	// Two dispatchers racing on a due tick start one run.
-	engine := schedule.New(p)
+	engine := schedule.New(p, quota.Limits{})
 	p.Exec(ctx, `UPDATE schedule_subscriptions SET next_run_at = now() - interval '1 second'`)
 	var wg sync.WaitGroup
 	var mu sync.Mutex

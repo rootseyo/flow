@@ -34,6 +34,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | internal/integrations | Registers connector node types (jira.trigger, Jira actions) with the workflow core and runs action handlers |
 | internal/workflow | DSL, registry, CEL, versions, drafts, execution worker |
 | internal/usage | API request metrics and error-to-status mapping |
+| internal/quota | Per-workspace usage limits: connections, active workflows, monthly executions (ADR 0017) |
 | internal/accounts | Accounts: email sign-up and verification, password reset, Google sign-in, account settings and deletion; SMTP mailer |
 | internal/operator | Operator API for the Bright admin console (separate listener, bearer token) |
 | internal/system | Read-only health checks (database, River queue and leader, executions, polling, schedules, connections) |

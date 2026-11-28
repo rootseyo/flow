@@ -194,6 +194,7 @@ func replyIntegration(w http.ResponseWriter, r *http.Request, code int, value an
 	switch {
 	case err == nil && code == 204:
 		w.WriteHeader(204)
+	case exceeded(w, err):
 	case errors.Is(err, polling.ErrConfirmationRequired):
 		problem(w, 409, "confirmation_required")
 	case errors.Is(err, polling.ErrPollingDisabled):

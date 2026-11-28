@@ -9,6 +9,10 @@ services:
       BRIGHTFLOW_OPERATOR_TOKEN_FILE: /run/secrets/brightflow_operator_token
       BRIGHTFLOW_SMTP_PASSWORD_FILE: /run/secrets/brightflow_smtp_password
       BRIGHTFLOW_GOOGLE_CLIENT_SECRET_FILE: /run/secrets/brightflow_google_client_secret
+      # Hosted per-workspace limits (ADR 0017); override in .env, 0 = unlimited.
+      BRIGHTFLOW_LIMIT_CONNECTIONS: ${BRIGHTFLOW_LIMIT_CONNECTIONS:-20}
+      BRIGHTFLOW_LIMIT_ACTIVE_WORKFLOWS: ${BRIGHTFLOW_LIMIT_ACTIVE_WORKFLOWS:-20}
+      BRIGHTFLOW_LIMIT_MONTHLY_EXECUTIONS: ${BRIGHTFLOW_LIMIT_MONTHLY_EXECUTIONS:-10000}
     ports:
       - "127.0.0.1:${BRIGHTFLOW_OPERATOR_PORT:-18081}:9090"
     secrets:

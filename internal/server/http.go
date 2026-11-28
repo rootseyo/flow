@@ -18,6 +18,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/system"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/go-chi/chi/v5"
@@ -36,10 +37,15 @@ type api struct {
 	// ipHeader names a header holding the client address set by the reverse proxy
 	// (for example CF-Connecting-IP); it is trusted only from loopback peers.
 	ipHeader string
+	// usage limits reported by /api/v1/workspace/usage (ADR 0017); enforced by the services.
+	usage quota.Limits
 }
 
 // Option configures optional server features.
 type Option func(*api)
+
+// WithLimits reports the installation's per-workspace usage limits.
+func WithLimits(limits quota.Limits) Option { return func(a *api) { a.usage = limits } }
 
 func WithAccounts(service *accounts.Service) Option { return func(a *api) { a.accounts = service } }
 
@@ -104,6 +110,16 @@ func respond(w http.ResponseWriter, code int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// exceeded answers a request refused by a usage limit.
+func exceeded(w http.ResponseWriter, err error) bool {
+	var limit quota.Exceeded
+	if !errors.As(err, &limit) {
+		return false
+	}
+	problem(w, 403, limit.Code)
+	return true
 }
 func problem(w http.ResponseWriter, code int, msg string) {
 	respond(w, code, map[string]string{"error": msg})

@@ -25,6 +25,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/operator"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/server"
 	"github.com/BrightNetworks-kr/B-Flow/internal/system"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
@@ -107,6 +108,10 @@ func Run(ctx context.Context, args []string) error {
 		return createAccount(ctx, pool)
 	}
 	integrations.Register()
+	limits, err := quota.FromEnvironment()
+	if err != nil {
+		return err
+	}
 	key, err := credential.FromEnvironment()
 	if err != nil {
 		return err
@@ -121,6 +126,7 @@ func Run(ctx context.Context, args []string) error {
 		connections = connection.New(pool, key, jira.NewNetworkClient(network))
 		// API tokens are internal-use only (Atlassian forbids collecting them).
 		connections.RefuseInternalAuth = os.Getenv("BRIGHTFLOW_INTERNAL_AUTH") != "allow"
+		connections.Limits = limits
 		// Gmail connections use BrightFlow's Google OAuth client; every role
 		// that runs actions needs it to refresh tokens. The web role reports
 		// configuration errors when it reads the same settings below.
@@ -138,6 +144,7 @@ func Run(ctx context.Context, args []string) error {
 			return errors.New("BRIGHTFLOW_MIN_POLL_INTERVAL must be between 30 and 86400 seconds")
 		}
 		opts.MinInterval = time.Duration(minimum) * time.Second
+		opts.Limits = limits
 		engine = polling.New(pool, connections, opts)
 		integrations.Configure(pool, connections)
 	} else if mode == "poller" {
@@ -159,7 +166,7 @@ func Run(ctx context.Context, args []string) error {
 		}
 		client, err := queue.New(pool, queue.Config{
 			Workers: count, Workflows: mode != "poller", Polling: mode != "worker", PollingWorkers: pollers, Engine: engine,
-			EventRetention: time.Duration(retention) * 24 * time.Hour,
+			EventRetention: time.Duration(retention) * 24 * time.Hour, Limits: limits,
 		})
 		if err != nil {
 			return err
@@ -203,7 +210,12 @@ func Run(ctx context.Context, args []string) error {
 		status := service.Status()
 		slog.Info("Accounts", "public_url", accountConfig.PublicURL, "signup", status.Signup, "email", status.Email, "google", status.Google)
 		manager := polling.NewManager(pool, engine, jobs)
-		handler = server.New(store, web.Assets(), secure, connections, workflow.New(pool, jobs), manager, options...)
+		manager.Limits = limits
+		workflows := workflow.New(pool, jobs)
+		workflows.Limits = limits
+		options = append(options, server.WithLimits(limits))
+		slog.Info("Usage limits", "connections", limits.Connections, "active_workflows", limits.ActiveWorkflows, "monthly_executions", limits.MonthlyExecutions)
+		handler = server.New(store, web.Assets(), secure, connections, workflows, manager, options...)
 		if operatorAddr != "" {
 			token, err := operatorToken()
 			if err != nil {

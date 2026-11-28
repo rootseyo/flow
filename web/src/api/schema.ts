@@ -626,6 +626,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/workspace/usage": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Usage of the caller's workspace next to the installation's per-workspace limits (0 = unlimited). Executions are counted per calendar month in the workspace time zone; events and schedule ticks beyond the monthly limit are recorded as suppressed deliveries (execution_limit). */
+    get: operations["workspaceUsage"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/executions/{id}": {
     parameters: {
       query?: never;
@@ -1092,6 +1109,19 @@ export interface components {
       /** Format: date-time */
       finishedAt?: string;
     };
+    /** @description Per-workspace maximums; 0 means unlimited. */
+    UsageLimits: {
+      connections: number;
+      activeWorkflows: number;
+      monthlyExecutions: number;
+    };
+    WorkspaceUsage: {
+      limits: components["schemas"]["UsageLimits"];
+      connections: number;
+      activeWorkflows: number;
+      /** @description Executions started in the current month */
+      monthlyExecutions: number;
+    };
     SystemHealth: {
       /** @enum {string} */
       status: "ok" | "warning" | "error";
@@ -1470,6 +1500,13 @@ export interface operations {
     };
     responses: {
       201: components["responses"]["Connection"];
+      /** @description connection_limit_reached (the workspace has the maximum number of connections) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
     };
   };
   getConnection: {
@@ -2059,6 +2096,13 @@ export interface operations {
           "application/json": components["schemas"]["Execution"];
         };
       };
+      /** @description execution_limit_reached (the workspace used its monthly executions) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
       /** @description Version not found */
       404: {
         headers: {
@@ -2470,6 +2514,26 @@ export interface operations {
       };
     };
   };
+  workspaceUsage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Current usage and limits */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WorkspaceUsage"];
+        };
+      };
+    };
+  };
   getExecution: {
     parameters: {
       query?: never;
@@ -2650,6 +2714,13 @@ export interface operations {
     };
     responses: {
       200: components["responses"]["Activation"];
+      /** @description active_workflow_limit_reached (the workspace has the maximum number of active workflows) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
       /** @description confirmation_required */
       409: {
         headers: {

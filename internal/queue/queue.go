@@ -6,6 +6,7 @@ import (
 
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/schedule"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/jackc/pgx/v5"
@@ -42,6 +43,8 @@ type Config struct {
 	Engine         *polling.Engine
 	// EventRetention is how long normalized events are kept (minimum 31 days).
 	EventRetention time.Duration
+	// Limits caps scheduled executions per workspace and month (ADR 0017).
+	Limits quota.Limits
 	// RetryPolicy overrides River's exponential backoff (tests use a short fixed delay).
 	RetryPolicy river.ClientRetryPolicy
 }
@@ -51,7 +54,7 @@ func New(pool *pgxpool.Pool, cfg Config) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &cleanupWorker{pool: pool})
 	river.AddWorker(workers, &workflow.Worker{Pool: pool})
-	river.AddWorker(workers, &schedule.DispatchWorker{Engine: schedule.New(pool)})
+	river.AddWorker(workers, &schedule.DispatchWorker{Engine: schedule.New(pool, cfg.Limits)})
 	river.AddWorker(workers, &schedule.RetentionWorker{Pool: pool, Events: cfg.EventRetention})
 	periodic := []*river.PeriodicJob{
 		river.NewPeriodicJob(river.PeriodicInterval(time.Hour), func() (river.JobArgs, *river.InsertOpts) { return CleanupArgs{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}),

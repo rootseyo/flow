@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/BrightNetworks-kr/B-Flow/pkg/connector"
 	"github.com/jackc/pgx/v5"
@@ -68,9 +70,13 @@ func Next(spec, zone string, from time.Time) (time.Time, error) {
 	return schedule.Next(from.In(location)), nil
 }
 
-type Engine struct{ pool *pgxpool.Pool }
+type Engine struct {
+	pool   *pgxpool.Pool
+	limits quota.Limits
+}
 
-func New(pool *pgxpool.Pool) *Engine { return &Engine{pool: pool} }
+// New returns a schedule engine; limits caps executions per workspace and month (ADR 0017).
+func New(pool *pgxpool.Pool, limits quota.Limits) *Engine { return &Engine{pool: pool, limits: limits} }
 
 // DispatchArgs is the periodic job that starts due schedules.
 type DispatchArgs struct{}
@@ -159,8 +165,14 @@ func (e *Engine) start(ctx context.Context, client *river.Client[pgx.Tx], tx pgx
 	}
 	executionID, err := workflow.EnqueueEventTx(ctx, tx, client, workflow.EventExecution{
 		Workspace: sub.WorkspaceID, WorkflowID: sub.WorkflowID, Version: sub.Version,
-		RequestedBy: sub.ActivatedBy, EventID: event.ID, Input: input,
+		RequestedBy: sub.ActivatedBy, EventID: event.ID, Input: input, Limits: e.limits,
 	})
+	if errors.As(err, new(quota.Exceeded)) {
+		// The tick is recorded as suppressed so that it is not retried.
+		slog.Warn("Monthly execution limit reached; schedule tick skipped", "workspace", sub.WorkspaceID, "workflow", sub.WorkflowID)
+		_, err = q.InsertEventDelivery(ctx, dbsql.InsertEventDeliveryParams{EventID: event.ID, WorkflowID: sub.WorkflowID, Suppressed: "execution_limit"})
+		return false, err
+	}
 	if err != nil {
 		return false, err
 	}

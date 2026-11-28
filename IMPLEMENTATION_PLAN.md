@@ -25,8 +25,8 @@ BrightFlow is a hosted SaaS at app.brightnetworks.kr (ADR 0014, 0015). The backl
 ### P0 — before sign-up opens
 
 1. Real SMTP relay and Google OAuth client on app.brightnetworks.kr: verification mail, password reset and Google sign-in verified against the real providers.
-2. Automated PostgreSQL backups on the Pi (scheduled `pg_dump`, retention policy) and a recorded restore rehearsal.
-3. Per-workspace usage limits: workflows, executions, connections and a minimum polling interval, so one tenant cannot exhaust the host.
+2. Automated PostgreSQL backups on the Pi (scheduled `pg_dump`, retention policy) and a recorded restore rehearsal. Scripts done (ADR 0017); cron job, rehearsal on the Pi and off-host copies open.
+3. Per-workspace usage limits: executions, connections, active workflows; the minimum polling interval already existed. Done (ADR 0017); per-workspace overrides open.
 4. Legal review of the terms and privacy policy. Before charging: business registration number, address, mail-order registration and payment processor.
 5. Security review of authentication, sessions, the operator API and the SSRF-safe transport; image layer and secret scan.
 

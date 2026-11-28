@@ -17,6 +17,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/oauth"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/usage"
 	"github.com/BrightNetworks-kr/B-Flow/pkg/connector"
 	"github.com/jackc/pgx/v5"
@@ -39,6 +40,8 @@ type Service struct {
 	// RefuseInternalAuth rejects internal-use-only authentication methods (API
 	// tokens). BrightFlow sets it unless BRIGHTFLOW_INTERNAL_AUTH=allow.
 	RefuseInternalAuth bool
+	// Limits caps the number of connections per workspace (ADR 0017).
+	Limits quota.Limits
 }
 
 // GoogleApp is an OAuth client registered with Google.
@@ -225,6 +228,9 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		var err error
 		action := "connection.created"
 		if create {
+			if err = s.Limits.CheckNewConnection(ctx, q, ref.Workspace); err != nil {
+				return err
+			}
 			row, err = q.CreateConnection(ctx, dbsql.CreateConnectionParams{ID: id, WorkspaceID: ref.Workspace, Name: input.Name, AuthType: input.AuthType, Site: input.Site, CloudID: input.CloudID, Email: input.Email, ClientID: input.ClientID, EventMode: input.EventMode, Connector: input.Connector})
 		} else {
 			action = "connection.updated"

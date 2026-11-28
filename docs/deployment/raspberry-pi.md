@@ -60,7 +60,29 @@ git archive --format=tar HEAD | ssh pi-local-server 'rm -rf ~/work/brightflow/ap
 ssh pi-local-server 'cd ~/work/brightflow && rm -rf app.old && mv app app.old && mv app.new app && docker compose build && docker compose up -d'
 ```
 
-Migrations run on start. Roll back by restoring `app.old` and rebuilding; a schema rollback needs a database backup taken before the update.
+Migrations run on start. Roll back by restoring `app.old` and rebuilding; a schema rollback needs a database backup taken before the update: run `sh app/scripts/backup-db.sh` first.
+
+## Backups
+
+`scripts/backup-db.sh` (ADR 0017) runs from `~/work/brightflow`, dumps the database through the `postgres` service into `backups/` (0600, custom format), checks the dump with `pg_restore --list` and deletes dumps older than 14 days (`BRIGHTFLOW_BACKUP_KEEP_DAYS`). Daily at 03:30 with the user's crontab (`crontab -e`):
+
+```
+30 3 * * * cd $HOME/work/brightflow && sh app/scripts/backup-db.sh >> backups/backup.log 2>&1
+```
+
+Restore stops the application, replaces the database in one transaction and starts it again:
+
+```
+cd ~/work/brightflow && sh app/scripts/restore-db.sh backups/brightflow-<timestamp>.dump --yes
+```
+
+- The dump holds connection secrets encrypted with `secrets/credential-key`, which is not in the dump. Keep a copy of the key apart from the dumps; a restore needs the same key.
+- A fresh installation restores into an empty database after the first start (the app role is created then); the `brightflow_credentials` volume and its database password are regenerated and need no restore.
+- Dumps stay on the Pi. Copy them off the host (for example `scp` to another machine) until off-host copies are automated.
+
+## Usage limits
+
+`compose.hosted.yml` limits every workspace to 20 connections, 20 active workflows and 10,000 executions per month (ADR 0017). Change them in `.env` with `BRIGHTFLOW_LIMIT_CONNECTIONS`, `BRIGHTFLOW_LIMIT_ACTIVE_WORKFLOWS` and `BRIGHTFLOW_LIMIT_MONTHLY_EXECUTIONS` (0 = unlimited), then `docker compose up -d`. The startup log line `Usage limits` shows the values in effect.
 
 ## Hosted operation (accounts and the admin console)
 

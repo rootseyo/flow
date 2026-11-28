@@ -77,6 +77,8 @@ Checked against Atlassian documentation on 2026-11-25. Recheck before release.
 | Polling management page, event history, API usage | ADD | | Done (basic) |
 | Full navigation (Executions, Connectors, Schedules, Templates, Administration…) | ADD | Only pages with working backends are added. Executions and System health are in place. | Partial |
 | Tailwind CSS, shadcn/ui, TanStack Query | REQUIRES_VERIFICATION | Listed in the revised stack but not used today; migrating the existing UI is a separate decision. | Open |
+| Per-workspace usage limits | ADD | Connections, active workflows, monthly executions (ADR 0017). Overrides per workspace open. | Done |
+| Database backup and restore | ADD | `scripts/backup-db.sh`, `scripts/restore-db.sh` (ADR 0017). Cron on the Pi and off-host copies open. | Partial |
 | OpenTelemetry | ADD | Not yet. | Open |
 | Corporate proxy and custom CA | ADD | `HTTPS_PROXY`/`NO_PROXY` with proxy credentials; the dialer permits only the configured proxy beyond public 443 addresses; `BRIGHTFLOW_CA_FILE` extends trust. Proxy authentication schemes other than Basic are not supported. | Done |
 | Docker build, two-container restart, ARM64/AMD64 images | KEEP | Docker daemon verification still pending from Phase 1. | Open |

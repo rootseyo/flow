@@ -157,5 +157,9 @@ test("build, validate, publish and run a workflow visually", async ({
   await expect(page.getByTestId("check-queue")).toContainText(
     /Workers online\s*Yes/,
   );
+  // Workspace usage counts this month's executions; the test server sets no limits.
+  await expect(page.getByTestId("workspace-usage")).toContainText(
+    /Executions this month\s*[1-9]\d* \(no limit\)/,
+  );
   expect(policyErrors).toEqual([]);
 });

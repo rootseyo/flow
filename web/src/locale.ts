@@ -333,6 +333,14 @@ const en = {
   system_health_sub:
     "Database, job queue, workers and integrations. Refreshes every 15 seconds.",
   checked_at: "Checked {{time}}",
+  usage_title: "Workspace usage",
+  usage_connections: "Connections",
+  usage_active_workflows: "Active workflows",
+  usage_monthly_executions: "Executions this month",
+  usage_of: "{{used}} of {{limit}}",
+  usage_unlimited: "{{used}} (no limit)",
+  usage_note:
+    "When the monthly limit is reached, events and scheduled runs are recorded as suppressed and not started.",
   health_ok: "Healthy",
   health_warning: "Needs attention",
   health_error: "Not working",
@@ -528,6 +536,12 @@ const en = {
     "Expression returning addresses separated by commas, or a list. Up to 20.",
   field_subject: "Subject",
   wrong_connection_type: "The selected connection is for another service.",
+  connection_limit_reached:
+    "This workspace has the maximum number of connections. Delete one to add another.",
+  active_workflow_limit_reached:
+    "This workspace has the maximum number of active workflows. Deactivate one first.",
+  execution_limit_reached:
+    "This workspace has used all executions for this month.",
   connection_not_authorized: "The connection is not authorized.",
   gmail_send_uncertain:
     "The email may or may not have been sent; it was not sent again.",
@@ -930,6 +944,14 @@ const ko: typeof en = {
   system_health_sub:
     "데이터베이스, 작업 큐, 워커, 연동 상태입니다. 15초마다 새로 고칩니다.",
   checked_at: "{{time}} 확인",
+  usage_title: "워크스페이스 사용량",
+  usage_connections: "연결",
+  usage_active_workflows: "활성 워크플로",
+  usage_monthly_executions: "이번 달 실행",
+  usage_of: "{{used}} / {{limit}}",
+  usage_unlimited: "{{used}} (제한 없음)",
+  usage_note:
+    "월간 한도에 도달하면 이벤트와 예약 실행은 보류로 기록되고 시작되지 않습니다.",
   health_ok: "정상",
   health_warning: "확인 필요",
   health_error: "동작 안 함",
@@ -1122,6 +1144,12 @@ const ko: typeof en = {
     "쉼표로 구분한 주소나 목록을 돌려주는 표현식입니다. 최대 20명입니다.",
   field_subject: "제목",
   wrong_connection_type: "선택한 연결이 다른 서비스의 연결입니다.",
+  connection_limit_reached:
+    "이 워크스페이스의 연결 수가 최대입니다. 연결을 하나 삭제한 뒤 추가하세요.",
+  active_workflow_limit_reached:
+    "이 워크스페이스의 활성 워크플로 수가 최대입니다. 먼저 하나를 비활성화하세요.",
+  execution_limit_reached:
+    "이 워크스페이스는 이번 달 실행 한도를 모두 사용했습니다.",
   connection_not_authorized: "연결이 승인되지 않았습니다.",
   gmail_send_uncertain:
     "메일이 보내졌는지 확인할 수 없습니다. 중복을 막기 위해 다시 보내지 않았습니다.",

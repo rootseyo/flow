@@ -17,6 +17,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/usage"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/BrightNetworks-kr/B-Flow/pkg/connector"
@@ -36,6 +37,8 @@ type Options struct {
 	// MaxPages limits one run; the rest is read on the next run.
 	MaxPages int
 	PageSize int
+	// Limits caps routed executions per workspace and month (ADR 0017).
+	Limits quota.Limits
 	// MinInterval is the shortest interval an administrator allows.
 	MinInterval time.Duration
 	// MaxBackoff caps the delay after repeated failures.
@@ -366,12 +369,18 @@ func (e *Engine) Route(ctx context.Context, client *river.Client[pgx.Tx], tx pgx
 			}
 			executionID, err := workflow.EnqueueEventTx(ctx, tx, client, workflow.EventExecution{
 				Workspace: sub.WorkspaceID, WorkflowID: sub.WorkflowID, Version: sub.Version,
-				RequestedBy: sub.ActivatedBy, EventID: event.ID, Input: input,
+				RequestedBy: sub.ActivatedBy, EventID: event.ID, Input: input, Limits: e.opts.Limits,
 			})
-			if err != nil {
+			var exceeded quota.Exceeded
+			switch {
+			case errors.As(err, &exceeded):
+				suppressed = "execution_limit"
+				slog.Warn("Monthly execution limit reached; event not delivered", "workspace", sub.WorkspaceID, "workflow", sub.WorkflowID)
+			case err != nil:
 				return err
+			default:
+				execution = pgUUID(executionID)
 			}
-			execution = pgUUID(executionID)
 		}
 		delivered, err := q.InsertEventDelivery(ctx, dbsql.InsertEventDeliveryParams{EventID: event.ID, WorkflowID: sub.WorkflowID, ExecutionID: execution, Suppressed: suppressed})
 		if err != nil {

@@ -28,6 +28,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/operator"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/schedule"
 	"github.com/BrightNetworks-kr/B-Flow/internal/server"
 	"github.com/BrightNetworks-kr/B-Flow/internal/system"
@@ -435,7 +436,7 @@ func TestAccountsAndOperator(t *testing.T) {
 	call(ops.URL, "POST", "/operator/v1/workspaces/"+me.WorkspaceID+"/suspend", "", operatorToken, map[string]string{"reason": "Unpaid invoice"}, 204, nil)
 	api("GET", "/api/v1/auth/me", alice, nil, 401, nil)
 	login("alice@example.test", "another long password", 403)
-	engine := schedule.New(p)
+	engine := schedule.New(p, quota.Limits{})
 	if n, err := engine.RunDue(ctx, inserter); err != nil || n != 0 {
 		t.Fatalf("suspended schedule ran: %d %v", n, err)
 	}

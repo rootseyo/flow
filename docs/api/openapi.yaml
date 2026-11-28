@@ -84,6 +84,7 @@ paths:
             schema: {$ref: '#/components/schemas/ConnectionInput'}
       responses:
         '201': {$ref: '#/components/responses/Connection'}
+        '403': {description: connection_limit_reached (the workspace has the maximum number of connections)}
   /api/v1/connections/{id}:
     parameters: [{$ref: '#/components/parameters/ConnectionId'}]
     get:
@@ -427,6 +428,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Execution'}
+        '403': {description: execution_limit_reached (the workspace used its monthly executions)}
         '404': {description: Version not found}
         '422': {description: Input is not a supported JSON object}
   /api/v1/auth/options:
@@ -621,6 +623,20 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/SystemHealth'}
+  /api/v1/workspace/usage:
+    get:
+      operationId: workspaceUsage
+      description: >-
+        Usage of the caller's workspace next to the installation's per-workspace limits (0 = unlimited).
+        Executions are counted per calendar month in the workspace time zone; events and schedule ticks
+        beyond the monthly limit are recorded as suppressed deliveries (execution_limit).
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Current usage and limits
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceUsage'}
   /api/v1/executions/{id}:
     parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
     get:
@@ -737,6 +753,7 @@ paths:
                 confirmHistorical: {type: boolean}
       responses:
         '200': {$ref: '#/components/responses/Activation'}
+        '403': {description: active_workflow_limit_reached (the workspace has the maximum number of active workflows)}
         '409': {description: confirmation_required}
         '422': {$ref: '#/components/responses/InvalidWorkflow'}
     delete:
@@ -1076,6 +1093,22 @@ components:
         createdAt: {type: string, format: date-time}
         startedAt: {type: string, format: date-time}
         finishedAt: {type: string, format: date-time}
+    UsageLimits:
+      type: object
+      description: Per-workspace maximums; 0 means unlimited.
+      required: [connections, activeWorkflows, monthlyExecutions]
+      properties:
+        connections: {type: integer, minimum: 0}
+        activeWorkflows: {type: integer, minimum: 0}
+        monthlyExecutions: {type: integer, minimum: 0}
+    WorkspaceUsage:
+      type: object
+      required: [limits, connections, activeWorkflows, monthlyExecutions]
+      properties:
+        limits: {$ref: '#/components/schemas/UsageLimits'}
+        connections: {type: integer, minimum: 0}
+        activeWorkflows: {type: integer, minimum: 0}
+        monthlyExecutions: {type: integer, minimum: 0, description: Executions started in the current month}
     SystemHealth:
       type: object
       required: [status, checkedAt, checks]

@@ -228,6 +228,7 @@ func (h workflowRoutes) executions(w http.ResponseWriter, r *http.Request) {
 func replyWorkflow(w http.ResponseWriter, r *http.Request, code int, value any, err error, missing string) {
 	var validation workflow.ValidationError
 	switch {
+	case exceeded(w, err):
 	case err == nil:
 		respond(w, code, value)
 	case errors.Is(err, pgx.ErrNoRows):

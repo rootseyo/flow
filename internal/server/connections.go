@@ -148,6 +148,7 @@ func replyJira(w http.ResponseWriter, r *http.Request, code int, value any, err 
 	var upstream *jira.UpstreamError
 	var db *pgconn.PgError
 	switch {
+	case exceeded(w, err):
 	case errors.Is(err, pgx.ErrNoRows):
 		problem(w, 404, "connection_not_found")
 	case errors.Is(err, connection.ErrConflict):
