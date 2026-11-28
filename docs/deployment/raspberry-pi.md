@@ -37,7 +37,7 @@ ssh -L 18080:127.0.0.1:18080 pi-local-server   # then browse http://localhost:18
 
 - nginx still denies non-GET requests to `/api/v1/setup`; the endpoint no longer exists (ADR 0015) and the rule can be removed.
 - `proxy_buffering off` and a 300 s read timeout keep execution Server-Sent Events flowing.
-- Sign-in throttling uses the client address from `CF-Connecting-IP`. nginx reaches the container from the Docker network gateway, so the header is trusted from `BRIGHTFLOW_TRUSTED_PROXIES` (Compose default `172.16.0.0/12,192.168.0.0/16`) as well as loopback. Check that the origin only accepts requests from Cloudflare; otherwise clients can set the header themselves (docs/security/review-2026-11-29.md).
+- Client addresses for sign-in throttling: the app server block trusts `CF-Connecting-IP` only from Cloudflare's ranges (`set_real_ip_from …; real_ip_header CF-Connecting-IP;`, list from https://www.cloudflare.com/ips/ fetched 2026-11-29) and passes the result as `X-Real-IP`, which `.env` names in `BRIGHTFLOW_CLIENT_IP_HEADER`. Requests that bypass Cloudflare keep their own address, so the header cannot be forged. nginx reaches the container from the Docker network gateway, which `BRIGHTFLOW_TRUSTED_PROXIES` (Compose default `172.16.0.0/12,192.168.0.0/16`) trusts. Refresh the Cloudflare list when it changes; a missing range only makes those visitors share Cloudflare's address.
 
 Change nginx with a dated backup, `sudo nginx -t`, then `sudo nginx -s reload`.
 
@@ -100,7 +100,7 @@ cd ~/work/brightflow && sh app/scripts/restore-db.sh backups/brightflow-<timesta
 COMPOSE_FILE=app/docker-compose.yml:app/deployments/docker/compose.jira.yml:app/deployments/docker/compose.hosted.yml
 BRIGHTFLOW_PUBLIC_URL=https://app.brightnetworks.kr
 BRIGHTFLOW_DEFAULT_TIMEZONE=Asia/Seoul
-BRIGHTFLOW_CLIENT_IP_HEADER=CF-Connecting-IP
+BRIGHTFLOW_CLIENT_IP_HEADER=X-Real-IP
 BRIGHTFLOW_OPERATOR_TOKEN_PATH=/home/<user>/work/brightflow/secrets/operator-token
 BRIGHTFLOW_OPERATOR_PORT=18081
 BRIGHTFLOW_SMTP_PASSWORD_PATH=/home/<user>/work/brightflow/secrets/smtp-password
