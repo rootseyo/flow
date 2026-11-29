@@ -2,7 +2,7 @@
 # Back up the BrightFlow database of a Compose installation.
 #
 # Run from the directory that holds the installation's .env (for example
-# ~/work/brightflow on the Raspberry Pi). Writes a pg_dump custom-format file
+# ~/services/brightflow on the Raspberry Pi). Writes a pg_dump custom-format file
 # to $BRIGHTFLOW_BACKUP_DIR (default ./backups), checks that pg_restore can
 # read it, and deletes dumps older than $BRIGHTFLOW_BACKUP_KEEP_DAYS (default 14).
 #

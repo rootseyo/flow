@@ -5,7 +5,7 @@ The MVP runs on a single Raspberry Pi (Debian 13, arm64, Docker 26 with Compose 
 ## Layout
 
 ```
-~/work/brightflow/
+~/services/brightflow/
 ├── .env                  # 0600; Compose project, files, port, key path
 ├── app/                  # `git archive HEAD` of this repository
 └── secrets/              # 0700
@@ -20,7 +20,7 @@ COMPOSE_FILE=app/docker-compose.yml:app/deployments/docker/compose.jira.yml
 BRIGHTFLOW_PORT=18080
 BRIGHTFLOW_WORKERS=4
 BRIGHTFLOW_SECURE_COOKIE=false
-BRIGHTFLOW_CREDENTIAL_KEY_PATH=/home/<user>/work/brightflow/secrets/credential-key
+BRIGHTFLOW_CREDENTIAL_KEY_PATH=/home/<user>/services/brightflow/secrets/credential-key
 ```
 
 The key file is mode 0644 so the container user (65532) can read the bind-mounted secret; the 0700 directory keeps other host users out. Losing the key makes stored Jira secrets unreadable: back it up together with the `brightflow_database` and `brightflow_credentials` volumes.
@@ -44,11 +44,11 @@ Change nginx with a dated backup, `sudo nginx -t`, then `sudo nginx -s reload`.
 ## First install
 
 ```
-ssh pi-local-server 'mkdir -p ~/work/brightflow/app ~/work/brightflow/secrets && chmod 700 ~/work/brightflow/secrets'
-git archive --format=tar HEAD | ssh pi-local-server 'tar -x -C ~/work/brightflow/app'
-ssh pi-local-server 'cd ~/work/brightflow && (umask 077; head -c 32 /dev/urandom | base64 > secrets/credential-key) && chmod 644 secrets/credential-key'
+ssh pi-local-server 'mkdir -p ~/services/brightflow/app ~/services/brightflow/secrets && chmod 700 ~/services/brightflow/secrets'
+git archive --format=tar HEAD | ssh pi-local-server 'tar -x -C ~/services/brightflow/app'
+ssh pi-local-server 'cd ~/services/brightflow && (umask 077; head -c 32 /dev/urandom | base64 > secrets/credential-key) && chmod 644 secrets/credential-key'
 # write .env as above, then:
-ssh pi-local-server 'cd ~/work/brightflow && docker compose build && docker compose up -d'
+ssh pi-local-server 'cd ~/services/brightflow && docker compose build && docker compose up -d'
 ```
 
 Create internal accounts with `create-account` (see README); customers sign up themselves.
@@ -56,24 +56,24 @@ Create internal accounts with `create-account` (see README); customers sign up t
 ## Update
 
 ```
-git archive --format=tar HEAD | ssh pi-local-server 'rm -rf ~/work/brightflow/app.new && mkdir ~/work/brightflow/app.new && tar -x -C ~/work/brightflow/app.new'
-ssh pi-local-server 'cd ~/work/brightflow && rm -rf app.old && mv app app.old && mv app.new app && docker compose build && docker compose up -d'
+git archive --format=tar HEAD | ssh pi-local-server 'rm -rf ~/services/brightflow/app.new && mkdir ~/services/brightflow/app.new && tar -x -C ~/services/brightflow/app.new'
+ssh pi-local-server 'cd ~/services/brightflow && rm -rf app.old && mv app app.old && mv app.new app && docker compose build && docker compose up -d'
 ```
 
 Migrations run on start. Roll back by restoring `app.old` and rebuilding; a schema rollback needs a database backup taken before the update: run `sh app/scripts/backup-db.sh` first.
 
 ## Backups
 
-`scripts/backup-db.sh` (ADR 0017) runs from `~/work/brightflow`, dumps the database through the `postgres` service into `backups/` (0600, custom format), checks the dump with `pg_restore --list` and deletes dumps older than 14 days (`BRIGHTFLOW_BACKUP_KEEP_DAYS`). Daily at 03:30 with the user's crontab (`crontab -e`):
+`scripts/backup-db.sh` (ADR 0017) runs from `~/services/brightflow`, dumps the database through the `postgres` service into `backups/` (0600, custom format), checks the dump with `pg_restore --list` and deletes dumps older than 14 days (`BRIGHTFLOW_BACKUP_KEEP_DAYS`). Daily at 03:30 with the user's crontab (`crontab -e`):
 
 ```
-30 3 * * * cd $HOME/work/brightflow && sh app/scripts/backup-db.sh >> backups/backup.log 2>&1
+30 3 * * * cd $HOME/services/brightflow && sh app/scripts/backup-db.sh >> backups/backup.log 2>&1
 ```
 
 Restore stops the application, replaces the database in one transaction and starts it again:
 
 ```
-cd ~/work/brightflow && sh app/scripts/restore-db.sh backups/brightflow-<timestamp>.dump --yes
+cd ~/services/brightflow && sh app/scripts/restore-db.sh backups/brightflow-<timestamp>.dump --yes
 ```
 
 - The dump holds connection secrets encrypted with `secrets/credential-key`, which is not in the dump. Keep a copy of the key apart from the dumps; a restore needs the same key.
@@ -89,9 +89,9 @@ cd ~/work/brightflow && sh app/scripts/restore-db.sh backups/brightflow-<timesta
 `app.brightnetworks.kr` runs as a SaaS (ADR 0015). In addition to the layout above:
 
 ```
-~/work/brightflow/secrets/operator-token         # 0644 in the 0700 directory; 48 random bytes
-~/work/brightflow/secrets/smtp-password          # empty if the relay needs none
-~/work/brightflow/secrets/google-client-secret   # empty while Google sign-in is off
+~/services/brightflow/secrets/operator-token         # 0644 in the 0700 directory; 48 random bytes
+~/services/brightflow/secrets/smtp-password          # empty if the relay needs none
+~/services/brightflow/secrets/google-client-secret   # empty while Google sign-in is off
 ```
 
 `.env` additions:
@@ -101,10 +101,10 @@ COMPOSE_FILE=app/docker-compose.yml:app/deployments/docker/compose.jira.yml:app/
 BRIGHTFLOW_PUBLIC_URL=https://app.brightnetworks.kr
 BRIGHTFLOW_DEFAULT_TIMEZONE=Asia/Seoul
 BRIGHTFLOW_CLIENT_IP_HEADER=X-Real-IP
-BRIGHTFLOW_OPERATOR_TOKEN_PATH=/home/<user>/work/brightflow/secrets/operator-token
+BRIGHTFLOW_OPERATOR_TOKEN_PATH=/home/<user>/services/brightflow/secrets/operator-token
 BRIGHTFLOW_OPERATOR_PORT=18081
-BRIGHTFLOW_SMTP_PASSWORD_PATH=/home/<user>/work/brightflow/secrets/smtp-password
-BRIGHTFLOW_GOOGLE_CLIENT_SECRET_PATH=/home/<user>/work/brightflow/secrets/google-client-secret
+BRIGHTFLOW_SMTP_PASSWORD_PATH=/home/<user>/services/brightflow/secrets/smtp-password
+BRIGHTFLOW_GOOGLE_CLIENT_SECRET_PATH=/home/<user>/services/brightflow/secrets/google-client-secret
 # Set when available; sign-up stays closed until the policies and SMTP or Google are configured.
 # BRIGHTFLOW_TERMS_URL / BRIGHTFLOW_PRIVACY_URL / BRIGHTFLOW_TERMS_VERSION / BRIGHTFLOW_PRIVACY_VERSION
 # BRIGHTFLOW_SMTP_HOST / BRIGHTFLOW_SMTP_PORT / BRIGHTFLOW_SMTP_USERNAME / BRIGHTFLOW_MAIL_FROM
