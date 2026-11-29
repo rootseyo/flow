@@ -21,8 +21,8 @@ SELECT id, (email_verified_at IS NOT NULL)::bool AS verified, (disabled_at IS NO
 FROM users WHERE email = $1;
 
 -- name: CreateEmailToken :exec
-INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at, password_hash)
-VALUES (@token_hash, @user_id, @purpose, @expires_at, sqlc.narg(password_hash));
+INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at, password_hash, new_email)
+VALUES (@token_hash, @user_id, @purpose, @expires_at, sqlc.narg(password_hash), sqlc.narg(new_email));
 
 -- name: RecentEmailTokens :one
 SELECT count(*)::int FROM email_tokens WHERE user_id = $1 AND purpose = $2 AND created_at > $3;
@@ -30,7 +30,7 @@ SELECT count(*)::int FROM email_tokens WHERE user_id = $1 AND purpose = $2 AND c
 -- name: ConsumeEmailToken :one
 UPDATE email_tokens SET used_at = now()
 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
-RETURNING user_id, password_hash;
+RETURNING user_id, password_hash, new_email;
 
 -- name: InvalidateEmailTokens :exec
 UPDATE email_tokens SET used_at = now() WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL;
@@ -106,3 +106,7 @@ WHERE id = $1;
 WITH identities AS (DELETE FROM user_identities i WHERE i.user_id = sqlc.arg(user_id)::uuid),
     tokens AS (DELETE FROM email_tokens t WHERE t.user_id = sqlc.arg(user_id)::uuid)
 DELETE FROM connection_authorizations c WHERE c.user_id = sqlc.arg(user_id)::uuid;
+
+-- name: ChangeAccountEmail :execrows
+-- Opening the link verified the new address.
+UPDATE users SET email = $2, email_verified_at = now() WHERE id = $1 AND deleted_at IS NULL AND disabled_at IS NULL;

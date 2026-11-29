@@ -482,6 +482,13 @@ paths:
       parameters: [{name: token, in: query, required: true, schema: {type: string}}]
       responses:
         '303': {description: Redirect}
+  /api/auth/email:
+    get:
+      operationId: confirmEmailChange
+      description: Opened from the link sent to the new address. Changes the address and redirects to /?account=email_changed, or to /?account_error=link_invalid|email_in_use.
+      parameters: [{name: token, in: query, required: true, schema: {type: string}}]
+      responses:
+        '303': {description: Redirect}
   /api/v1/auth/password-reset:
     post:
       operationId: requestPasswordReset
@@ -742,7 +749,8 @@ paths:
       description: >-
         Permanently deletes the account and every workspace it alone belongs to, with workflows, executions,
         connections, stored secrets and events. Password accounts confirm with the password, Google-only
-        accounts with their email address.
+        accounts with their email address. An account whose work remains in a workspace it left is anonymised
+        instead of deleted (ADR 0019).
       security: [{session: []}]
       requestBody:
         required: true
@@ -758,6 +766,59 @@ paths:
         '403': {description: wrong_password}
         '409': {description: shared_workspace (other members remain)}
         '422': {description: confirmation_mismatch}
+  /api/v1/account/email:
+    post:
+      operationId: requestEmailChange
+      description: >-
+        Emails a confirmation link to the new address (ADR 0020). The password confirms the request. An address
+        that belongs to another account gets no mail and the same response.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string}
+      responses:
+        '202': {description: Accepted}
+        '403': {description: wrong_password}
+        '409': {description: password_required (Google-only accounts set a password first)}
+        '422': {description: invalid_signup or same_email}
+        '503': {description: mail_unavailable}
+  /api/v1/account/google:
+    post:
+      operationId: linkGoogle
+      description: >-
+        Starts linking Google to the account. Sets the binding cookie; the page navigates to the returned URL. The
+        callback links only a verified Google address equal to the account's address and redirects to
+        /?account=google_linked or /?account_error=google_email_mismatch|google_in_use|google_already_linked|access_denied.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Google authorization URL
+          content:
+            application/json:
+              schema: {type: object, required: [url], properties: {url: {type: string}}}
+        '409': {description: google_already_linked}
+        '503': {description: google_unavailable}
+  /api/v1/account/google/unlink:
+    post:
+      operationId: unlinkGoogle
+      description: Removes the Google identity. The account must have a password, which confirms the request.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [password], properties: {password: {type: string}}}
+      responses:
+        '204': {description: Unlinked}
+        '403': {description: wrong_password}
+        '409': {description: password_required}
   /api/v1/executions:
     get:
       operationId: listExecutions

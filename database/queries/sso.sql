@@ -2,10 +2,11 @@
 -- the browser by a cookie nonce; rows are consumed once.
 
 -- name: CreatePendingLogin :exec
-INSERT INTO sso_logins (state_hash, binding_hash, verifier, nonce, accepted, expires_at) VALUES ($1, $2, $3, $4, $5, $6);
+INSERT INTO sso_logins (state_hash, binding_hash, verifier, nonce, accepted, expires_at, link_user_id)
+VALUES (@state_hash, @binding_hash, @verifier, @nonce, @accepted, @expires_at, sqlc.narg(link_user_id));
 
 -- name: ConsumePendingLogin :one
-DELETE FROM sso_logins WHERE state_hash = $1 AND expires_at > now() RETURNING binding_hash, verifier, nonce, accepted;
+DELETE FROM sso_logins WHERE state_hash = $1 AND expires_at > now() RETURNING binding_hash, verifier, nonce, accepted, link_user_id;
 
 -- name: CleanPendingLogins :exec
 DELETE FROM sso_logins WHERE expires_at <= now();
@@ -28,3 +29,9 @@ INSERT INTO workspaces (name, timezone, created_via) VALUES ($1, $2, $3) RETURNI
 
 -- name: AuditUser :exec
 INSERT INTO audit_logs (workspace_id, actor_id, action) VALUES ($1, $2, $3);
+
+-- name: GoogleIdentityOf :one
+SELECT subject FROM user_identities WHERE user_id = $1 AND provider = 'google';
+
+-- name: DeleteGoogleIdentity :execrows
+DELETE FROM user_identities WHERE user_id = $1 AND provider = 'google';

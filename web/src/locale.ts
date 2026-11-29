@@ -464,6 +464,31 @@ const en = {
   delete_account: "Delete account",
   delete_account_hint:
     "Permanently deletes your account and your workspace, including workflows, run history, Jira connections and stored credentials. Workflows you published in workspaces you left stay there without your name or email. This cannot be undone.",
+  google_linked_hint: "You can sign in with Google.",
+  unlink_google: "Disconnect Google",
+  google_unlinked: "Google is disconnected. Sign in with your password.",
+  link_google_hint:
+    "Connect the Google account for {{email}} to sign in with Google as well. Other Google addresses cannot be connected.",
+  link_google: "Connect Google",
+  google_linked: "Google is connected. You can now sign in with Google.",
+  google_email_mismatch:
+    "That Google account uses a different email address. Connect the Google account with your BrightFlow address.",
+  google_in_use:
+    "That Google account already belongs to another BrightFlow account.",
+  google_already_linked: "A Google account is already connected.",
+  email_address: "Email address",
+  new_email: "New email address",
+  email_change_hint:
+    "We send a confirmation link to the new address. Your address changes when you open it.",
+  change_email: "Change email",
+  check_new_email:
+    "If the address can be used, a confirmation link is on its way to it. Open it within 24 hours.",
+  email_changed: "Your email address is changed.",
+  email_change_unavailable: "Changing the email address is not available yet.",
+  email_change_needs_password:
+    "Set a password first to change your email address.",
+  password_required: "Set a password first.",
+  same_email: "That is already your email address.",
   shared_workspace:
     "Other members still use your workspace. Remove them or hand it over before deleting your account.",
   members: "Members",
@@ -1121,6 +1146,31 @@ const ko: typeof en = {
   delete_account: "계정 삭제",
   delete_account_hint:
     "계정과 워크스페이스를 영구 삭제합니다. 워크플로, 실행 기록, Jira 연결과 저장된 인증 정보가 모두 삭제되며 되돌릴 수 없습니다. 나간 워크스페이스에 게시한 워크플로는 이름과 이메일 없이 그곳에 남습니다.",
+  google_linked_hint: "Google로 로그인할 수 있습니다.",
+  unlink_google: "Google 연결 해제",
+  google_unlinked: "Google 연결을 해제했습니다. 비밀번호로 로그인하세요.",
+  link_google_hint:
+    "{{email}} 주소의 Google 계정을 연결하면 Google로도 로그인할 수 있습니다. 다른 주소의 Google 계정은 연결할 수 없습니다.",
+  link_google: "Google 연결",
+  google_linked: "Google을 연결했습니다. 이제 Google로도 로그인할 수 있습니다.",
+  google_email_mismatch:
+    "그 Google 계정은 다른 이메일 주소를 씁니다. BrightFlow 주소와 같은 Google 계정을 연결하세요.",
+  google_in_use:
+    "그 Google 계정은 이미 다른 BrightFlow 계정에 연결되어 있습니다.",
+  google_already_linked: "이미 Google 계정이 연결되어 있습니다.",
+  email_address: "이메일 주소",
+  new_email: "새 이메일 주소",
+  email_change_hint:
+    "새 주소로 확인 링크를 보냅니다. 링크를 열면 주소가 바뀝니다.",
+  change_email: "이메일 변경",
+  check_new_email:
+    "사용할 수 있는 주소라면 확인 링크를 보냈습니다. 24시간 안에 여세요.",
+  email_changed: "이메일 주소를 바꿨습니다.",
+  email_change_unavailable: "아직 이메일 주소를 바꿀 수 없습니다.",
+  email_change_needs_password:
+    "이메일 주소를 바꾸려면 먼저 비밀번호를 설정하세요.",
+  password_required: "먼저 비밀번호를 설정하세요.",
+  same_email: "이미 사용 중인 내 이메일 주소입니다.",
   shared_workspace:
     "다른 구성원이 아직 워크스페이스를 쓰고 있습니다. 구성원을 정리하거나 넘긴 뒤 계정을 삭제하세요.",
   members: "구성원",

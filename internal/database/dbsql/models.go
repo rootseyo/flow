@@ -91,6 +91,7 @@ type EmailToken struct {
 	ExpiresAt    pgtype.Timestamptz
 	UsedAt       pgtype.Timestamptz
 	PasswordHash pgtype.Text
+	NewEmail     pgtype.Text
 }
 
 type EventDelivery struct {
@@ -215,6 +216,7 @@ type SsoLogin struct {
 	ExpiresAt   pgtype.Timestamptz
 	Nonce       string
 	Accepted    bool
+	LinkUserID  pgtype.UUID
 }
 
 type SystemSetting struct {

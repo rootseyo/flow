@@ -54,6 +54,24 @@ func (q *Queries) AnonymizeAccount(ctx context.Context, id string) error {
 	return err
 }
 
+const changeAccountEmail = `-- name: ChangeAccountEmail :execrows
+UPDATE users SET email = $2, email_verified_at = now() WHERE id = $1 AND deleted_at IS NULL AND disabled_at IS NULL
+`
+
+type ChangeAccountEmailParams struct {
+	ID    string
+	Email string
+}
+
+// Opening the link verified the new address.
+func (q *Queries) ChangeAccountEmail(ctx context.Context, arg ChangeAccountEmailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, changeAccountEmail, arg.ID, arg.Email)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cleanEmailTokens = `-- name: CleanEmailTokens :exec
 DELETE FROM email_tokens WHERE expires_at < now() - interval '7 days'
 `
@@ -66,7 +84,7 @@ func (q *Queries) CleanEmailTokens(ctx context.Context) error {
 const consumeEmailToken = `-- name: ConsumeEmailToken :one
 UPDATE email_tokens SET used_at = now()
 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
-RETURNING user_id, password_hash
+RETURNING user_id, password_hash, new_email
 `
 
 type ConsumeEmailTokenParams struct {
@@ -77,12 +95,13 @@ type ConsumeEmailTokenParams struct {
 type ConsumeEmailTokenRow struct {
 	UserID       string
 	PasswordHash pgtype.Text
+	NewEmail     pgtype.Text
 }
 
 func (q *Queries) ConsumeEmailToken(ctx context.Context, arg ConsumeEmailTokenParams) (ConsumeEmailTokenRow, error) {
 	row := q.db.QueryRow(ctx, consumeEmailToken, arg.TokenHash, arg.Purpose)
 	var i ConsumeEmailTokenRow
-	err := row.Scan(&i.UserID, &i.PasswordHash)
+	err := row.Scan(&i.UserID, &i.PasswordHash, &i.NewEmail)
 	return i, err
 }
 
@@ -116,8 +135,8 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (s
 }
 
 const createEmailToken = `-- name: CreateEmailToken :exec
-INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at, password_hash)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO email_tokens (token_hash, user_id, purpose, expires_at, password_hash, new_email)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type CreateEmailTokenParams struct {
@@ -126,6 +145,7 @@ type CreateEmailTokenParams struct {
 	Purpose      string
 	ExpiresAt    pgtype.Timestamptz
 	PasswordHash pgtype.Text
+	NewEmail     pgtype.Text
 }
 
 func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenParams) error {
@@ -135,6 +155,7 @@ func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenPara
 		arg.Purpose,
 		arg.ExpiresAt,
 		arg.PasswordHash,
+		arg.NewEmail,
 	)
 	return err
 }

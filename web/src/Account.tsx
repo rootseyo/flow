@@ -5,26 +5,38 @@ import { ApiError, request } from "./api/client";
 import type { components } from "./api/schema";
 
 type AccountData = components["schemas"]["Account"];
+type Options = components["schemas"]["AuthOptions"];
 
-/** Profile, password and account deletion. */
+/** What a Google link or an email change link returned with (/?account=…). */
+export type AccountReturn = { notice?: string; error?: string };
+
+/** Profile, sign-in methods, email address, password and account deletion. */
 export function Account({
   lang,
   back,
   onDeleted,
+  returned,
 }: {
   lang: string;
   back: () => void;
   onDeleted: () => void;
+  returned?: AccountReturn;
 }) {
   const t = i18n.getFixedT(lang);
   const [account, setAccount] = useState<AccountData | null>(null);
+  const [options, setOptions] = useState<Options | null>(null);
   const [name, setName] = useState("");
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
+  const [unlinkPassword, setUnlinkPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const known = (key?: string) =>
+    key && i18n.exists(key) ? key : key ? "failed" : "";
+  const [error, setError] = useState(known(returned?.error));
+  const [notice, setNotice] = useState(known(returned?.notice));
   const [busy, setBusy] = useState(false);
 
   async function load() {
@@ -34,6 +46,9 @@ export function Account({
   }
   useEffect(() => {
     load().catch(() => setError("failed"));
+    request<Options>("auth/options")
+      .then(setOptions)
+      .catch(() => setOptions(null));
   }, []);
   async function run(job: () => Promise<void>, done?: string) {
     setBusy(true);
@@ -105,6 +120,111 @@ export function Account({
               </button>
             </div>
           </form>
+          {(account.google || options?.google) && (
+            <section className="panel" data-testid="google-link">
+              <h2>Google</h2>
+              {account.google ? (
+                <>
+                  <p className="hint">{t("google_linked_hint")}</p>
+                  {account.hasPassword && (
+                    <form
+                      onSubmit={submit(async () => {
+                        await request("account/google/unlink", "POST", {
+                          password: unlinkPassword,
+                        });
+                        setUnlinkPassword("");
+                        await load();
+                      }, "google_unlinked")}
+                    >
+                      <label>
+                        {t("current_password")}
+                        <input
+                          type="password"
+                          required
+                          autoComplete="current-password"
+                          value={unlinkPassword}
+                          onChange={(e) => setUnlinkPassword(e.target.value)}
+                        />
+                      </label>
+                      <div className="actions">
+                        <button className="secondary" disabled={busy}>
+                          {t("unlink_google")}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="hint">
+                    {t("link_google_hint", { email: account.email })}
+                  </p>
+                  <div className="actions">
+                    <button
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          const { url } = await request<{ url: string }>(
+                            "account/google",
+                            "POST",
+                          );
+                          window.location.assign(url);
+                        })
+                      }
+                    >
+                      {t("link_google")}
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+          <section className="panel" data-testid="email-change">
+            <h2>{t("email_address")}</h2>
+            {!options?.passwordReset ? (
+              <p className="hint">{t("email_change_unavailable")}</p>
+            ) : !account.hasPassword ? (
+              <p className="hint">{t("email_change_needs_password")}</p>
+            ) : (
+              <form
+                onSubmit={submit(async () => {
+                  await request("account/email", "POST", {
+                    email: newEmail,
+                    password: emailPassword,
+                  });
+                  setEmailPassword("");
+                }, "check_new_email")}
+              >
+                <label>
+                  {t("new_email")}
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("current_password")}
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={emailPassword}
+                    onChange={(e) => setEmailPassword(e.target.value)}
+                  />
+                </label>
+                <small className="hint">{t("email_change_hint")}</small>
+                <div className="actions">
+                  <button className="primary" disabled={busy}>
+                    {t("change_email")}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
           <section className="panel">
             <h2>{t("password")}</h2>
             {account.hasPassword ? (

@@ -35,7 +35,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | internal/workflow | DSL, registry, CEL, versions, drafts, execution worker |
 | internal/usage | API request metrics and error-to-status mapping |
 | internal/quota | Per-workspace usage limits: connections, active workflows, monthly executions (ADR 0017) |
-| internal/accounts | Accounts: email sign-up and verification, password reset, Google sign-in, account settings and deletion, workspace members and invitations (ADR 0018); SMTP mailer |
+| internal/accounts | Accounts: email sign-up and verification, password reset, Google sign-in, account settings and deletion (anonymisation, ADR 0019), Google linking and email change (ADR 0020), workspace members and invitations (ADR 0018); SMTP mailer |
 | internal/operator | Operator API for the Bright admin console (separate listener, bearer token) |
 | internal/system | Read-only health checks (database, River queue and leader, executions, polling, schedules, connections) |
 | internal/server | HTTP API and SSE |

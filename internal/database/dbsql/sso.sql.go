@@ -36,7 +36,7 @@ func (q *Queries) CleanPendingLogins(ctx context.Context) error {
 }
 
 const consumePendingLogin = `-- name: ConsumePendingLogin :one
-DELETE FROM sso_logins WHERE state_hash = $1 AND expires_at > now() RETURNING binding_hash, verifier, nonce, accepted
+DELETE FROM sso_logins WHERE state_hash = $1 AND expires_at > now() RETURNING binding_hash, verifier, nonce, accepted, link_user_id
 `
 
 type ConsumePendingLoginRow struct {
@@ -44,6 +44,7 @@ type ConsumePendingLoginRow struct {
 	Verifier    string
 	Nonce       string
 	Accepted    bool
+	LinkUserID  pgtype.UUID
 }
 
 func (q *Queries) ConsumePendingLogin(ctx context.Context, stateHash []byte) (ConsumePendingLoginRow, error) {
@@ -54,13 +55,15 @@ func (q *Queries) ConsumePendingLogin(ctx context.Context, stateHash []byte) (Co
 		&i.Verifier,
 		&i.Nonce,
 		&i.Accepted,
+		&i.LinkUserID,
 	)
 	return i, err
 }
 
 const createPendingLogin = `-- name: CreatePendingLogin :exec
 
-INSERT INTO sso_logins (state_hash, binding_hash, verifier, nonce, accepted, expires_at) VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO sso_logins (state_hash, binding_hash, verifier, nonce, accepted, expires_at, link_user_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type CreatePendingLoginParams struct {
@@ -70,6 +73,7 @@ type CreatePendingLoginParams struct {
 	Nonce       string
 	Accepted    bool
 	ExpiresAt   pgtype.Timestamptz
+	LinkUserID  pgtype.UUID
 }
 
 // Pending OAuth sign-ins (Google). The state is looked up by hash and bound to
@@ -82,6 +86,7 @@ func (q *Queries) CreatePendingLogin(ctx context.Context, arg CreatePendingLogin
 		arg.Nonce,
 		arg.Accepted,
 		arg.ExpiresAt,
+		arg.LinkUserID,
 	)
 	return err
 }
@@ -101,6 +106,18 @@ func (q *Queries) CreateSignupWorkspace(ctx context.Context, arg CreateSignupWor
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const deleteGoogleIdentity = `-- name: DeleteGoogleIdentity :execrows
+DELETE FROM user_identities WHERE user_id = $1 AND provider = 'google'
+`
+
+func (q *Queries) DeleteGoogleIdentity(ctx context.Context, userID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteGoogleIdentity, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const findIdentity = `-- name: FindIdentity :one
@@ -142,6 +159,17 @@ func (q *Queries) FindMembership(ctx context.Context, userID string) (FindMember
 	var i FindMembershipRow
 	err := row.Scan(&i.WorkspaceID, &i.Suspended)
 	return i, err
+}
+
+const googleIdentityOf = `-- name: GoogleIdentityOf :one
+SELECT subject FROM user_identities WHERE user_id = $1 AND provider = 'google'
+`
+
+func (q *Queries) GoogleIdentityOf(ctx context.Context, userID string) (string, error) {
+	row := q.db.QueryRow(ctx, googleIdentityOf, userID)
+	var subject string
+	err := row.Scan(&subject)
+	return subject, err
 }
 
 const insertIdentity = `-- name: InsertIdentity :execrows

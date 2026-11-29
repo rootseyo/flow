@@ -16,7 +16,7 @@ import {
   Users,
 } from "lucide-react";
 import i18n from "./locale";
-import { Account } from "./Account";
+import { Account, type AccountReturn } from "./Account";
 import { Auth } from "./Auth";
 import { Connections } from "./Connections";
 import { EventSources } from "./EventSources";
@@ -70,6 +70,7 @@ export function App() {
   );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [accountReturn, setAccountReturn] = useState<AccountReturn>();
   const [returned, setReturned] = useState<
     { id?: string; error?: string } | undefined
   >();
@@ -105,6 +106,18 @@ export function App() {
       if (params.get("verified")) {
         setNotice("email_verified");
         window.history.replaceState(null, "", "/");
+      }
+      // Linking Google and the email change link return with ?account= or ?account_error=.
+      const result = params.get("account");
+      const refused = params.get("account_error");
+      if (result || refused) {
+        setAccountReturn({
+          notice: result ?? undefined,
+          error: refused ?? undefined,
+        });
+        window.history.replaceState(null, "", "/");
+        setPage("account");
+        return;
       }
       // A connection authorization returns with ?connection= or ?connection_error=.
       const connection = params.get("connection");
@@ -157,6 +170,10 @@ export function App() {
     { page: "account", name: "account_settings", icon: UserRound },
   ] as const;
   const home = () => setPage("home");
+  // The account page shows what a returning link reported only once.
+  useEffect(() => {
+    if (page !== "account") setAccountReturn(undefined);
+  }, [page]);
   return (
     <div className="shell">
       <aside>
@@ -299,6 +316,7 @@ export function App() {
             <Account
               lang={lang}
               back={home}
+              returned={accountReturn}
               onDeleted={() => {
                 setIdentity(null);
                 setPage("auth");

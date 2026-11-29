@@ -14,7 +14,7 @@ async function link(request: APIRequestContext, to: string, previous = "") {
   throw new Error("no email for " + to);
 }
 
-test("sign up by email, confirm, reset the password and delete the account", async ({
+test("sign up by email, confirm, reset the password, change the email and delete the account", async ({
   page,
   request,
 }) => {
@@ -84,13 +84,32 @@ test("sign up by email, confirm, reset the password and delete the account", asy
     .getByRole("button", { name: "Account" })
     .click();
   await expect(page.getByRole("heading", { name: email })).toBeVisible();
+
+  // Email change: the address changes only when the link sent to it is opened.
+  const changed = `changed-${randomUUID().slice(0, 8)}@example.test`;
+  const emailPanel = page.getByTestId("email-change");
+  await emailPanel.getByLabel("New email address").fill(changed);
+  await emailPanel.getByLabel("Current password").fill(next);
+  await page.getByRole("button", { name: "Change email" }).click();
+  await expect(page.getByRole("status")).toContainText("confirmation link");
+  await expect(page.getByRole("heading", { name: email })).toBeVisible();
+  await page.goto(await link(request, changed));
+  await expect(page.getByRole("status")).toContainText(
+    "email address is changed",
+  );
+  await expect(page.getByRole("heading", { name: changed })).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("account.png"),
+    fullPage: true,
+  });
+
   await page.getByRole("button", { name: "Delete account" }).click();
   await page.getByLabel("Enter your password to confirm").fill(next);
   await page.getByRole("button", { name: "Delete permanently" }).click();
   await expect(
     page.getByRole("heading", { name: "Sign in to BrightFlow" }),
   ).toBeVisible();
-  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Email address").fill(changed);
   await page.getByLabel("Password", { exact: true }).fill(next);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("incorrect");

@@ -2,7 +2,6 @@ package accounts
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -17,6 +16,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // GoogleProvider is the user_identities.provider value for Google subjects.
@@ -30,27 +30,10 @@ func (s *Service) GoogleCallback() string { return s.cfg.PublicURL + "/api/auth/
 // and the browser binding nonce (set as an HttpOnly cookie). accepted records
 // that the terms box was ticked; it is needed only to create a new account.
 func (s *Service) BeginGoogle(ctx context.Context, accepted bool) (string, string, error) {
-	g := s.cfg.Google
-	if g == nil {
+	if s.cfg.Google == nil {
 		return "", "", ErrFailed
 	}
-	state, verifier, nonce, binding := random(), random(), random(), random()
-	q := dbsql.New(s.pool)
-	_ = q.CleanPendingLogins(ctx)
-	if err := q.CreatePendingLogin(ctx, dbsql.CreatePendingLoginParams{
-		StateHash: digest(state), BindingHash: digest(binding), Verifier: verifier, Nonce: nonce,
-		Accepted: accepted, ExpiresAt: ts(time.Now().Add(pendingLifetime)),
-	}); err != nil {
-		return "", "", err
-	}
-	challenge := sha256.Sum256([]byte(verifier))
-	query := url.Values{
-		"client_id": {g.ClientID}, "redirect_uri": {s.GoogleCallback()}, "response_type": {"code"},
-		"scope": {"openid email profile"}, "state": {state}, "nonce": {nonce},
-		"code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"},
-		"prompt": {"select_account"},
-	}
-	return g.AuthURL + "?" + query.Encode(), binding, nil
+	return s.beginGoogle(ctx, accepted, pgtype.UUID{})
 }
 
 // claims are the ID token fields BrightFlow relies on.
@@ -65,45 +48,53 @@ type claims struct {
 	Expiry        int64  `json:"exp"`
 }
 
-// CompleteGoogle validates the callback, exchanges the code and returns a session token.
-func (s *Service) CompleteGoogle(ctx context.Context, query url.Values, binding string) (string, error) {
+// CompleteGoogle validates the callback and exchanges the code. A sign-in
+// returns a session token; an authorization started by BeginGoogleLink links
+// the subject to that account and returns linked=true and no token.
+func (s *Service) CompleteGoogle(ctx context.Context, query url.Values, binding string) (string, bool, error) {
 	g := s.cfg.Google
 	state := query.Get("state")
 	if g == nil || state == "" || binding == "" {
-		return "", ErrFailed
+		return "", false, ErrFailed
 	}
 	pending, err := dbsql.New(s.pool).ConsumePendingLogin(ctx, digest(state))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrFailed
+		return "", false, ErrFailed
 	}
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if subtle.ConstantTimeCompare(pending.BindingHash, digest(binding)) != 1 {
-		return "", ErrFailed
+		return "", false, ErrFailed
 	}
+	// From here on, errors of a link attempt are shown in account settings.
+	link := pending.LinkUserID.Valid
 	if query.Get("error") == "access_denied" {
-		return "", ErrDenied
+		return "", link, ErrDenied
 	}
 	code := query.Get("code")
 	if code == "" {
-		return "", ErrFailed
+		return "", link, ErrFailed
 	}
 	c, err := s.exchange(ctx, code, pending.Verifier)
 	if err != nil {
-		return "", err
+		return "", link, err
 	}
 	// The ID token comes straight from Google's token endpoint over TLS, so its
 	// signature need not be checked (OpenID Connect Core 3.1.3.7); the claims are.
 	if (c.Issuer != "https://accounts.google.com" && c.Issuer != "accounts.google.com") || c.Audience != g.ClientID ||
 		time.Unix(c.Expiry, 0).Before(time.Now()) || c.Subject == "" || len(c.Subject) > 255 ||
 		subtle.ConstantTimeCompare([]byte(c.Nonce), []byte(pending.Nonce)) != 1 {
-		return "", fmt.Errorf("%w: invalid ID token claims", ErrFailed)
+		return "", link, fmt.Errorf("%w: invalid ID token claims", ErrFailed)
 	}
 	if !c.EmailVerified || NormalizeEmail(c.Email) == "" {
-		return "", fmt.Errorf("%w: Google account has no verified email", ErrFailed)
+		return "", link, fmt.Errorf("%w: Google account has no verified email", ErrFailed)
 	}
-	return s.signInGoogle(ctx, c, pending.Accepted)
+	if link {
+		return "", true, s.linkGoogle(ctx, pending.LinkUserID.String(), c)
+	}
+	token, err := s.signInGoogle(ctx, c, pending.Accepted)
+	return token, false, err
 }
 
 func (s *Service) exchange(ctx context.Context, code, verifier string) (claims, error) {
