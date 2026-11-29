@@ -58,9 +58,11 @@ def run():
             compose("restart")
             for attempt in range(60):
                 try:
+                    # The ephemeral host port can change on restart.
+                    origin = "http://" + compose("port", "brightflow", "8080", capture=True).strip()
                     request("/readyz", 200)
                     break
-                except (OSError, RuntimeError):
+                except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError):
                     if attempt == 59:
                         raise
                     time.sleep(1)

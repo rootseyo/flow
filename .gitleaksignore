@@ -1,0 +1,3 @@
+# Test fixtures, not credentials (checked 2026-11-29, docs/security/scan-2026-11-29.md).
+f3211f9da72f03854d6d0b116c3d09a9a4f7a9ad:tests/accounts_test.go:generic-api-key:117
+e9676365a2111ab79adc20a57205cf05f57fad2d:tests/polling_test.go:generic-api-key:417

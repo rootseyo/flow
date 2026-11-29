@@ -136,7 +136,8 @@ Hosted operation readiness (backlog 2026-11-28, see IMPLEMENTATION_PLAN.md)
 Operations
 - [x] Corporate proxy (CONNECT with Basic credentials, NO_PROXY) and custom CA support; verified against a local authenticating proxy and a TLS server with a private CA; untrusted certificates and non-proxy private addresses stay rejected.
 - [x] ARM64 image built and run by a Docker daemon (Raspberry Pi, Debian 13, Docker 26.1): both containers healthy, `/readyz` 200 before and after `docker compose restart`, non-root user, read-only root filesystem, all capabilities dropped; 24.5 MB image. This found and fixed two defects: a clean `npm ci` failed on an openapi-typescript peer conflict hidden by a local `legacy-peer-deps` setting, and `start-db.sh` leaked `umask 077` into the PostgreSQL entrypoint so the first start could not create PGDATA. See docs/deployment/raspberry-pi.md.
-- [ ] Docker daemon verification still open: AMD64 image, image layer and secret scan, restart with data and a polling workload.
+- [x] Image layer, dependency and secret scan (docs/security/scan-2026-11-29.md): application image clean; PostgreSQL pinned to 18.7-alpine, remaining libxml2 and gosu findings assessed as unreachable; test fixtures in `.gitleaksignore`. `make compose-test` passed locally (Docker 29.9) after fixing the port lookup after restart.
+- [ ] Docker daemon verification still open: AMD64 image, restart with data and a polling workload.
 
 ### Verification record
 
