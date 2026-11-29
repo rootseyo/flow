@@ -244,6 +244,9 @@ func TestMembersAndInvitations(t *testing.T) {
 	if me(bob).Role != "Administrator" {
 		t.Fatal("role change must apply to the existing session")
 	}
+	// Bob's work stays in the team after he leaves; see the account deletion at the end.
+	expect(send("POST", "workflows", bob, map[string]any{"name": "Bob's flow", "definition": json.RawMessage(
+		`{"schemaVersion":1,"nodes":[{"id":"tick","type":"core.schedule","config":{"cron":"*/5 * * * *"}}],"edges":[]}`)}), 201, "")
 	expect(send("PUT", "members/"+aliceID, alice, map[string]string{"role": "Editor"}), 204, "")
 	expect(send("PUT", "members/00000000-0000-0000-0000-000000000000", bob, map[string]string{"role": "Viewer"}), 404, "member_not_found")
 
@@ -268,4 +271,19 @@ func TestMembersAndInvitations(t *testing.T) {
 	// Carol, who left a shared workspace, can still delete her account.
 	carol = login("carol@example.test")
 	expect(send("POST", "account/delete", carol, map[string]string{"password": password}), 204, "")
+
+	// Bob published a workflow in the team he left: the account is anonymised,
+	// not deleted, and the workflow keeps its history.
+	bob = login("bob@example.test")
+	expect(send("POST", "account/delete", bob, map[string]string{"password": password}), 204, "")
+	expect(send("GET", "auth/me", bob, nil), 401, "")
+	if scalar(`SELECT count(*) FROM users WHERE email LIKE '%bob%'`) != 0 ||
+		scalar(`SELECT count(*) FROM users WHERE id = $1 AND deleted_at IS NOT NULL AND password_hash IS NULL AND name = ''
+			AND email = 'deleted-' || id || '@deleted.invalid'`, bobID) != 1 ||
+		scalar(`SELECT count(*) FROM user_identities WHERE user_id = $1`, bobID)+scalar(`SELECT count(*) FROM workspace_members WHERE user_id = $1`, bobID) != 0 ||
+		scalar(`SELECT count(*) FROM workflow_versions v JOIN workflows w ON w.id = v.workflow_id WHERE w.workspace_id = $1 AND v.published_by = $2`, team, bobID) != 1 {
+		t.Fatal("account with shared history is not anonymised")
+	}
+	// The address is free again.
+	expect(send("POST", "invitations", alice, map[string]string{"email": "bob@example.test", "role": "Viewer"}), 201, "")
 }

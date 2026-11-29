@@ -5,10 +5,10 @@
 SELECT
     (SELECT count(*) FROM workspaces)::int AS workspaces,
     (SELECT count(*) FROM workspaces WHERE suspended_at IS NOT NULL)::int AS suspended_workspaces,
-    (SELECT count(*) FROM users)::int AS users,
-    (SELECT count(*) FROM users WHERE disabled_at IS NOT NULL)::int AS disabled_users,
+    (SELECT count(*) FROM users WHERE deleted_at IS NULL)::int AS users,
+    (SELECT count(*) FROM users WHERE disabled_at IS NOT NULL AND deleted_at IS NULL)::int AS disabled_users,
     (SELECT count(*) FROM user_identities WHERE provider = 'google')::int AS google_users,
-    (SELECT count(*) FROM users WHERE email_verified_at IS NULL)::int AS unverified_users,
+    (SELECT count(*) FROM users WHERE email_verified_at IS NULL AND deleted_at IS NULL)::int AS unverified_users,
     (SELECT count(*) FROM users WHERE last_login_at > sqlc.arg(active_since)::timestamptz)::int AS active_users,
     (SELECT count(*) FROM workflows)::int AS workflows,
     ((SELECT count(*) FROM polling_subscriptions) + (SELECT count(*) FROM schedule_subscriptions))::int AS active_triggers;
@@ -80,7 +80,7 @@ DELETE FROM sessions WHERE workspace_id = $1;
 
 -- name: SetUserDisabled :execrows
 UPDATE users SET disabled_at = CASE WHEN sqlc.arg(disabled)::bool THEN coalesce(disabled_at, now()) ELSE NULL END
-WHERE id = $1;
+WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: RevokeUserSessions :exec
 DELETE FROM sessions WHERE user_id = $1;

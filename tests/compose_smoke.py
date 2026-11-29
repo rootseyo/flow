@@ -44,11 +44,13 @@ def run():
             compose("up", "--build", "-d", "--wait", "--wait-timeout", "120")
             origin = "http://" + compose("port", "brightflow", "8080", capture=True).strip()
             assert b"/assets/" in request("/", 200)
-            assert not json.loads(request("/api/v1/setup", 200))["configured"]
             login = {"email": "admin@example.test", "password": secrets.token_urlsafe(32)}
-            setup = {**login, "workspace": "Compose test", "timezone": "UTC"}
-            request("/api/v1/setup", 201, setup)
-            request("/api/v1/setup", 409, setup)
+            request("/api/v1/auth/login", 401, login)
+            # Accounts are created by sign-up or, for internal accounts, by the CLI.
+            subprocess.run(base + ["exec", "-T", "-e", "BRIGHTFLOW_NEW_EMAIL=" + login["email"],
+                                   "-e", "BRIGHTFLOW_NEW_WORKSPACE=Compose test", "brightflow",
+                                   "/brightflow", "create-account"],
+                           cwd=ROOT, env=env, text=True, check=True, input=login["password"] + "\n")
             request("/api/v1/auth/login", 204, login)
             before = json.loads(request("/api/v1/auth/me", 200))
             assert before["role"] == "Administrator"
@@ -67,7 +69,7 @@ def run():
             request("/api/v1/auth/me", 401)
             request("/api/v1/auth/login", 204, login)
             assert json.loads(request("/api/v1/auth/me", 200)) == before
-            print("Compose setup, authentication and restart persistence passed.")
+            print("Compose account creation, authentication and restart persistence passed.")
         finally:
             compose("down", "--volumes", "--rmi", "local")
 

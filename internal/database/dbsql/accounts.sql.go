@@ -41,6 +41,19 @@ func (q *Queries) AccountWorkspaces(ctx context.Context, userID string) ([]Accou
 	return items, nil
 }
 
+const anonymizeAccount = `-- name: AnonymizeAccount :exec
+UPDATE users SET email = 'deleted-' || id::text || '@deleted.invalid', name = '', password_hash = NULL,
+    email_verified_at = NULL, last_login_at = NULL, disabled_at = coalesce(disabled_at, now()), deleted_at = now()
+WHERE id = $1
+`
+
+// The row stays because shared records reference it; nothing personal remains,
+// and with no password, identity or membership the account cannot sign in.
+func (q *Queries) AnonymizeAccount(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, anonymizeAccount, id)
+	return err
+}
+
 const cleanEmailTokens = `-- name: CleanEmailTokens :exec
 DELETE FROM email_tokens WHERE expires_at < now() - interval '7 days'
 `
@@ -132,6 +145,18 @@ DELETE FROM users WHERE id = $1
 
 func (q *Queries) DeleteAccount(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, deleteAccount, id)
+	return err
+}
+
+const deleteAccountData = `-- name: DeleteAccountData :exec
+WITH identities AS (DELETE FROM user_identities i WHERE i.user_id = $1::uuid),
+    tokens AS (DELETE FROM email_tokens t WHERE t.user_id = $1::uuid)
+DELETE FROM connection_authorizations c WHERE c.user_id = $1::uuid
+`
+
+// What the cascade would remove on deletion: sign-in identities, mail links and pending authorizations.
+func (q *Queries) DeleteAccountData(ctx context.Context, userID string) error {
+	_, err := q.db.Exec(ctx, deleteAccountData, userID)
 	return err
 }
 

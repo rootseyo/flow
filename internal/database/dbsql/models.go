@@ -234,6 +234,7 @@ type User struct {
 	TermsVersion    string
 	PrivacyVersion  string
 	AcceptedAt      pgtype.Timestamptz
+	DeletedAt       pgtype.Timestamptz
 }
 
 type UserIdentity struct {

@@ -29,11 +29,11 @@ service yet, so invitations cannot depend on email.
 - **An account without a workspace** (it left or was removed from its last one) gets a new workspace at its next
   sign-in, or joins an open invitation.
 - **Account deletion** removes the account's audit actor references. It is still refused while the account shares a
-  workspace (`shared_workspace`), and when work it published or ran remains in a workspace it left
-  (`account_has_shared_history`), because those records reference the account.
+  workspace (`shared_workspace`). When work it published or ran remains in a workspace it left, the account is
+  anonymised instead of deleted (ADR 0019).
 
 ## Consequences
 
-- Account deletion of former members with history needs anonymisation of the account instead of deletion (open).
+- Account deletion of former members with history anonymises the account (ADR 0019).
 - Ownership transfer is a role change plus leaving; there is no separate owner concept.
 - Triggers activated by a removed member keep running under that member's ID until someone re-activates them.

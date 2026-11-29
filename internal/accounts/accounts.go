@@ -32,7 +32,6 @@ var (
 	ErrWrongPassword   = errors.New("wrong_password")
 	ErrConfirm         = errors.New("confirmation_mismatch")
 	ErrSharedWorkspace = errors.New("shared_workspace")
-	ErrAccountHistory  = errors.New("account_has_shared_history")
 	ErrDisabled        = errors.New("account_disabled")
 	ErrSuspended       = errors.New("workspace_suspended")
 	ErrEmailInUse      = errors.New("email_in_use")
@@ -471,13 +470,16 @@ func (s *Service) Delete(ctx context.Context, user, password, confirm string) er
 			return err
 		}
 		// Work published or run in a workspace the account has left still
-		// references it; such accounts cannot be deleted yet.
-		if err := q.DeleteAccount(ctx, user); isForeignKeyViolation(err) {
-			return ErrAccountHistory
-		} else if err != nil {
+		// references it. Such an account is anonymised instead (ADR 0019); the
+		// savepoint undoes the failed delete.
+		err = pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { return dbsql.New(sp).DeleteAccount(ctx, user) })
+		if !isForeignKeyViolation(err) {
 			return err
 		}
-		return nil
+		if err := q.DeleteAccountData(ctx, user); err != nil {
+			return err
+		}
+		return q.AnonymizeAccount(ctx, user)
 	})
 }
 

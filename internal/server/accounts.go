@@ -54,7 +54,6 @@ func (a *api) accountError(w http.ResponseWriter, r *http.Request, err error) {
 		{accounts.ErrInvalidSignup, 422}, {accounts.ErrPassword, 422}, {accounts.ErrPolicies, 422},
 		{accounts.ErrSignupClosed, 403}, {accounts.ErrMailUnavailable, 503}, {accounts.ErrLinkInvalid, 410},
 		{accounts.ErrWrongPassword, 403}, {accounts.ErrConfirm, 422}, {accounts.ErrSharedWorkspace, 409},
-		{accounts.ErrAccountHistory, 409},
 	} {
 		if errors.Is(err, known.err) {
 			problem(w, known.code, known.err.Error())

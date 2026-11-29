@@ -93,3 +93,16 @@ DELETE FROM workspaces WHERE id = $1;
 
 -- name: DeleteAccount :exec
 DELETE FROM users WHERE id = $1;
+
+-- name: AnonymizeAccount :exec
+-- The row stays because shared records reference it; nothing personal remains,
+-- and with no password, identity or membership the account cannot sign in.
+UPDATE users SET email = 'deleted-' || id::text || '@deleted.invalid', name = '', password_hash = NULL,
+    email_verified_at = NULL, last_login_at = NULL, disabled_at = coalesce(disabled_at, now()), deleted_at = now()
+WHERE id = $1;
+
+-- name: DeleteAccountData :exec
+-- What the cascade would remove on deletion: sign-in identities, mail links and pending authorizations.
+WITH identities AS (DELETE FROM user_identities i WHERE i.user_id = sqlc.arg(user_id)::uuid),
+    tokens AS (DELETE FROM email_tokens t WHERE t.user_id = sqlc.arg(user_id)::uuid)
+DELETE FROM connection_authorizations c WHERE c.user_id = sqlc.arg(user_id)::uuid;

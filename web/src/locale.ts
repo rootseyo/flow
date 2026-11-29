@@ -463,7 +463,7 @@ const en = {
     "This account signs in with Google. To also sign in with a password, set one with a reset link sent to your email.",
   delete_account: "Delete account",
   delete_account_hint:
-    "Permanently deletes your account and your workspace, including workflows, run history, Jira connections and stored credentials. This cannot be undone.",
+    "Permanently deletes your account and your workspace, including workflows, run history, Jira connections and stored credentials. Workflows you published in workspaces you left stay there without your name or email. This cannot be undone.",
   shared_workspace:
     "Other members still use your workspace. Remove them or hand it over before deleting your account.",
   members: "Members",
@@ -513,8 +513,6 @@ const en = {
   member_not_found: "That member is no longer in this workspace.",
   not_a_member: "You are not a member of that workspace.",
   invitation_not_found: "That invitation is no longer open.",
-  account_has_shared_history:
-    "Your account published or ran workflows in a workspace you left, so it cannot be deleted yet. Contact support.",
   confirm_with_password: "Enter your password to confirm",
   confirm_with_email: "Type your email address to confirm",
   confirmation_mismatch: "The email address does not match.",
@@ -1122,7 +1120,7 @@ const ko: typeof en = {
     "이 계정은 Google로 로그인합니다. 비밀번호로도 로그인하려면 이메일로 받은 재설정 링크로 비밀번호를 설정하세요.",
   delete_account: "계정 삭제",
   delete_account_hint:
-    "계정과 워크스페이스를 영구 삭제합니다. 워크플로, 실행 기록, Jira 연결과 저장된 인증 정보가 모두 삭제되며 되돌릴 수 없습니다.",
+    "계정과 워크스페이스를 영구 삭제합니다. 워크플로, 실행 기록, Jira 연결과 저장된 인증 정보가 모두 삭제되며 되돌릴 수 없습니다. 나간 워크스페이스에 게시한 워크플로는 이름과 이메일 없이 그곳에 남습니다.",
   shared_workspace:
     "다른 구성원이 아직 워크스페이스를 쓰고 있습니다. 구성원을 정리하거나 넘긴 뒤 계정을 삭제하세요.",
   members: "구성원",
@@ -1173,8 +1171,6 @@ const ko: typeof en = {
   member_not_found: "이미 이 워크스페이스의 구성원이 아닙니다.",
   not_a_member: "해당 워크스페이스의 구성원이 아닙니다.",
   invitation_not_found: "이미 닫힌 초대입니다.",
-  account_has_shared_history:
-    "나간 워크스페이스에서 워크플로를 게시하거나 실행한 기록이 있어 아직 계정을 삭제할 수 없습니다. 고객 지원에 문의하세요.",
   confirm_with_password: "확인을 위해 비밀번호를 입력하세요",
   confirm_with_email: "확인을 위해 이메일 주소를 입력하세요",
   confirmation_mismatch: "이메일 주소가 일치하지 않습니다.",
