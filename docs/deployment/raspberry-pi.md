@@ -91,6 +91,7 @@ cd ~/services/brightflow && sh app/scripts/restore-db.sh backups/brightflow-<tim
 ```
 ~/services/brightflow/secrets/operator-token         # 0644 in the 0700 directory; 48 random bytes
 ~/services/brightflow/secrets/smtp-password          # empty if the relay needs none
+~/services/brightflow/secrets/resend-api-key         # 0644 like the others; empty while Resend is off
 ~/services/brightflow/secrets/google-client-secret   # empty while Google sign-in is off
 ```
 
@@ -104,12 +105,16 @@ BRIGHTFLOW_CLIENT_IP_HEADER=X-Real-IP
 BRIGHTFLOW_OPERATOR_TOKEN_PATH=/home/<user>/services/brightflow/secrets/operator-token
 BRIGHTFLOW_OPERATOR_PORT=18081
 BRIGHTFLOW_SMTP_PASSWORD_PATH=/home/<user>/services/brightflow/secrets/smtp-password
+BRIGHTFLOW_RESEND_API_KEY_PATH=/home/<user>/services/brightflow/secrets/resend-api-key
 BRIGHTFLOW_GOOGLE_CLIENT_SECRET_PATH=/home/<user>/services/brightflow/secrets/google-client-secret
-# Set when available; sign-up stays closed until the policies and SMTP or Google are configured.
+# Set when available; sign-up stays closed until the policies and email (Resend or SMTP) or Google are configured.
+# BRIGHTFLOW_MAIL_PROVIDER=resend / BRIGHTFLOW_MAIL_FROM
 # BRIGHTFLOW_TERMS_URL / BRIGHTFLOW_PRIVACY_URL / BRIGHTFLOW_TERMS_VERSION / BRIGHTFLOW_PRIVACY_VERSION
 # BRIGHTFLOW_SMTP_HOST / BRIGHTFLOW_SMTP_PORT / BRIGHTFLOW_SMTP_USERNAME / BRIGHTFLOW_MAIL_FROM
 # BRIGHTFLOW_GOOGLE_CLIENT_ID
 ```
+
+Email goes through the Resend API. In Resend, verify the sending domain (add the SPF and DKIM records it lists to the Cloudflare DNS zone) and create an API key with sending access for that domain only. Write the key on the Pi without passing it through a shell history or chat: `(umask 022; cat > secrets/resend-api-key)`, paste, Ctrl-D. Then set `BRIGHTFLOW_MAIL_PROVIDER=resend` and `BRIGHTFLOW_MAIL_FROM=BrightFlow <noreply@brightnetworks.kr>` in `.env` and run `docker compose up -d`; the `Accounts` startup log line shows `email=true` once sign-up is also open, and a password reset for an existing account is a quick delivery check. Failed deliveries are logged as `Account email failed` with Resend's error name only.
 
 Google sign-in needs an OAuth client (type "Web application") in Google Cloud Console with the authorized redirect URI `https://app.brightnetworks.kr/api/auth/google/callback` and the consent screen published. Put its secret in `secrets/google-client-secret`.
 
@@ -120,6 +125,6 @@ The operator API listens on `127.0.0.1:18081` only. No nginx block may proxy to 
 Opening sign-up:
 
 1. Finalise the terms of service and privacy policy. The app serves them at `/terms` and `/privacy` from `web/public/terms.html` and `privacy.html`; edit `docs/legal/*.ko.md` and regenerate them with `python3 scripts/render-legal.py`, then set `BRIGHTFLOW_TERMS_URL=https://app.brightnetworks.kr/terms`, `BRIGHTFLOW_PRIVACY_URL=https://app.brightnetworks.kr/privacy` and the two versions.
-2. Configure SMTP and/or Google.
+2. Configure email (Resend, below) and/or Google.
 3. Run `docker compose up -d`.
 4. Sign up in a browser: confirm the email link, reset the password and sign in with Google.

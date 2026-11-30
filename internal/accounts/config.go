@@ -20,6 +20,7 @@ type Config struct {
 	Timezone                                           string // time zone of new workspaces
 	Google                                             *GoogleConfig
 	Mail                                               *SMTPConfig
+	Resend                                             *ResendConfig // instead of Mail
 }
 
 type GoogleConfig struct {
@@ -64,6 +65,20 @@ func FromEnvironment() (*Config, error) {
 			return nil, errors.New("BRIGHTFLOW_SMTP_PASSWORD_FILE requires BRIGHTFLOW_SMTP_USERNAME")
 		}
 		cfg.Mail = mail
+	}
+	switch provider := os.Getenv("BRIGHTFLOW_MAIL_PROVIDER"); provider {
+	case "", "smtp":
+	case "resend":
+		if cfg.Mail != nil {
+			return nil, errors.New("BRIGHTFLOW_MAIL_PROVIDER=resend cannot be combined with BRIGHTFLOW_SMTP_HOST")
+		}
+		key, err := secretFile("BRIGHTFLOW_RESEND_API_KEY_FILE")
+		if err != nil {
+			return nil, err
+		}
+		cfg.Resend = &ResendConfig{APIKey: key, From: os.Getenv("BRIGHTFLOW_MAIL_FROM")}
+	default:
+		return nil, errors.New("BRIGHTFLOW_MAIL_PROVIDER must be smtp or resend")
 	}
 	return &cfg, cfg.Validate()
 }
@@ -110,13 +125,32 @@ func (c *Config) Validate() error {
 			return errors.New("BRIGHTFLOW_MAIL_FROM must be an email address")
 		}
 	}
+	if r := c.Resend; r != nil {
+		if _, err := parseAddress(r.From); err != nil {
+			return errors.New("BRIGHTFLOW_MAIL_FROM must be an email address")
+		}
+		if r.APIKey == "" {
+			return errors.New("the Resend API key is empty")
+		}
+	}
 	return nil
 }
 
 // SignupOpen reports whether new accounts can be created: the policies are
 // published and either email delivery or Google sign-in is available.
 func (c *Config) SignupOpen() bool {
-	return c.TermsVersion != "" && (c.Mail != nil || c.Google != nil)
+	return c.TermsVersion != "" && (c.Mail != nil || c.Resend != nil || c.Google != nil)
+}
+
+// Mailer returns the configured email delivery, or nil when there is none.
+func (c *Config) Mailer() Mailer {
+	switch {
+	case c.Resend != nil:
+		return NewResendMailer(*c.Resend)
+	case c.Mail != nil:
+		return NewSMTPMailer(*c.Mail)
+	}
+	return nil
 }
 
 // secureOrigin permits https, and http only for loopback hosts (development and tests).

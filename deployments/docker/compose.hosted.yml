@@ -8,6 +8,7 @@ services:
       BRIGHTFLOW_OPERATOR_ADDR: ":9090"
       BRIGHTFLOW_OPERATOR_TOKEN_FILE: /run/secrets/brightflow_operator_token
       BRIGHTFLOW_SMTP_PASSWORD_FILE: /run/secrets/brightflow_smtp_password
+      BRIGHTFLOW_RESEND_API_KEY_FILE: /run/secrets/brightflow_resend_api_key
       BRIGHTFLOW_GOOGLE_CLIENT_SECRET_FILE: /run/secrets/brightflow_google_client_secret
       # Hosted per-workspace limits (ADR 0017); override in .env, 0 = unlimited.
       BRIGHTFLOW_LIMIT_CONNECTIONS: ${BRIGHTFLOW_LIMIT_CONNECTIONS:-20}
@@ -18,11 +19,14 @@ services:
     secrets:
       - brightflow_operator_token
       - brightflow_smtp_password
+      - brightflow_resend_api_key
       - brightflow_google_client_secret
 secrets:
   brightflow_operator_token:
     file: ${BRIGHTFLOW_OPERATOR_TOKEN_PATH:?Set BRIGHTFLOW_OPERATOR_TOKEN_PATH to the protected operator token file}
   brightflow_smtp_password:
     file: ${BRIGHTFLOW_SMTP_PASSWORD_PATH:?Set BRIGHTFLOW_SMTP_PASSWORD_PATH (an empty file when the relay needs no password)}
+  brightflow_resend_api_key:
+    file: ${BRIGHTFLOW_RESEND_API_KEY_PATH:?Set BRIGHTFLOW_RESEND_API_KEY_PATH (an empty file when Resend is not used)}
   brightflow_google_client_secret:
     file: ${BRIGHTFLOW_GOOGLE_CLIENT_SECRET_PATH:?Set BRIGHTFLOW_GOOGLE_CLIENT_SECRET_PATH (an empty file when Google sign-in is off)}

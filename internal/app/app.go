@@ -205,11 +205,7 @@ func Run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		var mailer accounts.Mailer
-		if accountConfig.Mail != nil {
-			mailer = accounts.NewSMTPMailer(*accountConfig.Mail)
-		}
-		service := accounts.New(accountConfig, pool, store, mailer, nil)
+		service := accounts.New(accountConfig, pool, store, accountConfig.Mailer(), nil)
 		options = append(options, server.WithAccounts(service))
 		status := service.Status()
 		slog.Info("Accounts", "public_url", accountConfig.PublicURL, "signup", status.Signup, "email", status.Email, "google", status.Google)

@@ -31,7 +31,7 @@ The product owner decided that BrightFlow manages its own accounts, and that use
 - **Account settings.** Users can change their name and password, and delete the account.
   - Deletion removes every workspace the user alone belongs to, together with its workflows, executions, connections and stored secrets, events and audit records. A workspace with other members blocks deletion.
   - Password accounts confirm deletion with the password; Google-only accounts type their email address.
-- **Sign-up is closed** until the policy URLs and versions are configured, and email delivery (SMTP) or Google sign-in is available. Sign-in to existing accounts still works.
+- **Sign-up is closed** until the policy URLs and versions are configured, and email delivery (SMTP, or the Resend API since 2026-11-30) or Google sign-in is available. Sign-in to existing accounts still works.
 - **API tokens** for Jira are refused unless `BRIGHTFLOW_INTERNAL_AUTH=allow`.
 - **Rate limits** are keyed by client address and by action plus email address. Behind the reverse proxy, the client address comes from `BRIGHTFLOW_CLIENT_IP_HEADER` (for example `CF-Connecting-IP`), trusted only from loopback peers.
 
