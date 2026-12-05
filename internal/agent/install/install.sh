@@ -3,16 +3,19 @@
 #   Linux: a systemd service running as the brightflow-agent system user (run with sudo).
 #   macOS: a launchd agent running as the current user. Run without sudo; with
 #          sudo it installs for the user who ran sudo.
-# Usage: install.sh --url https://master --name NAME --token TOKEN [--allow-commands]
-#        install.sh --uninstall
+# Usage: install.sh --url https://master --name NAME --token TOKEN [--allow-commands] [--dir DIR]
+#        install.sh --uninstall [--dir DIR]
+# --dir puts the binary, configuration, working directory and (on macOS) the log
+# in one absolute directory instead of the platform defaults.
 set -eu
 
-url="" name="" token="" allow=false uninstall=false
+url="" name="" token="" dir="" allow=false uninstall=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --url) url=${2:-}; shift 2 ;;
         --name) name=${2:-}; shift 2 ;;
         --token) token=${2:-}; shift 2 ;;
+        --dir) dir=${2:-}; shift 2 ;;
         --allow-commands) allow=true; shift ;;
         --uninstall) uninstall=true; shift ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
@@ -20,6 +23,13 @@ while [ $# -gt 0 ]; do
 done
 
 fail() { echo "BrightFlow agent: $*" >&2; exit 1; }
+
+if [ -n "$dir" ]; then
+    # The path goes into JSON, a plist and a systemd unit: keep it plain.
+    printf '%s' "$dir" | grep -Eq '^/[A-Za-z0-9._/-]+$' ||
+        fail "--dir must be an absolute path of letters, digits, dots, hyphens, underscores and slashes"
+    dir=${dir%/}
+fi
 
 case "$(uname -s)" in
     Linux) os=linux ;;
@@ -39,6 +49,9 @@ if [ "$os" = linux ]; then
     binary=/usr/local/bin/brightflow-agent
     config_dir=/etc/brightflow-agent
     work_dir=/var/lib/brightflow-agent
+    if [ -n "$dir" ]; then
+        binary=$dir/brightflow-agent config_dir=$dir work_dir=$dir/work
+    fi
     unit=/etc/systemd/system/$service.service
 else
     # The agent runs as a user. Under sudo, install for the user who ran it.
@@ -53,6 +66,10 @@ else
     fi
     label=kr.brightnetworks.brightflow-agent
     support="$home/Library/Application Support/BrightFlow Agent"
+    log="$home/Library/Logs/BrightFlow Agent.log"
+    if [ -n "$dir" ]; then
+        support=$dir log=$dir/agent.log
+    fi
     binary="$support/brightflow-agent"
     config_dir=$support
     work_dir="$support/work"
@@ -72,8 +89,8 @@ stop_service() {
 if [ "$uninstall" = true ]; then
     stop_service
     if [ "$os" = linux ]; then
-        rm -f "$unit" "$binary"
-        rm -rf "$config_dir"
+        rm -f "$unit" "$binary" "$config"
+        [ -n "$dir" ] || rm -rf "$config_dir"
         systemctl daemon-reload
         echo "Removed the BrightFlow agent. The $work_dir directory and the brightflow-agent user were kept."
     else
@@ -170,7 +187,7 @@ else
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>30</integer>
-  <key>StandardErrorPath</key><string>$home/Library/Logs/BrightFlow Agent.log</string>
+  <key>StandardErrorPath</key><string>$log</string>
 </dict>
 </plist>
 PLIST
@@ -182,7 +199,8 @@ PLIST
     fi
     launchctl bootstrap "$domain" "$plist"
     echo "Installed the BrightFlow agent \"$name\" as the launchd agent $label for $owner."
-    echo "It runs while $owner is logged in. Logs: ~/Library/Logs/BrightFlow Agent.log"
+    echo "It runs while $owner is logged in. Files: $support"
+    echo "Logs: $log"
 fi
 if [ "$allow" = true ]; then
     echo "Remote commands are allowed: workspace administrators can run shell commands on this host."

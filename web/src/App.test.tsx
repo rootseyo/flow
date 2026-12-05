@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { App } from "./App";
-import { agentName, installCommand } from "./Agents";
+import { agentName, installCommand, validInstallDir } from "./Agents";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -130,6 +130,11 @@ test("install commands carry the host's consent to remote commands", () => {
   expect(installCommand("darwin", "https://flow.example", "mac-01", token, false)).toBe(
     `curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-01 --token ${token}`,
   );
+  expect(installCommand("darwin", "https://flow.example", "mac-01", token, true, "~/work/agent")).toBe(
+    `curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-01 --token ${token} --allow-commands --dir ~/work/agent`,
+  );
+  expect(validInstallDir("~/work/agent") && validInstallDir("/opt/agent") && validInstallDir("")).toBe(true);
+  expect(validInstallDir("work/agent") || validInstallDir("~/my agent") || validInstallDir("/tmp/$(id)")).toBe(false);
   expect(installCommand("windows", "https://flow.example", "win-01", token, true)).toBe(
     `& ([scriptblock]::Create((irm https://flow.example/api/agent/v1/install.ps1))) -Url https://flow.example -Name win-01 -Token ${token} -AllowCommands`,
   );

@@ -10,6 +10,7 @@ type AgentRun = components["schemas"]["AgentRun"];
 type Platform = "windows" | "linux" | "darwin";
 type Setup = {
   name: string;
+  dir: string;
   token: string;
   tokenHash: string;
   tasks: string[];
@@ -53,20 +54,24 @@ export function installCommand(
   name: string,
   token: string,
   commands: boolean,
+  dir = "",
 ) {
   if (platform === "windows") {
     return `& ([scriptblock]::Create((irm ${origin}/api/agent/v1/install.ps1))) -Url ${origin} -Name ${name} -Token ${token}${commands ? " -AllowCommands" : ""}`;
   }
   const sudo = platform === "linux" ? "sudo " : "";
-  return `curl -fsSL ${origin}/api/agent/v1/install.sh | ${sudo}sh -s -- --url ${origin} --name ${name} --token ${token}${commands ? " --allow-commands" : ""}`;
+  return `curl -fsSL ${origin}/api/agent/v1/install.sh | ${sudo}sh -s -- --url ${origin} --name ${name} --token ${token}${commands ? " --allow-commands" : ""}${dir ? ` --dir ${dir}` : ""}`;
 }
 
-export function uninstallCommand(platform: Platform, origin: string) {
+export function uninstallCommand(platform: Platform, origin: string, dir = "") {
   if (platform === "windows") {
     return `& ([scriptblock]::Create((irm ${origin}/api/agent/v1/install.ps1))) -Uninstall`;
   }
-  return `curl -fsSL ${origin}/api/agent/v1/install.sh | ${platform === "linux" ? "sudo " : ""}sh -s -- --uninstall`;
+  return `curl -fsSL ${origin}/api/agent/v1/install.sh | ${platform === "linux" ? "sudo " : ""}sh -s -- --uninstall${dir ? ` --dir ${dir}` : ""}`;
 }
+
+/** An install folder the installer accepts; "~/" is expanded by the user's shell. */
+export const validInstallDir = (dir: string) => dir === "" || /^(~|\/)[A-Za-z0-9._/-]*$/.test(dir);
 
 export function Agents({
   lang,
@@ -88,6 +93,8 @@ export function Agents({
   const [platform, setPlatform] = useState<Platform>(browserPlatform);
   const [allowCommands, setAllowCommands] = useState(true);
   const [taskText, setTaskText] = useState("version-check");
+  const [installDir, setInstallDir] = useState("");
+  const dir = platform === "windows" ? "" : installDir.trim();
   const [manualArch, setManualArch] = useState<"amd64" | "arm64">("amd64");
   const [selected, setSelected] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -147,7 +154,11 @@ export function Agents({
       setFormError("invalid_agent");
       return;
     }
-    const text = installCommand(platform, origin, agentName, token, allowCommands);
+    if (!validInstallDir(dir)) {
+      setFormError("agent_invalid_dir");
+      return;
+    }
+    const text = installCommand(platform, origin, agentName, token, allowCommands, dir);
     // Copy the command shown on screen right away, while the click still
     // counts as a user gesture, then register its token.
     const copied = navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
@@ -158,7 +169,7 @@ export function Agents({
         await request("agents", "POST", { name: agentName, tokenHash, tasks });
       }
       void load();
-      setSetup({ name: agentName, token, tokenHash, tasks, platform, commands: allowCommands });
+      setSetup({ name: agentName, dir, token, tokenHash, tasks, platform, commands: allowCommands });
       setName("");
       setToken(newToken());
       if (await copied) {
@@ -200,7 +211,7 @@ export function Agents({
   }
 
   const selectedAgent = inventory?.items.find((item) => item.name === selected);
-  const command = setup && installCommand(setup.platform, origin, setup.name, setup.token, setup.commands);
+  const command = setup && installCommand(setup.platform, origin, setup.name, setup.token, setup.commands, setup.dir);
   const online = inventory?.items.filter((item) => item.online).length ?? 0;
   const canRegister = admin && inventory?.mode !== "disabled";
   const platformOptions = platforms.map(([value, label]) => ({ value, label, detail: t(`agent_os_detail_${value}`) }));
@@ -265,13 +276,20 @@ export function Agents({
                 <label htmlFor="agent-tasks">{t("agent_tasks")}</label>
                 <input id="agent-tasks" value={taskText} required maxLength={2079} disabled={!canRegister} onChange={(e) => setTaskText(e.target.value)} />
                 <p className="hint">{t("agent_task_allowlist")}</p>
+                {platform !== "windows" && <>
+                  <label htmlFor="agent-dir">{t("agent_install_dir")}</label>
+                  <input id="agent-dir" className="agentName" value={installDir} disabled={!canRegister} placeholder="~/work/agent"
+                    autoComplete="off" spellCheck={false} aria-invalid={!validInstallDir(installDir.trim())}
+                    onChange={(e) => setInstallDir(e.target.value)} />
+                  <p className="hint">{t("agent_install_dir_help")}</p>
+                </>}
               </details>
             </li>
             <li>
               <h3>{t("agent_step_install")}</h3>
               <p className="hint">{t(`agent_install_where_${platform}`)}</p>
               <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agent_install_preview")}
-                text={installCommand(platform, origin, name.trim() || "<name>", canRegister && secure ? token : "<token>", allowCommands)} />
+                text={installCommand(platform, origin, name.trim() || "<name>", canRegister && secure ? token : "<token>", allowCommands, dir)} />
               {formError && <p role="alert" className="error">{t(formError)}{formError !== "agent_https_required" && formError !== "invalid_agent" ? ` ${t("agent_copied_unregistered")}` : ""}</p>}
               {canRegister && <div className="connectionActions">
                 <button className="primary" disabled={busy || !secure || name.trim() === ""}>
@@ -288,7 +306,7 @@ export function Agents({
       <details className="disclosure">
         <summary>{t("agents_manage")}</summary>
         <p className="hint">{t("agent_uninstall")}</p>
-        <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agents_manage")} text={uninstallCommand(platform, origin)} />
+        <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agents_manage")} text={uninstallCommand(platform, origin, dir)} />
       </details>
       <details className="disclosure">
         <summary>{t("agent_manual")}</summary>
