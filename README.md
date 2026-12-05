@@ -81,7 +81,7 @@ SQL query bindings are committed. Regenerate after editing database/queries with
 
 ## License
 
-BrightFlow is proprietary software of BrightNetworks; the source code is not licensed for distribution. Free use of the distributed image for personal and internal business purposes is intended, and its terms are under legal review (see LICENSE). Third-party components keep their own licenses; see NOTICE and THIRD_PARTY_LICENSES.txt.
+BrightFlow can be self-hosted with Docker for personal or internal business use without a fee or license key. See the [Docker master and agent guide](docs/deployment/self-hosted-agents.md) for the topology and setup. Donations are optional via [Buy Me a Coffee](https://buymeacoffee.com/seyo). See [LICENSE](LICENSE) for image use terms and NOTICE and THIRD_PARTY_LICENSES.txt for third-party notices.
 
 With a running Docker engine and Compose 2.24.4 or newer, run `make compose-test` to build a disposable two-container installation, create its administrator, restart both services, verify the existing session, and log in again. This test uses a unique Compose project, an ephemeral loopback port and its own volumes. The Phase 1 GitHub Actions workflow runs the same smoke test on pushes to main and on pull requests.
 
