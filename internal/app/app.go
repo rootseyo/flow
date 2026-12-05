@@ -59,6 +59,7 @@ func Run(ctx context.Context, args []string) error {
 	addr := env("BRIGHTFLOW_ADDR", "127.0.0.1:8080")
 	switch mode {
 	case "agent":
+		runner.Version = Version
 		return runner.Run(ctx, os.Getenv("BRIGHTFLOW_AGENT_CONFIG_FILE"))
 	case "version":
 		fmt.Printf("BrightFlow %s (%s)\n", Version, Revision)

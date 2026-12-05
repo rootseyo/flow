@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -12,7 +13,12 @@ import (
 
 var version = "0.1.0-dev"
 
+// exitRejected tells service managers not to restart an agent whose
+// registration was revoked.
+const exitRejected = 3
+
 func main() {
+	runner.Version = version
 	args := os.Args[1:]
 	if len(args) == 1 && args[0] == "version" {
 		fmt.Println("BrightFlow Agent", version)
@@ -26,10 +32,17 @@ func main() {
 	if len(args) == 1 {
 		path = args[0]
 	}
+	run := func(ctx context.Context) error { return runner.Run(ctx, path) }
+	if runAsService(run) {
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := runner.Run(ctx, path); err != nil {
+	if err := run(ctx); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		if errors.Is(err, runner.ErrRejected) {
+			os.Exit(exitRejected)
+		}
 		os.Exit(1)
 	}
 }

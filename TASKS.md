@@ -7,7 +7,10 @@
 - [x] Validate the master and agent Compose configurations and document the outbound HTTPS deployment.
 - [x] List workspace agents with presence and platform, and let administrators register or revoke SaaS agents. PostgreSQL tests cover isolation across workspaces, credential revocation and a native macOS ARM64 heartbeat over TLS. The frontend test covers navigation and selecting a native download.
 - [x] Build Windows, Linux and macOS executables for x64 and ARM64 and verify their checksums.
-- [ ] Run the Windows and Linux executables on their native hosts and verify production artifact signing.
+- [x] Run shell commands on agents whose host allowed them, from the Agents page and from workflow steps, and return the exit code and the end of the output. PostgreSQL integration covers consent reporting, refusal without consent, claims, output validation, run history and workspace isolation; the native macOS ARM64 agent ran a command over TLS and reported its output and exit code. The runner unit test covers consent, environment filtering, working directory and output trimming. The workflow unit test covers the administrator-only publishing check. The frontend test covers the install commands and running a command from the Agents page.
+- [x] Serve install scripts and agent binaries authenticated by the agent credential. Integration tests cover script delivery and credential checks on downloads; the script's argument validation was run locally.
+- [ ] Run the install scripts on real hosts: Linux with systemd, macOS launchd, and Windows PowerShell 5.1 and 7 as a LocalService service. Not run: installing would change this Mac's launchd and no Linux or Windows host was available; install.ps1 was not even parsed because PowerShell is not installed here.
+- [ ] Run the Windows and Linux executables on their native hosts and verify production artifact signing. The Windows command runner and service handler were only cross-compiled and vetted.
 - [ ] Run the master and agent images on separate Docker hosts behind a TLS reverse proxy. The local Docker daemon was unavailable.
 
 ## Phase 1 — foundation

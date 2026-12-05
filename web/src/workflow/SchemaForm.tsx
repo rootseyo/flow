@@ -235,7 +235,13 @@ export function SchemaForm({
               required={required}
               maxLength={property.maxLength}
               value={typeof current === "string" ? current : ""}
-              onChange={(e) => set(name, e.target.value)}
+              // A cleared optional field is absent rather than an empty string.
+              onChange={(e) =>
+                set(
+                  name,
+                  e.target.value === "" && !required ? undefined : e.target.value,
+                )
+              }
             />
           );
         }

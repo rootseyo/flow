@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -93,31 +94,74 @@ func (m *Master) EnableEnrollment() error {
 
 func (m *Master) Extension() workflow.Extension {
 	return workflow.Extension{
-		Type:   "agent.run",
-		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["agent","task"],"properties":{"agent":{"type":"string","pattern":"` + protocol.NamePattern + `"},"task":{"type":"string","pattern":"` + protocol.NamePattern + `"}}}`),
+		Type: "agent.run",
+		// A step runs either a task named in the agent's local configuration
+		// or, on hosts that allow it, a fixed shell command.
+		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["agent"],"properties":{` +
+			`"agent":{"type":"string","pattern":"` + protocol.NamePattern + `"},` +
+			`"task":{"type":"string","pattern":"` + protocol.NamePattern + `"},` +
+			`"command":{"type":"string","minLength":1,"maxLength":` + strconv.Itoa(protocol.MaxCommand) + `}}}`),
+		Validate: func(config map[string]any) error {
+			task, hasTask := config["task"].(string)
+			command, hasCommand := config["command"].(string)
+			if hasTask == hasCommand || (hasTask && task == "") || (hasCommand && !protocol.ValidCommand(command)) {
+				return errors.New("agent step requires either a task or a command")
+			}
+			return nil
+		},
+		AdministratorOnly: func(config map[string]any) bool {
+			_, command := config["command"]
+			return command
+		},
 		Action: m,
 	}
+}
+
+// lookup returns the agent identity a workspace may address, with the
+// credential digest that binds its jobs in managed mode.
+func (m *Master) lookup(ctx context.Context, q *dbsql.Queries, workspace, name string) (identity, []byte, bool, error) {
+	if !m.managed {
+		entry, ok := m.agents[name]
+		return entry, nil, ok && entry.Workspace == workspace, nil
+	}
+	row, err := q.RegisteredAgent(ctx, dbsql.RegisteredAgentParams{WorkspaceID: workspace, Name: name})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return identity{}, nil, false, nil
+	}
+	if err != nil {
+		return identity{}, nil, false, err
+	}
+	return identity{Workspace: workspace, Tasks: row.Tasks, digest: row.Digest}, row.Digest, true, nil
 }
 
 func (m *Master) Perform(ctx context.Context, call workflow.ActionCall) (any, error) {
 	name, _ := call.Params["agent"].(string)
 	task, _ := call.Params["task"].(string)
+	command, _ := call.Params["command"].(string)
 	q := dbsql.New(m.pool)
-	entry, ok := m.agents[name]
-	var digest []byte
-	if m.managed {
-		row, err := q.RegisteredAgent(ctx, dbsql.RegisteredAgentParams{WorkspaceID: call.Workspace, Name: name})
+	entry, digest, ok, err := m.lookup(ctx, q, call.Workspace, name)
+	if err != nil {
+		return nil, err
+	}
+	if !ok || (command == "" && !slices.Contains(entry.Tasks, task)) || (command != "" && !protocol.ValidCommand(command)) {
+		return nil, actionFailure("agent_task_unavailable")
+	}
+	if command != "" {
+		// Fail early when the host reported that it refuses commands. An
+		// agent that has not connected yet gets the usual claim window.
+		presence, err := q.AgentCommandPresence(ctx, dbsql.AgentCommandPresenceParams{
+			WorkspaceID: call.Workspace, Name: name, Digest: entry.digest,
+		})
+		if err == nil && !presence.Commands {
+			return nil, actionFailure("agent_commands_disabled")
+		}
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		entry, ok = identity{Workspace: call.Workspace, Tasks: row.Tasks}, err == nil
-		digest = row.Digest
 	}
-	if !ok || entry.Workspace != call.Workspace || !slices.Contains(entry.Tasks, task) {
-		return nil, actionFailure("agent_task_unavailable")
-	}
-	err := q.EnqueueAgentJob(ctx, dbsql.EnqueueAgentJobParams{
-		ExecutionID: call.ExecutionID, NodeID: call.NodeID, Agent: name, Task: task, CredentialDigest: digest,
+	err = q.EnqueueAgentJob(ctx, dbsql.EnqueueAgentJobParams{
+		WorkspaceID: call.Workspace, ExecutionID: uuid(call.ExecutionID), NodeID: text(call.NodeID), Agent: name,
+		Task: text(task), Command: text(command), CredentialDigest: digest,
 	})
 	if err != nil {
 		return nil, err
@@ -126,8 +170,16 @@ func (m *Master) Perform(ctx context.Context, call workflow.ActionCall) (any, er
 	return output, err
 }
 
+func uuid(value string) pgtype.UUID {
+	var id pgtype.UUID
+	_ = id.Scan(value)
+	return id
+}
+
+func text(value string) pgtype.Text { return pgtype.Text{String: value, Valid: value != ""} }
+
 func (m *Master) Reconcile(ctx context.Context, call workflow.ActionCall) (any, bool, error) {
-	job, err := dbsql.New(m.pool).AgentJobOutcome(ctx, dbsql.AgentJobOutcomeParams{ExecutionID: call.ExecutionID, NodeID: call.NodeID})
+	job, err := dbsql.New(m.pool).AgentJobOutcome(ctx, dbsql.AgentJobOutcomeParams{ExecutionID: uuid(call.ExecutionID), NodeID: text(call.NodeID)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -137,7 +189,7 @@ func (m *Master) Reconcile(ctx context.Context, call workflow.ActionCall) (any, 
 	if job.Result.Valid {
 		switch job.Result.Int32 {
 		case 0:
-			return map[string]any{"exitCode": 0}, true, nil
+			return map[string]any{"exitCode": 0, "output": job.Output.String}, true, nil
 		case -1:
 			return nil, false, actionFailure("agent_task_timed_out")
 		case -2:
@@ -172,12 +224,14 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var result protocol.Completion
 	if r.URL.Path == Prefix+"/complete" {
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+		// Output is at most MaxOutput bytes, which JSON escaping may enlarge.
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*protocol.MaxOutput))
 		decoder.DisallowUnknownFields()
 		var id, lease pgtype.UUID
 		if decoder.Decode(&result) != nil || decoder.Decode(new(any)) != io.EOF ||
 			result.Result == nil || *result.Result < -3 || *result.Result > 255 ||
-			id.Scan(result.ID) != nil || !id.Valid || lease.Scan(result.Lease) != nil || !lease.Valid {
+			id.Scan(result.ID) != nil || !id.Valid || lease.Scan(result.Lease) != nil || !lease.Valid ||
+			len(result.Output) > protocol.MaxOutput || protocol.CleanOutput([]byte(result.Output)) != result.Output {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -205,9 +259,11 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case Prefix + "/claim", Prefix + "/heartbeat":
 			os, arch := platform(r)
 			heartbeat := r.URL.Path == Prefix+"/heartbeat"
+			commands := r.Header.Get(protocol.CommandsHeader) == "enabled"
 			if heartbeat || os == "" {
 				if err := q.TouchAgentPresence(ctx, dbsql.TouchAgentPresenceParams{
 					WorkspaceID: entry.Workspace, Name: name, Digest: hash[:], Platform: os, Architecture: arch,
+					Commands: commands, Version: protocol.Version(r.Header.Get(protocol.VersionHeader)),
 				}); err != nil {
 					return err
 				}
@@ -220,7 +276,7 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			var err error
 			job, err = q.ClaimAgentJob(ctx, dbsql.ClaimAgentJobParams{
-				Agent: name, WorkspaceID: entry.Workspace, Tasks: entry.Tasks, CredentialDigest: credentialDigest,
+				Agent: name, WorkspaceID: entry.Workspace, Tasks: entry.Tasks, Commands: commands, CredentialDigest: credentialDigest,
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -235,6 +291,7 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			count, err := q.CompleteAgentJob(ctx, dbsql.CompleteAgentJobParams{
 				ID: result.ID, Lease: lease, Agent: name, WorkspaceID: entry.Workspace, Tasks: entry.Tasks,
 				CredentialDigest: credentialDigest, Result: pgtype.Int4{Int32: *result.Result, Valid: true},
+				Output: pgtype.Text{String: result.Output, Valid: true},
 			})
 			if count != 1 {
 				status = http.StatusConflict
@@ -254,7 +311,27 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(protocol.Assignment{ID: job.ID, Task: job.Task, Lease: job.Lease.String()})
+	_ = json.NewEncoder(w).Encode(protocol.Assignment{ID: job.ID, Task: job.Task.String, Command: job.Command.String, Lease: job.Lease.String()})
+}
+
+// Authorized reports whether a request carries valid agent credentials. The
+// install scripts use it to download the agent binary.
+func (m *Master) Authorized(r *http.Request) (bool, error) {
+	name := r.Header.Get("X-BrightFlow-Agent")
+	token, hasToken := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !protocol.ValidName(name) || !hasToken || len(token) != 64 {
+		return false, nil
+	}
+	hash := sha256.Sum256([]byte(token))
+	if !m.managed {
+		entry, ok := m.agents[name]
+		return ok && subtle.ConstantTimeCompare(hash[:], entry.digest) == 1, nil
+	}
+	_, err := dbsql.New(m.pool).AuthenticateAgent(r.Context(), dbsql.AuthenticateAgentParams{Digest: hash[:], Name: name})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func platform(r *http.Request) (string, string) {

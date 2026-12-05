@@ -1087,3 +1087,83 @@ button.link:hover {
   border: 1px solid var(--border);
   border-radius: 0.4rem;
 }
+.status.muted {
+  color: var(--muted);
+}
+.agentsList .connectionHeader {
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.agentsList .spacer {
+  flex: 1;
+}
+.agentsList li.selected {
+  background: var(--tint);
+  margin: 0 -0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.4rem;
+}
+.agentForm details,
+.panel details {
+  margin: 0.75rem 0;
+}
+.agentForm details label {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+.panel summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.agentSetup h3 {
+  margin: 0.5rem 0;
+}
+.agentCommand {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.agentCommand .agentCode {
+  flex: 1;
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.agentRun {
+  display: grid;
+  gap: 0.4rem;
+}
+.agentRun textarea {
+  width: 100%;
+}
+.agentRun .connectionActions {
+  align-items: center;
+}
+.agentRuns {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agentRuns li {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--border);
+}
+.agentRuns li p {
+  margin: 0.3rem 0;
+}
+.agentRuns code {
+  overflow-wrap: anywhere;
+}
+.agentOutput {
+  max-height: 18rem;
+  margin: 0.4rem 0 0;
+  padding: 0.6rem 0.75rem;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+}

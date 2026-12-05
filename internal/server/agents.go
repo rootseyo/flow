@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent"
+	"github.com/BrightNetworks-kr/B-Flow/internal/agent/install"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -31,6 +32,32 @@ func (a *api) registerAgents(r chi.Router) {
 		for _, path := range []string{"/claim", "/complete", "/heartbeat"} {
 			r.Post(agent.Prefix+path, master.ServeHTTP)
 		}
+		// The install scripts hold no secrets; they download the binary with
+		// the agent's own credentials.
+		for _, script := range []string{"install.sh", "install.ps1"} {
+			r.Get(agent.Prefix+"/"+script, func(w http.ResponseWriter, r *http.Request) {
+				data, err := install.Scripts.ReadFile(script)
+				if err != nil {
+					internal(w, r, err)
+					return
+				}
+				w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-cache")
+				_, _ = w.Write(data)
+			})
+		}
+		r.Get(agent.Prefix+"/download/{file}", func(w http.ResponseWriter, r *http.Request) {
+			ok, err := master.Authorized(r)
+			if err != nil {
+				internal(w, r, err)
+				return
+			}
+			if !ok {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			a.serveAgentFile(w, r)
+		})
 	}
 
 	r.With(a.signedIn).Get("/api/v1/agents", func(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +107,37 @@ func (a *api) registerAgents(r chi.Router) {
 			err := master.Register(r.Context(), actor(r).WorkspaceID, in.Name, in.TokenHash, in.Tasks)
 			a.agentMutation(w, r, err)
 		})
+		r.Get("/api/v1/agents/{name}/runs", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 404, "agent_not_found")
+				return
+			}
+			runs, err := master.Runs(r.Context(), actor(r).WorkspaceID, chi.URLParam(r, "name"))
+			if err != nil {
+				a.agentMutation(w, r, err)
+				return
+			}
+			respond(w, 200, map[string]any{"items": runs})
+		})
+		r.Post("/api/v1/agents/{name}/runs", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 404, "agent_not_found")
+				return
+			}
+			var in struct {
+				Command string `json:"command"`
+			}
+			if !readBody(w, r, &in) {
+				return
+			}
+			who := actor(r)
+			id, err := master.RunCommand(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "name"), in.Command)
+			if err != nil {
+				a.agentMutation(w, r, err)
+				return
+			}
+			respond(w, 202, map[string]string{"id": id})
+		})
 		r.Delete("/api/v1/agents/{name}", func(w http.ResponseWriter, r *http.Request) {
 			if master == nil {
 				problem(w, 403, "agent_enrollment_disabled")
@@ -90,16 +148,18 @@ func (a *api) registerAgents(r chi.Router) {
 		})
 	})
 
-	r.With(a.signedIn).Get("/api/v1/agents/downloads/{file}", func(w http.ResponseWriter, r *http.Request) {
-		name := chi.URLParam(r, "file")
-		if !allowedAgentFile(name) || !a.agentFileExists(name) {
-			problem(w, 404, "agent_download_unavailable")
-			return
-		}
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
-		w.Header().Set("Content-Type", "application/octet-stream")
-		http.ServeFile(w, r, filepath.Join(a.agents.downloadDir, name))
-	})
+	r.With(a.signedIn).Get("/api/v1/agents/downloads/{file}", a.serveAgentFile)
+}
+
+func (a *api) serveAgentFile(w http.ResponseWriter, r *http.Request) {
+	name := chi.URLParam(r, "file")
+	if !allowedAgentFile(name) || !a.agentFileExists(name) {
+		problem(w, 404, "agent_download_unavailable")
+		return
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
+	w.Header().Set("Content-Type", "application/octet-stream")
+	http.ServeFile(w, r, filepath.Join(a.agents.downloadDir, name))
 }
 
 type agentDownload struct {
@@ -147,6 +207,8 @@ func (a *api) agentMutation(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, 403, "agent_enrollment_disabled")
 	case errors.Is(err, agent.ErrNotFound):
 		problem(w, 404, "agent_not_found")
+	case errors.Is(err, agent.ErrCommandsUnavailable):
+		problem(w, 409, "agent_commands_unavailable")
 	default:
 		internal(w, r, err)
 	}

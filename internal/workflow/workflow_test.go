@@ -178,3 +178,32 @@ func TestOutputLimits(t *testing.T) {
 		t.Fatalf("got %q", statuses["n"])
 	}
 }
+
+type noAction struct{}
+
+func (noAction) Perform(context.Context, ActionCall) (any, error) { return nil, nil }
+func (noAction) Reconcile(context.Context, ActionCall) (any, bool, error) {
+	return nil, false, nil
+}
+
+func TestAdministratorOnlySteps(t *testing.T) {
+	r := newRegistry([]Extension{{
+		Type:   "test.run",
+		Schema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string"},"task":{"type":"string"}}}`),
+		Action: noAction{},
+		AdministratorOnly: func(config map[string]any) bool {
+			_, command := config["command"]
+			return command
+		},
+	}})
+	document := func(config string) json.RawMessage {
+		return json.RawMessage(`{"schemaVersion":1,"nodes":[{"id":"start","type":"core.trigger","config":{}},` +
+			`{"id":"run","type":"test.run","config":` + config + `}],"edges":[{"from":"start","to":"run"}]}`)
+	}
+	if r.requiresAdministrator(document(`{"task":"build"}`)) {
+		t.Fatal("a named task should not require an administrator")
+	}
+	if !r.requiresAdministrator(document(`{"command":"make"}`)) {
+		t.Fatal("a shell command should require an administrator")
+	}
+}

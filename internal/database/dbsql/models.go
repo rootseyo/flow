@@ -10,15 +10,21 @@ import (
 
 type AgentJob struct {
 	ID               string
-	ExecutionID      string
-	NodeID           string
+	ExecutionID      pgtype.UUID
+	NodeID           pgtype.Text
 	Agent            string
-	Task             string
+	Task             pgtype.Text
 	RequestedAt      pgtype.Timestamptz
 	Lease            pgtype.UUID
 	ExpiresAt        pgtype.Timestamptz
 	Result           pgtype.Int4
 	CredentialDigest []byte
+	WorkspaceID      string
+	Command          pgtype.Text
+	Output           pgtype.Text
+	RequestedBy      pgtype.UUID
+	StartedAt        pgtype.Timestamptz
+	FinishedAt       pgtype.Timestamptz
 }
 
 type AgentPresence struct {
@@ -28,6 +34,8 @@ type AgentPresence struct {
 	LastSeen     pgtype.Timestamptz
 	Platform     string
 	Architecture string
+	Commands     bool
+	Version      string
 }
 
 type AgentRegistration struct {

@@ -851,6 +851,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/{name}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The agent's 20 most recent tasks and commands, from workflows and the Agents page. Administrators only. */
+        get: operations["listAgentRuns"];
+        put?: never;
+        /** @description Queue a shell command for an online agent whose host operator allowed remote commands. Linux and macOS agents run it with /bin/sh, Windows agents with Windows PowerShell. Administrators only. Poll listAgentRuns for the result. */
+        post: operations["runAgentCommand"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents/downloads/{file}": {
         parameters: {
             query?: never;
@@ -1419,6 +1437,29 @@ export interface components {
             platform: "windows" | "linux" | "darwin" | "";
             /** @enum {string} */
             architecture: "amd64" | "arm64" | "";
+            /** @description Agent version from its last contact; empty if unknown */
+            version: string;
+            /** @description The host operator allowed remote shell commands */
+            commands: boolean;
+        };
+        AgentRun: {
+            /** Format: uuid */
+            id: string;
+            task?: string;
+            command?: string;
+            /** @description Requested by a workflow step rather than the Agents page */
+            workflow: boolean;
+            /** @enum {string} */
+            state: "queued" | "running" | "succeeded" | "failed" | "timed_out" | "rejected" | "not_claimed" | "unknown";
+            exitCode: number | null;
+            /** @description End of the combined standard output and error */
+            output: string;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
         };
         AgentRegistration: {
             name: string;
@@ -3364,6 +3405,103 @@ export interface operations {
             };
             /** @description Agent not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAgentRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent runs, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AgentRun"][];
+                    };
+                };
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    runAgentCommand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    command: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agent offline or its host does not allow remote commands (agent_commands_unavailable) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid command */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -22,7 +22,7 @@ SaaS first with self-service accounts; workspace isolation; customer data deleta
 6. **Workflows** — visual editor, drafts, immutable versions, CEL, version-pinned durable execution; Jira polling trigger with connection, events, JQL, fields, interval, initial sync; Test JQL; activation per published version.
 7. **API usage** — requests, failures, rate-limited requests and latency per connection and kind, for capacity planning only.
 8. **Migration** — Jira Automation export analysis with recommended event mode; drafts only; never disables Atlassian rules.
-9. **Agents** — workflow steps can delegate named, operator-configured commands to a workspace-scoped agent. Agents initiate HTTPS requests to SaaS or self-hosted masters for heartbeats, assignments and results. The Agents page lists presence and offers native Windows, Linux and macOS downloads for x64 and ARM64.
+9. **Agents** — machines act as nodes. Workflow steps can delegate named, operator-configured tasks or fixed shell commands to a workspace-scoped agent, and administrators can run commands from the Agents page and read the exit code and output. Commands run only on hosts whose operator allowed them at installation. Agents initiate HTTPS requests to SaaS or self-hosted masters for heartbeats, assignments and results. The Agents page lists presence, version and command consent, and gives a one-line command that installs the agent as a service on Windows, Linux or macOS (x64 and ARM64).
 
 ## Non-functional
 

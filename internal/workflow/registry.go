@@ -39,6 +39,9 @@ type Extension struct {
 	// and the results, with the remaining static fields, form the action's parameters.
 	Action      ActionHandler
 	Expressions []string
+	// AdministratorOnly reports whether a node configuration may only be
+	// published by a workspace administrator. It may be nil.
+	AdministratorOnly func(config map[string]any) bool
 }
 
 var (
@@ -77,6 +80,7 @@ type nodeType struct {
 	config *jsonschema.Schema
 	build  func(map[string]any) (evaluateNode, error)
 	action ActionHandler
+	admin  func(map[string]any) bool
 }
 
 type registry struct {
@@ -146,6 +150,7 @@ func newRegistry(extra []Extension) registry {
 		nodes = append(nodes, nodeType{
 			NodeType: NodeType{e.Type, "#/$defs/" + definitionName(e.Type), append([]string{}, e.Branches...), e.Trigger},
 			action:   e.Action,
+			admin:    e.AdministratorOnly,
 			build: func(config map[string]any) (evaluateNode, error) {
 				if validate != nil {
 					if err := validate(config); err != nil {
@@ -187,4 +192,21 @@ func (r registry) build(node Node) (nodeType, evaluateNode, error) {
 		return typ, evaluator, err
 	}
 	return nodeType{}, nil, fmt.Errorf("unknown node type %q", node.Type)
+}
+
+// requiresAdministrator reports whether a valid definition contains a node
+// that only workspace administrators may publish.
+func (r registry) requiresAdministrator(document json.RawMessage) bool {
+	var graph definition
+	if json.Unmarshal(document, &graph) != nil {
+		return true
+	}
+	for _, node := range graph.Nodes {
+		for _, typ := range r.nodes {
+			if typ.Type == node.Type && typ.admin != nil && typ.admin(node.Config) {
+				return true
+			}
+		}
+	}
+	return false
 }

@@ -82,7 +82,7 @@ Checked against Atlassian documentation on 2026-11-25. Recheck before release.
 | OpenTelemetry | ADD | Not yet. | Open |
 | Corporate proxy and custom CA | ADD | `HTTPS_PROXY`/`NO_PROXY` with proxy credentials; the dialer permits only the configured proxy beyond public 443 addresses; `BRIGHTFLOW_CA_FILE` extends trust. Proxy authentication schemes other than Basic are not supported. | Done |
 | Docker build, two-container restart, ARM64/AMD64 images | KEEP | Docker daemon verification still pending from Phase 1. | Open |
-| Outbound agents for SaaS and self-hosting | ADD | Workspace-scoped enrollment, presence, claims and results use HTTPS; the same OS-specific binaries connect to either deployment. | PostgreSQL and native macOS ARM64 heartbeat verified. Windows and Linux runtime, artifact signing and Docker runtime verification remain open. |
+| Outbound agents for SaaS and self-hosting | ADD | Workspace-scoped enrollment, presence, claims and results use HTTPS; the same OS-specific binaries connect to either deployment. Remote shell commands with host consent, output capture and one-line service installers. | PostgreSQL and native macOS ARM64 heartbeat and command run verified. Install scripts on real hosts, Windows and Linux runtime, artifact signing and Docker runtime verification remain open. |
 
 ## Database mapping of requested tables
 

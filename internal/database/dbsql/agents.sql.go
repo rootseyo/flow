@@ -11,18 +11,42 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const agentCommandPresence = `-- name: AgentCommandPresence :one
+SELECT commands, last_seen > clock_timestamp() - interval '45 seconds' AS online
+FROM agent_presence WHERE workspace_id = $1 AND name = $2 AND digest = $3
+`
+
+type AgentCommandPresenceParams struct {
+	WorkspaceID string
+	Name        string
+	Digest      []byte
+}
+
+type AgentCommandPresenceRow struct {
+	Commands bool
+	Online   bool
+}
+
+func (q *Queries) AgentCommandPresence(ctx context.Context, arg AgentCommandPresenceParams) (AgentCommandPresenceRow, error) {
+	row := q.db.QueryRow(ctx, agentCommandPresence, arg.WorkspaceID, arg.Name, arg.Digest)
+	var i AgentCommandPresenceRow
+	err := row.Scan(&i.Commands, &i.Online)
+	return i, err
+}
+
 const agentJobOutcome = `-- name: AgentJobOutcome :one
-SELECT result, expires_at <= clock_timestamp() AS expired, (lease IS NOT NULL)::boolean AS claimed
+SELECT result, output, expires_at <= clock_timestamp() AS expired, (lease IS NOT NULL)::boolean AS claimed
 FROM agent_jobs WHERE execution_id = $1 AND node_id = $2 FOR UPDATE
 `
 
 type AgentJobOutcomeParams struct {
-	ExecutionID string
-	NodeID      string
+	ExecutionID pgtype.UUID
+	NodeID      pgtype.Text
 }
 
 type AgentJobOutcomeRow struct {
 	Result  pgtype.Int4
+	Output  pgtype.Text
 	Expired bool
 	Claimed bool
 }
@@ -30,7 +54,12 @@ type AgentJobOutcomeRow struct {
 func (q *Queries) AgentJobOutcome(ctx context.Context, arg AgentJobOutcomeParams) (AgentJobOutcomeRow, error) {
 	row := q.db.QueryRow(ctx, agentJobOutcome, arg.ExecutionID, arg.NodeID)
 	var i AgentJobOutcomeRow
-	err := row.Scan(&i.Result, &i.Expired, &i.Claimed)
+	err := row.Scan(
+		&i.Result,
+		&i.Output,
+		&i.Expired,
+		&i.Claimed,
+	)
 	return i, err
 }
 
@@ -59,36 +88,40 @@ func (q *Queries) AuthenticateAgent(ctx context.Context, arg AuthenticateAgentPa
 }
 
 const claimAgentJob = `-- name: ClaimAgentJob :one
-UPDATE agent_jobs SET lease = gen_random_uuid(), expires_at = clock_timestamp() + interval '10 minutes 30 seconds'
+UPDATE agent_jobs SET lease = gen_random_uuid(), started_at = clock_timestamp(),
+    expires_at = clock_timestamp() + interval '10 minutes 30 seconds'
 WHERE id = (
     SELECT job.id
-    FROM agent_jobs job JOIN workflow_executions e ON e.id = job.execution_id
-    JOIN workspaces w ON w.id = e.workspace_id
-    WHERE job.agent = $1 AND e.workspace_id = $2
-      AND e.status = 'running' AND w.suspended_at IS NULL AND job.task = ANY($3::text[])
-      AND job.credential_digest IS NOT DISTINCT FROM $4::bytea
+    FROM agent_jobs job JOIN workspaces w ON w.id = job.workspace_id
+    LEFT JOIN workflow_executions e ON e.id = job.execution_id
+    WHERE job.agent = $1 AND job.workspace_id = $2
+      AND (job.execution_id IS NULL OR e.status = 'running') AND w.suspended_at IS NULL
+      AND (job.task = ANY($3::text[]) OR (job.command IS NOT NULL AND $4::boolean))
+      AND job.credential_digest IS NOT DISTINCT FROM $5::bytea
       AND job.lease IS NULL AND job.expires_at > clock_timestamp()
       AND NOT EXISTS (
-          SELECT 1 FROM agent_jobs active JOIN workflow_executions active_execution ON active_execution.id = active.execution_id
-          WHERE active.agent = job.agent AND active_execution.workspace_id = e.workspace_id
+          SELECT 1 FROM agent_jobs active
+          WHERE active.agent = job.agent AND active.workspace_id = job.workspace_id
           AND active.lease IS NOT NULL AND active.result IS NULL AND active.expires_at > clock_timestamp()
       )
     ORDER BY job.requested_at, job.id LIMIT 1
     FOR UPDATE OF job SKIP LOCKED
-) AND expires_at > clock_timestamp() RETURNING id, task, lease
+) AND expires_at > clock_timestamp() RETURNING id, task, command, lease
 `
 
 type ClaimAgentJobParams struct {
 	Agent            string
 	WorkspaceID      string
 	Tasks            []string
+	Commands         bool
 	CredentialDigest []byte
 }
 
 type ClaimAgentJobRow struct {
-	ID    string
-	Task  string
-	Lease pgtype.UUID
+	ID      string
+	Task    pgtype.Text
+	Command pgtype.Text
+	Lease   pgtype.UUID
 }
 
 func (q *Queries) ClaimAgentJob(ctx context.Context, arg ClaimAgentJobParams) (ClaimAgentJobRow, error) {
@@ -96,25 +129,32 @@ func (q *Queries) ClaimAgentJob(ctx context.Context, arg ClaimAgentJobParams) (C
 		arg.Agent,
 		arg.WorkspaceID,
 		arg.Tasks,
+		arg.Commands,
 		arg.CredentialDigest,
 	)
 	var i ClaimAgentJobRow
-	err := row.Scan(&i.ID, &i.Task, &i.Lease)
+	err := row.Scan(
+		&i.ID,
+		&i.Task,
+		&i.Command,
+		&i.Lease,
+	)
 	return i, err
 }
 
 const completeAgentJob = `-- name: CompleteAgentJob :execrows
-UPDATE agent_jobs job SET result = $1
-FROM workflow_executions e
-WHERE job.id = $2 AND job.agent = $3 AND job.lease = $4
-  AND e.id = job.execution_id AND e.workspace_id = $5
-  AND job.task = ANY($6::text[])
-  AND job.credential_digest IS NOT DISTINCT FROM $7::bytea
+UPDATE agent_jobs job SET result = $1, output = $2,
+    finished_at = COALESCE(job.finished_at, clock_timestamp())
+WHERE job.id = $3 AND job.agent = $4 AND job.lease = $5
+  AND job.workspace_id = $6
+  AND (job.task = ANY($7::text[]) OR job.command IS NOT NULL)
+  AND job.credential_digest IS NOT DISTINCT FROM $8::bytea
   AND ((job.result IS NULL AND job.expires_at > clock_timestamp()) OR job.result = $1)
 `
 
 type CompleteAgentJobParams struct {
 	Result           pgtype.Int4
+	Output           pgtype.Text
 	ID               string
 	Agent            string
 	Lease            pgtype.UUID
@@ -126,6 +166,7 @@ type CompleteAgentJobParams struct {
 func (q *Queries) CompleteAgentJob(ctx context.Context, arg CompleteAgentJobParams) (int64, error) {
 	result, err := q.db.Exec(ctx, completeAgentJob,
 		arg.Result,
+		arg.Output,
 		arg.ID,
 		arg.Agent,
 		arg.Lease,
@@ -153,33 +194,64 @@ func (q *Queries) DeleteAgentPresence(ctx context.Context, arg DeleteAgentPresen
 	return err
 }
 
-const enqueueAgentJob = `-- name: EnqueueAgentJob :exec
-INSERT INTO agent_jobs (execution_id, node_id, agent, task, credential_digest)
+const enqueueAgentCommand = `-- name: EnqueueAgentCommand :one
+INSERT INTO agent_jobs (workspace_id, agent, command, credential_digest, requested_by)
 VALUES ($1, $2, $3, $4, $5)
+RETURNING id
+`
+
+type EnqueueAgentCommandParams struct {
+	WorkspaceID      string
+	Agent            string
+	Command          pgtype.Text
+	CredentialDigest []byte
+	RequestedBy      pgtype.UUID
+}
+
+func (q *Queries) EnqueueAgentCommand(ctx context.Context, arg EnqueueAgentCommandParams) (string, error) {
+	row := q.db.QueryRow(ctx, enqueueAgentCommand,
+		arg.WorkspaceID,
+		arg.Agent,
+		arg.Command,
+		arg.CredentialDigest,
+		arg.RequestedBy,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const enqueueAgentJob = `-- name: EnqueueAgentJob :exec
+INSERT INTO agent_jobs (workspace_id, execution_id, node_id, agent, task, command, credential_digest)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (execution_id, node_id) DO NOTHING
 `
 
 type EnqueueAgentJobParams struct {
-	ExecutionID      string
-	NodeID           string
+	WorkspaceID      string
+	ExecutionID      pgtype.UUID
+	NodeID           pgtype.Text
 	Agent            string
-	Task             string
+	Task             pgtype.Text
+	Command          pgtype.Text
 	CredentialDigest []byte
 }
 
 func (q *Queries) EnqueueAgentJob(ctx context.Context, arg EnqueueAgentJobParams) error {
 	_, err := q.db.Exec(ctx, enqueueAgentJob,
+		arg.WorkspaceID,
 		arg.ExecutionID,
 		arg.NodeID,
 		arg.Agent,
 		arg.Task,
+		arg.Command,
 		arg.CredentialDigest,
 	)
 	return err
 }
 
 const listAgentPresence = `-- name: ListAgentPresence :many
-SELECT name, digest, last_seen, platform, architecture,
+SELECT name, digest, last_seen, platform, architecture, commands, version,
        last_seen > clock_timestamp() - interval '45 seconds' AS online
 FROM agent_presence WHERE workspace_id = $1
 `
@@ -190,6 +262,8 @@ type ListAgentPresenceRow struct {
 	LastSeen     pgtype.Timestamptz
 	Platform     string
 	Architecture string
+	Commands     bool
+	Version      string
 	Online       bool
 }
 
@@ -208,7 +282,67 @@ func (q *Queries) ListAgentPresence(ctx context.Context, workspaceID string) ([]
 			&i.LastSeen,
 			&i.Platform,
 			&i.Architecture,
+			&i.Commands,
+			&i.Version,
 			&i.Online,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentRuns = `-- name: ListAgentRuns :many
+SELECT id, task, command, output, result, execution_id, requested_at, started_at, finished_at,
+       (lease IS NOT NULL)::boolean AS claimed, expires_at <= clock_timestamp() AS expired
+FROM agent_jobs WHERE workspace_id = $1 AND agent = $2
+ORDER BY requested_at DESC, id LIMIT 20
+`
+
+type ListAgentRunsParams struct {
+	WorkspaceID string
+	Agent       string
+}
+
+type ListAgentRunsRow struct {
+	ID          string
+	Task        pgtype.Text
+	Command     pgtype.Text
+	Output      pgtype.Text
+	Result      pgtype.Int4
+	ExecutionID pgtype.UUID
+	RequestedAt pgtype.Timestamptz
+	StartedAt   pgtype.Timestamptz
+	FinishedAt  pgtype.Timestamptz
+	Claimed     bool
+	Expired     bool
+}
+
+func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([]ListAgentRunsRow, error) {
+	rows, err := q.db.Query(ctx, listAgentRuns, arg.WorkspaceID, arg.Agent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentRunsRow
+	for rows.Next() {
+		var i ListAgentRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Task,
+			&i.Command,
+			&i.Output,
+			&i.Result,
+			&i.ExecutionID,
+			&i.RequestedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.Claimed,
+			&i.Expired,
 		); err != nil {
 			return nil, err
 		}
@@ -256,6 +390,24 @@ SELECT pg_advisory_xact_lock(hashtextextended('brightflow:agent:' || $1::text, 0
 
 func (q *Queries) LockAgent(ctx context.Context, agent string) error {
 	_, err := q.db.Exec(ctx, lockAgent, agent)
+	return err
+}
+
+const pruneAgentCommands = `-- name: PruneAgentCommands :exec
+DELETE FROM agent_jobs WHERE id IN (
+    SELECT old.id FROM agent_jobs old
+    WHERE old.workspace_id = $1 AND old.agent = $2 AND old.execution_id IS NULL
+    ORDER BY old.requested_at DESC, old.id OFFSET 50
+)
+`
+
+type PruneAgentCommandsParams struct {
+	WorkspaceID string
+	Agent       string
+}
+
+func (q *Queries) PruneAgentCommands(ctx context.Context, arg PruneAgentCommandsParams) error {
+	_, err := q.db.Exec(ctx, pruneAgentCommands, arg.WorkspaceID, arg.Agent)
 	return err
 }
 
@@ -325,13 +477,16 @@ func (q *Queries) RevokeAgent(ctx context.Context, arg RevokeAgentParams) (int64
 }
 
 const touchAgentPresence = `-- name: TouchAgentPresence :exec
-INSERT INTO agent_presence (workspace_id, name, digest, last_seen, platform, architecture)
-VALUES ($1, $2, $3, clock_timestamp(), $4, $5)
+INSERT INTO agent_presence (workspace_id, name, digest, last_seen, platform, architecture, commands, version)
+VALUES ($1, $2, $3, clock_timestamp(), $4, $5, $6, $7)
 ON CONFLICT (workspace_id, name) DO UPDATE SET last_seen = excluded.last_seen,
-    digest = excluded.digest, platform = excluded.platform, architecture = excluded.architecture
+    digest = excluded.digest, platform = excluded.platform, architecture = excluded.architecture,
+    commands = excluded.commands, version = excluded.version
 WHERE agent_presence.digest <> excluded.digest
    OR agent_presence.platform <> excluded.platform
    OR agent_presence.architecture <> excluded.architecture
+   OR agent_presence.commands <> excluded.commands
+   OR agent_presence.version <> excluded.version
    OR agent_presence.last_seen < clock_timestamp() - interval '10 seconds'
 `
 
@@ -341,6 +496,8 @@ type TouchAgentPresenceParams struct {
 	Digest       []byte
 	Platform     string
 	Architecture string
+	Commands     bool
+	Version      string
 }
 
 func (q *Queries) TouchAgentPresence(ctx context.Context, arg TouchAgentPresenceParams) error {
@@ -350,6 +507,8 @@ func (q *Queries) TouchAgentPresence(ctx context.Context, arg TouchAgentPresence
 		arg.Digest,
 		arg.Platform,
 		arg.Architecture,
+		arg.Commands,
+		arg.Version,
 	)
 	return err
 }

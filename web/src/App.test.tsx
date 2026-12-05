@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { App } from "./App";
+import { installCommand } from "./Agents";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -105,4 +106,62 @@ test("Agents navigation shows workspace presence and the selected native install
   fireEvent.change(screen.getByLabelText("Processor"), { target: { value: "arm64" } });
   expect(screen.getByRole("link", { name: /Download x64|Download ARM64/ }).getAttribute("href"))
     .toBe("/api/v1/agents/downloads/brightflow-agent-darwin-arm64");
+});
+
+test("install commands carry the host's consent to remote commands", () => {
+  const token = "a".repeat(64);
+  expect(installCommand("linux", "https://flow.example", "build-01", token, true)).toBe(
+    `curl -fsSL https://flow.example/api/agent/v1/install.sh | sudo sh -s -- --url https://flow.example --name build-01 --token ${token} --allow-commands`,
+  );
+  expect(installCommand("darwin", "https://flow.example", "mac-01", token, false)).toBe(
+    `curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-01 --token ${token}`,
+  );
+  expect(installCommand("windows", "https://flow.example", "win-01", token, true)).toBe(
+    `& ([scriptblock]::Create((irm https://flow.example/api/agent/v1/install.ps1))) -Url https://flow.example -Name win-01 -Token ${token} -AllowCommands`,
+  );
+});
+
+test("an administrator runs a command on an agent and sees its output", async () => {
+  const runs: unknown[] = [];
+  const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("auth/me")) {
+      return Response.json({ role: "Administrator", workspace: "Demo", workspaceId: "demo" });
+    }
+    if (url.endsWith("account/workspaces")) return Response.json({ items: [] });
+    if (url.endsWith("agents/build-01/runs")) {
+      if (init?.method === "POST") {
+        expect(JSON.parse(String(init.body))).toEqual({ command: "uname -a" });
+        runs.unshift({
+          id: "1", command: "uname -a", workflow: false, state: "succeeded", exitCode: 0,
+          output: "Linux build-01\n", requestedAt: "2026-12-04T03:00:00Z",
+          startedAt: "2026-12-04T03:00:01Z", finishedAt: "2026-12-04T03:00:02Z",
+        });
+        return Response.json({ id: "1" }, { status: 202 });
+      }
+      return Response.json({ items: runs });
+    }
+    return Response.json({
+      mode: "managed", checksums: true, downloads: [],
+      items: [
+        { name: "build-01", online: true, commands: true, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "linux", architecture: "amd64", tasks: ["version-check"] },
+        { name: "locked", online: true, commands: false, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "windows", architecture: "amd64", tasks: ["version-check"] },
+      ],
+    });
+  });
+  vi.stubGlobal("fetch", fetch);
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), { target: { value: "en" } });
+  fireEvent.click(await screen.findByRole("button", { name: /^Agents$/ }));
+  await screen.findByText("build-01");
+  expect(screen.getByText("Commands not allowed")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Commands on locked" }));
+  await screen.findByText(/does not allow remote commands/);
+  expect(screen.getByLabelText("Command (PowerShell)")).toHaveProperty("disabled", true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Commands on build-01" }));
+  fireEvent.change(await screen.findByLabelText("Command (sh)"), { target: { value: "uname -a" } });
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  await screen.findByText("Succeeded");
+  expect(screen.getByText("Linux build-01")).toBeTruthy();
 });

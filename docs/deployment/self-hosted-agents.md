@@ -1,6 +1,6 @@
 # Self-host BrightFlow with Docker
 
-Open **Agents** in the sidebar to see each workspace agent, its platform and its last connection.
+Open **Agents** in the sidebar to see each workspace agent, its platform, version, whether its host allows remote commands, and its last connection. An agent works like a build node: administrators can run shell commands on it from the Agents page or from a workflow step and read the result.
 
 Run the master on the host that serves the BrightFlow UI and API. The master stores workflow state and agent assignments in PostgreSQL. Put each agent on the host where its named tasks should run. A standard two-container installation can run without any agents.
 
@@ -17,9 +17,44 @@ flowchart LR
     ag -->|"Outbound HTTPS: claim task and submit result"| proxy
 ```
 
-Allow TCP 443 outbound from the agent to the master HTTPS origin and allow DNS resolution. Open HTTPS on the master's reverse proxy for the approved clients. The agent listens on no ports and needs no access to the master's database. Tasks may have their own network requirements. The reverse proxy must forward `POST /api/agent/v1/claim`, `POST /api/agent/v1/complete`, and `POST /api/agent/v1/heartbeat` with their authorization headers. Exclude these requests' headers and bodies from proxy logs.
+Allow TCP 443 outbound from the agent to the master HTTPS origin and allow DNS resolution. Open HTTPS on the master's reverse proxy for the approved clients. The agent listens on no ports and needs no access to the master's database. Tasks may have their own network requirements. The reverse proxy must forward `POST /api/agent/v1/claim`, `POST /api/agent/v1/complete`, `POST /api/agent/v1/heartbeat`, `GET /api/agent/v1/install.sh`, `GET /api/agent/v1/install.ps1` and `GET /api/agent/v1/download/*` with their authorization headers. Exclude these requests' headers and bodies from proxy logs; completion bodies contain command output.
 
-## Choose an agent installation
+## Install an agent with one command
+
+In **Agents → Add an agent**, enter a name, choose the operating system and decide whether the machine allows remote commands, then register. The page shows one command. Run it on the machine:
+
+| OS | Where to run it | Installs |
+| --- | --- | --- |
+| Linux | A terminal, with `sudo`; systemd is required | The systemd service `brightflow-agent`, running as the `brightflow-agent` system user. Binary in `/usr/local/bin`, configuration in `/etc/brightflow-agent`, working directory `/var/lib/brightflow-agent`. Logs: `journalctl -u brightflow-agent`. |
+| macOS | Terminal, as the user the agent should run as, without `sudo` | A launchd agent `kr.brightnetworks.brightflow-agent` that runs while that user is logged in. Files in `~/Library/Application Support/BrightFlow Agent`, log in `~/Library/Logs/BrightFlow Agent.log`. |
+| Windows | PowerShell opened with **Run as administrator** | The Windows service `BrightFlowAgent` (delayed automatic start, restart on failure), running as `NT AUTHORITY\LocalService`. Binary in `C:\Program Files\BrightFlow Agent`, configuration and working directory in `C:\ProgramData\BrightFlow Agent`. |
+
+For example, on Linux:
+
+```sh
+curl -fsSL https://flow.example.com/api/agent/v1/install.sh | sudo sh -s -- --url https://flow.example.com --name build-01 --token <token> --allow-commands
+```
+
+On Windows:
+
+```powershell
+& ([scriptblock]::Create((irm https://flow.example.com/api/agent/v1/install.ps1))) -Url https://flow.example.com -Name build-01 -Token <token> -AllowCommands
+```
+
+The script detects the processor, downloads the matching binary with the agent's own credential, verifies it against `SHA256SUMS`, writes the connection file readable only by the service account and administrators, and starts the service. Running it again replaces the binary and configuration. The token is generated in the browser and shown only once; the master stores its SHA-256 hash. It appears in the command, so it can remain in shell history; on Linux and macOS the script passes it to `curl` through a private file rather than the command line. Revoke and re-add the agent if the command was exposed. A revoked agent exits with status 3, which systemd does not restart. To remove an agent, run the uninstall command shown on the page (`--uninstall` or `-Uninstall`), then revoke it.
+
+## Run commands on an agent
+
+Remote commands are off unless the host operator turns them on: `--allow-commands` / `-AllowCommands` in the install command, or `"allowCommands": true` in the connection file. The agent reports this with each request, and the master sends commands only to agents that report it. The agent also refuses commands itself when the setting is off, so a compromised master account cannot enable them.
+
+- **Agents page:** a workspace administrator opens **Commands** on an online agent, enters a command and runs it. Recent runs (the last 50 per agent are kept, 20 are listed) show the state, exit code, duration and output.
+- **Workflow step:** **Run on agent** takes an agent name and either a named task or a fixed command. Only workspace administrators can publish a workflow that contains a command, and the command is not an expression, so event data cannot change it. A successful step outputs `{"exitCode":0,"output":"..."}`; a non-zero exit code fails the step, and its output stays visible on the Agents page.
+
+Linux and macOS run commands with `/bin/sh -c`; Windows runs them with Windows PowerShell (`-NoProfile -NonInteractive`). A command runs in the agent's working directory with the service account's environment, minus variables starting with `BRIGHTFLOW_`. Standard output and error are combined and only the last 16 KiB is reported. Each command can run for up to ten minutes, and an agent runs one task or command at a time.
+
+Commands run with the privileges of the agent's service account. Allow remote commands only on machines where every workspace administrator may run arbitrary code, and grant that account only the access the work needs.
+
+## Enrollment modes and manual installation
 
 BrightFlow SaaS and self-hosted masters use the same native agents. Build and Docker packaging provide separate Windows, Linux and macOS binaries for x64 and ARM64. Select the host OS and processor on the **Agents** page. The connection file uses the HTTPS origin you are signed into. For SaaS that is `https://app.brightnetworks.kr`. For self-hosting it is your master's HTTPS origin.
 
@@ -27,7 +62,7 @@ On SaaS, a workspace administrator registers or revokes agents in the **Agents**
 
 The registration form generates the credential in the browser and sends only its SHA-256 hash to the master. Download `brightflow-agent.json` during registration, keep it private and make it readable only by the agent's operator. If lost, revoke that registration and create a replacement. A revoked credential cannot claim work or submit results. Revocation does not stop a command already running on the agent host.
 
-To run a native agent, put the connection file beside the binary and use the command shown for your platform on the Agents page. For example, on Windows x64 with PowerShell:
+To install by hand, for example on a host without systemd or with a master behind a private certificate authority, use **Install manually** on the Agents page: put the connection file beside the binary and use the command shown for your platform on the Agents page. For example, on Windows x64 with PowerShell:
 
 ```powershell
 .\brightflow-agent-windows-amd64.exe .\brightflow-agent.json
@@ -50,6 +85,8 @@ chmod +x ./brightflow-agent-darwin-arm64
 ```
 
 These commands run in the foreground. Current native builds are not signed with a BrightNetworks publisher certificate. Use the authenticated master download and verify the binary against the published `SHA256SUMS`. For a private HTTPS certificate authority, set `caFile` in the connection JSON to the local path of its PEM root certificate. The Agents page considers an agent offline if it has not received an authenticated heartbeat for 45 seconds.
+
+### Named tasks
 
 Use `version-check` as the first task. For additional tasks, add a `tasks` object to the connection JSON, with each name mapped to an array consisting of the absolute executable path followed by fixed arguments. Windows tasks require a trusted `.exe`. Start agents under an unprivileged account with access only to the resources their tasks need.
 
@@ -93,7 +130,7 @@ To revoke a static token, remove its entry or replace its hash, then recreate al
 
 ## Start an outbound agent
 
-Transfer the agent token file over a secure channel. Load the BrightFlow image on the agent host or set `BRIGHTFLOW_AGENT_IMAGE` to the approved image. Use the same BrightFlow version on both nodes. The base image is distroless and includes the BrightFlow binary. A custom agent image can add audited executables and their dependencies.
+Transfer the agent token file over a secure channel. Load the BrightFlow image on the agent host or set `BRIGHTFLOW_AGENT_IMAGE` to the approved image. Use the same BrightFlow version on both nodes. The base image is distroless and includes the BrightFlow binary. It has no shell, so remote commands need a custom agent image that adds `/bin/sh` and the tools the commands use, plus `BRIGHTFLOW_AGENT_ALLOW_COMMANDS=true` and an absolute `BRIGHTFLOW_AGENT_WORK_DIR`. A custom agent image can add audited executables and their dependencies.
 
 Create a task allowlist on the agent host. Each task maps to an absolute executable path and fixed arguments. The example runs entirely in the base image.
 
@@ -113,7 +150,7 @@ export BRIGHTFLOW_AGENT_TASKS_PATH=/absolute/private/path/agent-tasks.json
 docker compose -f deployments/docker/compose.agent.yml up -d
 ```
 
-In the editor, add **Run agent task** after a trigger. Enter `build-01` and `version-check`, then publish and run the workflow. Check the execution history for the agent node result. A successful task produces `{"exitCode":0}`. The agent discards command output and reports only a result code.
+In the editor, add **Run agent task** after a trigger. Enter `build-01` and `version-check`, then publish and run the workflow. Check the execution history for the agent node result. A successful task produces `{"exitCode":0,"output":"..."}` with the end of the task's output.
 
 The master allows one claimed task at a time per agent identity. A task can wait up to five minutes for a claim and run for up to ten minutes. A claimed task with a missing result fails as unknown after its lease expires. It is never automatically given to another process. Check the target system before manually running that workflow again.
 

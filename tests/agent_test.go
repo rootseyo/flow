@@ -137,6 +137,43 @@ func TestAgentDispatch(t *testing.T) {
 	if _, _, err := master.Reconcile(ctx, call); err == nil || err.Error() != "agent_outcome_unknown" {
 		t.Fatalf("expected ambiguous result after lease expiry: %v", err)
 	}
+
+	// A workflow step can run a shell command on a host that allows it and
+	// receives the command's output.
+	consenting := func(path, body string, commands bool, want int) string {
+		t.Helper()
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, agent.Prefix+path, strings.NewReader(body))
+		req.Header.Set("X-BrightFlow-Agent", "runner")
+		req.Header.Set("X-BrightFlow-Agent-OS", "linux")
+		req.Header.Set("Authorization", "Bearer "+token)
+		if commands {
+			req.Header.Set("X-BrightFlow-Agent-Commands", "enabled")
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != want {
+			t.Fatalf("%s: got %d want %d", path, res.Code, want)
+		}
+		return res.Body.String()
+	}
+	command := workflow.ActionCall{ExecutionID: executionID, Workspace: owner.WorkspaceID, NodeID: "shell",
+		Params: map[string]any{"agent": "runner", "command": "make test"}}
+	consenting("/heartbeat", "", false, 204)
+	if _, err := master.Perform(ctx, command); err == nil || err.Error() != "agent_commands_disabled" {
+		t.Fatalf("a host without consent should refuse the step: %v", err)
+	}
+	consenting("/heartbeat", "", true, 204)
+	_, err = master.Perform(ctx, command)
+	pending(err)
+	if err := json.Unmarshal([]byte(consenting("/claim", "", true, 200)), &job); err != nil || job["command"] != "make test" {
+		t.Fatalf("command assignment was invalid: %v %v", job, err)
+	}
+	result, _ = json.Marshal(map[string]any{"id": job["id"], "lease": job["lease"], "result": 0, "output": "ok\n"})
+	consenting("/complete", string(result), true, 204)
+	if output, applied, err := master.Reconcile(ctx, command); err != nil || !applied ||
+		output.(map[string]any)["output"] != "ok\n" || output.(map[string]any)["exitCode"] != 0 {
+		t.Fatalf("unexpected command outcome: %v %v %v", output, applied, err)
+	}
 }
 
 func TestManagedAgentEnrollment(t *testing.T) {
@@ -248,8 +285,9 @@ func TestManagedAgentEnrollment(t *testing.T) {
 			t.Fatal(err)
 		}
 		config := filepath.Join(dir, "agent.json")
-		data, err := json.Marshal(map[string]string{
+		data, err := json.Marshal(map[string]any{
 			"name": "runner", "masterUrl": tlsMaster.URL, "token": token, "caFile": caFile,
+			"allowCommands": true, "workDir": dir,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -264,14 +302,36 @@ func TestManagedAgentEnrollment(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { cancel(); _ = cmd.Wait() }()
-		for ctx.Err() == nil {
+		connected := false
+		for ctx.Err() == nil && !connected {
 			items := inventory(admin)
-			if len(items) == 1 && items[0].Online && items[0].Platform == runtime.GOOS && items[0].Architecture == runtime.GOARCH {
-				return
-			}
+			connected = len(items) == 1 && items[0].Online && items[0].Commands &&
+				items[0].Platform == runtime.GOOS && items[0].Architecture == runtime.GOARCH
 			time.Sleep(100 * time.Millisecond)
 		}
-		t.Fatal("native agent did not register a heartbeat")
+		if !connected {
+			t.Fatal("native agent did not register a heartbeat")
+		}
+		// The real agent runs a shell command and reports its output.
+		shell := `{"command":"echo from-agent; exit 4"}`
+		if runtime.GOOS == "windows" {
+			shell = `{"command":"Write-Output from-agent; exit 4"}`
+		}
+		call("POST", "/api/v1/agents/runner/runs", shell, admin, "", 202)
+		for ctx.Err() == nil {
+			var response struct{ Items []agent.Run }
+			if err := json.Unmarshal([]byte(call("GET", "/api/v1/agents/runner/runs", "", admin, "", 200)), &response); err != nil {
+				t.Fatal(err)
+			}
+			if run := response.Items[0]; run.State == "failed" {
+				if run.ExitCode == nil || *run.ExitCode != 4 || !strings.Contains(run.Output, "from-agent") {
+					t.Fatalf("unexpected native command result: %+v", run)
+				}
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		t.Fatal("native agent did not report the command result")
 	})
 	// Make the synthetic heartbeat deterministic if a native binary already
 	// checked in on this platform.
@@ -279,6 +339,82 @@ func TestManagedAgentEnrollment(t *testing.T) {
 	if items := inventory(admin); len(items) != 1 || !items[0].Online || items[0].Platform != "darwin" || items[0].Architecture != "arm64" {
 		t.Fatalf("heartbeat did not update status: %+v", items)
 	}
+	t.Run("remote commands need host consent and return output", func(t *testing.T) {
+		agentRequest := func(path, body string, commands bool, want int) string {
+			t.Helper()
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, agent.Prefix+path, strings.NewReader(body))
+			req.Header.Set("X-BrightFlow-Agent", "runner")
+			req.Header.Set("X-BrightFlow-Agent-OS", "linux")
+			req.Header.Set("X-BrightFlow-Agent-Arch", "amd64")
+			req.Header.Set("X-BrightFlow-Agent-Version", "1.2.3")
+			req.Header.Set("Authorization", "Bearer "+token)
+			if commands {
+				req.Header.Set("X-BrightFlow-Agent-Commands", "enabled")
+			}
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			if res.Code != want {
+				t.Fatalf("%s: got %d want %d", path, res.Code, want)
+			}
+			return res.Body.String()
+		}
+		command := `{"command":"uname -a"}`
+		call("POST", "/api/v1/agents/runner/runs", command, "", "", 401)
+		call("POST", "/api/v1/agents/runner/runs", command, other, "", 404)
+		// The last heartbeat did not include the host's consent.
+		call("POST", "/api/v1/agents/runner/runs", command, admin, "", 409)
+		agentRequest("/heartbeat", "", true, 204)
+		if items := inventory(admin); len(items) != 1 || !items[0].Commands || items[0].Version != "1.2.3" {
+			t.Fatalf("heartbeat did not report command consent: %+v", items)
+		}
+		call("POST", "/api/v1/agents/runner/runs", `{"command":""}`, admin, "", 422)
+		var queued struct{ ID string }
+		if err := json.Unmarshal([]byte(call("POST", "/api/v1/agents/runner/runs", command, admin, "", 202)), &queued); err != nil || queued.ID == "" {
+			t.Fatalf("run was not queued: %v", err)
+		}
+		// An agent that does not send its consent cannot claim the command.
+		agentRequest("/claim", "", false, 204)
+		var job map[string]string
+		if err := json.Unmarshal([]byte(agentRequest("/claim", "", true, 200)), &job); err != nil ||
+			job["command"] != "uname -a" || job["id"] != queued.ID || job["task"] != "" {
+			t.Fatalf("unexpected assignment: %v %v", job, err)
+		}
+		runs := func() []agent.Run {
+			t.Helper()
+			var response struct{ Items []agent.Run }
+			if err := json.Unmarshal([]byte(call("GET", "/api/v1/agents/runner/runs", "", admin, "", 200)), &response); err != nil {
+				t.Fatal(err)
+			}
+			return response.Items
+		}
+		// The native subtest may already have recorded a run; the newest comes first.
+		if items := runs(); len(items) == 0 || items[0].State != "running" || items[0].Command != "uname -a" {
+			t.Fatalf("claimed run should be running: %+v", items)
+		}
+		invalid, _ := json.Marshal(map[string]any{"id": job["id"], "lease": job["lease"], "result": 2, "output": "bad\x00"})
+		// Output must be clean text; a NUL character is rejected.
+		agentRequest("/complete", string(invalid), true, 400)
+		result, _ := json.Marshal(map[string]any{"id": job["id"], "lease": job["lease"], "result": 2, "output": "Linux build\nmissing file\n"})
+		agentRequest("/complete", string(result), true, 204)
+		items := runs()
+		if len(items) == 0 || items[0].ID != queued.ID || items[0].State != "failed" || items[0].ExitCode == nil || *items[0].ExitCode != 2 ||
+			items[0].Output != "Linux build\nmissing file\n" || items[0].FinishedAt == nil || items[0].Workflow {
+			t.Fatalf("unexpected finished run: %+v", items)
+		}
+		call("GET", "/api/v1/agents/runner/runs", "", other, "", 404)
+	})
+	t.Run("install scripts download with agent credentials", func(t *testing.T) {
+		if body := call("GET", "/api/agent/v1/install.sh", "", "", "", 200); !strings.HasPrefix(body, "#!/bin/sh") {
+			t.Fatal("install.sh was not served")
+		}
+		call("GET", "/api/agent/v1/install.ps1", "", "", "", 200)
+		call("GET", "/api/agent/v1/download/brightflow-agent-windows-arm64.exe", "", "", "", 401)
+		call("GET", "/api/agent/v1/download/brightflow-agent-windows-arm64.exe", "", admin, "", 401)
+		if body := call("GET", "/api/agent/v1/download/brightflow-agent-windows-arm64.exe", "", "", token, 200); body != "test file" {
+			t.Fatal("agent download returned unexpected content")
+		}
+		call("GET", "/api/agent/v1/download/agent.json", "", "", token, 404)
+	})
 	otherToken, body := registration()
 	call("POST", "/api/v1/agents", body, other, "", 204)
 	call("DELETE", "/api/v1/agents/runner", "", admin, "", 204)

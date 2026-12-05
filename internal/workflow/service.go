@@ -29,6 +29,10 @@ const (
 
 var ErrVersionConflict = errors.New("workflow version conflicts")
 
+// ErrAdministratorRequired means the definition contains a step that only a
+// workspace administrator may publish.
+var ErrAdministratorRequired = errors.New("workflow requires an administrator")
+
 type Service struct {
 	pool   *pgxpool.Pool
 	client *river.Client[pgx.Tx]
@@ -226,6 +230,9 @@ func (s *Service) Publish(ctx context.Context, actor auth.Identity, id string, i
 }
 
 func publish(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32, document, layout json.RawMessage) (dbsql.WorkflowVersion, error) {
+	if actor.Role != "Administrator" && current().requiresAdministrator(document) {
+		return dbsql.WorkflowVersion{}, ErrAdministratorRequired
+	}
 	row, err := q.PublishWorkflowVersion(ctx, dbsql.PublishWorkflowVersionParams{
 		WorkspaceID: actor.WorkspaceID, WorkflowID: id, Version: version, Definition: document, Layout: layout, PublishedBy: actor.UserID,
 	})

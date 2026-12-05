@@ -875,6 +875,57 @@ paths:
         '204': {description: Revoked}
         '403': {description: Administrator required or managed enrollment disabled}
         '404': {description: Agent not found}
+  /api/v1/agents/{name}/runs:
+    get:
+      operationId: listAgentRuns
+      description: The agent's 20 most recent tasks and commands, from workflows and the Agents page. Administrators only.
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: name, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Recent runs, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AgentRun'}}
+        '403': {description: Administrator required}
+        '404': {description: Agent not found}
+    post:
+      operationId: runAgentCommand
+      description: >-
+        Queue a shell command for an online agent whose host operator allowed remote commands.
+        Linux and macOS agents run it with /bin/sh, Windows agents with Windows PowerShell.
+        Administrators only. Poll listAgentRuns for the result.
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: name, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [command]
+              properties:
+                command: {type: string, minLength: 1, maxLength: 4096}
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: string, format: uuid}
+        '403': {description: Administrator required}
+        '404': {description: Agent not found}
+        '409': {description: Agent offline or its host does not allow remote commands (agent_commands_unavailable)}
+        '422': {description: Invalid command}
   /api/v1/agents/downloads/{file}:
     get:
       operationId: downloadAgent
@@ -1444,7 +1495,7 @@ components:
         checksums: {type: boolean}
     AgentStatus:
       type: object
-      required: [name, tasks, online, lastSeen, platform, architecture]
+      required: [name, tasks, online, lastSeen, platform, architecture, version, commands]
       properties:
         name: {type: string}
         tasks: {type: array, items: {type: string}}
@@ -1452,6 +1503,22 @@ components:
         lastSeen: {type: [string, 'null'], format: date-time}
         platform: {type: string, enum: [windows, linux, darwin, '']}
         architecture: {type: string, enum: [amd64, arm64, '']}
+        version: {type: string, description: Agent version from its last contact; empty if unknown}
+        commands: {type: boolean, description: The host operator allowed remote shell commands}
+    AgentRun:
+      type: object
+      required: [id, workflow, state, exitCode, output, requestedAt, startedAt, finishedAt]
+      properties:
+        id: {type: string, format: uuid}
+        task: {type: string}
+        command: {type: string}
+        workflow: {type: boolean, description: Requested by a workflow step rather than the Agents page}
+        state: {type: string, enum: [queued, running, succeeded, failed, timed_out, rejected, not_claimed, unknown]}
+        exitCode: {type: [integer, 'null']}
+        output: {type: string, description: End of the combined standard output and error, at most 16 KiB}
+        requestedAt: {type: string, format: date-time}
+        startedAt: {type: [string, 'null'], format: date-time}
+        finishedAt: {type: [string, 'null'], format: date-time}
     AgentRegistration:
       type: object
       required: [name, tokenHash, tasks]

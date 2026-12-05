@@ -24,10 +24,20 @@ import (
 
 const taskTimeout = 10 * time.Minute
 
+// Version is reported to the master; the agent binary sets it at startup.
+var Version = "0.1.0-dev"
+
+// ErrRejected means the master no longer accepts the agent's credentials, for
+// example after its registration was revoked. Restarting cannot help.
+var ErrRejected = errors.New("agent credentials rejected by master")
+
 type client struct {
 	name, token, base string
 	tasks             map[string][]string
-	http              *http.Client
+	// commands is the host operator's consent to run remote shell commands.
+	commands bool
+	workDir  string
+	http     *http.Client
 }
 
 func Run(ctx context.Context, configPath string) error {
@@ -35,7 +45,7 @@ func Run(ctx context.Context, configPath string) error {
 	if err != nil {
 		return err
 	}
-	slog.Info("Agent started", "agent", c.name)
+	slog.Info("Agent started", "agent", c.name, "version", Version, "remote_commands", c.commands)
 	heartbeatCtx, stopHeartbeat := context.WithCancel(ctx)
 	defer stopHeartbeat()
 	go func() {
@@ -50,12 +60,12 @@ func Run(ctx context.Context, configPath string) error {
 		var job protocol.Assignment
 		status, err := c.request(ctx, "/claim", nil, &job)
 		if status == http.StatusUnauthorized {
-			return errors.New("agent credentials rejected by master")
+			return ErrRejected
 		}
 		if err == nil && status == http.StatusOK && validAssignment(job) {
 			disconnected = false
-			result := c.execute(ctx, job.Task)
-			c.report(protocol.Completion{ID: job.ID, Lease: job.Lease, Result: &result})
+			result, output := c.execute(ctx, job)
+			c.report(protocol.Completion{ID: job.ID, Lease: job.Lease, Result: &result, Output: output})
 			continue
 		}
 		delay := 3 * time.Second
@@ -76,7 +86,8 @@ func Run(ctx context.Context, configPath string) error {
 var validID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`).MatchString
 
 func validAssignment(job protocol.Assignment) bool {
-	return protocol.ValidName(job.Task) && validID(job.ID) && validID(job.Lease)
+	work := (job.Command == "" && protocol.ValidName(job.Task)) || (job.Task == "" && protocol.ValidCommand(job.Command))
+	return work && validID(job.ID) && validID(job.Lease)
 }
 
 func loadClient(path string) (*client, error) {
@@ -86,6 +97,10 @@ func loadClient(path string) (*client, error) {
 		Token     string              `json:"token"`
 		CAFile    string              `json:"caFile"`
 		Tasks     map[string][]string `json:"tasks"`
+		// AllowCommands lets workspace administrators run shell commands on
+		// this host. Only the host operator can turn it on.
+		AllowCommands bool   `json:"allowCommands"`
+		WorkDir       string `json:"workDir"`
 	}
 	if path != "" {
 		data, err := os.ReadFile(path)
@@ -96,6 +111,8 @@ func loadClient(path string) (*client, error) {
 		config.Name = os.Getenv("BRIGHTFLOW_AGENT_NAME")
 		config.MasterURL = os.Getenv("BRIGHTFLOW_AGENT_MASTER_URL")
 		config.CAFile = os.Getenv("BRIGHTFLOW_AGENT_CA_FILE")
+		config.AllowCommands = os.Getenv("BRIGHTFLOW_AGENT_ALLOW_COMMANDS") == "true"
+		config.WorkDir = os.Getenv("BRIGHTFLOW_AGENT_WORK_DIR")
 		data, err := os.ReadFile(os.Getenv("BRIGHTFLOW_AGENT_TOKEN_FILE"))
 		if err != nil {
 			return nil, errors.New("could not read agent token file")
@@ -132,6 +149,17 @@ func loadClient(path string) (*client, error) {
 			return nil, errors.New("agent tasks require a valid name and absolute executable path")
 		}
 	}
+	workDir := config.WorkDir
+	if workDir == "" {
+		if workDir, err = os.UserHomeDir(); err != nil {
+			workDir = os.TempDir()
+		}
+	}
+	if config.AllowCommands {
+		if info, err := os.Stat(workDir); err != nil || !info.IsDir() || !filepath.IsAbs(workDir) {
+			return nil, errors.New("agent work directory must be an existing absolute directory")
+		}
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if config.CAFile != "" {
 		roots, err := x509.SystemCertPool()
@@ -145,6 +173,7 @@ func loadClient(path string) (*client, error) {
 		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
 	return &client{name: name, token: token, base: strings.TrimSuffix(base.String(), "/"), tasks: tasks,
+		commands: config.AllowCommands, workDir: workDir,
 		http: &http.Client{
 			Timeout:       5 * time.Second,
 			Transport:     transport,
@@ -162,6 +191,10 @@ func (c *client) request(ctx context.Context, path string, body []byte, dst any)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-BrightFlow-Agent-OS", runtime.GOOS)
 	req.Header.Set("X-BrightFlow-Agent-Arch", runtime.GOARCH)
+	req.Header.Set(protocol.VersionHeader, Version)
+	if c.commands {
+		req.Header.Set(protocol.CommandsHeader, "enabled")
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return 0, err
@@ -191,14 +224,24 @@ func (c *client) report(result protocol.Completion) {
 	slog.Warn("Agent result could not be acknowledged")
 }
 
-func (c *client) execute(ctx context.Context, task string) int32 {
-	args := c.tasks[task]
-	if len(args) == 0 {
-		return -2
+// execute runs a configured task, or a shell command if this host allows it.
+// It returns the exit code (or a negative agent status) and the output's end.
+func (c *client) execute(ctx context.Context, job protocol.Assignment) (int32, string) {
+	var p process
+	switch {
+	case job.Command != "":
+		if !c.commands {
+			return -2, ""
+		}
+		p = shellProcess(job.Command, c.workDir)
+	case len(c.tasks[job.Task]) != 0:
+		p = taskProcess(c.tasks[job.Task])
+	default:
+		return -2, ""
 	}
 	ctx, cancel := context.WithTimeout(ctx, taskTimeout)
 	defer cancel()
-	return runCommand(ctx, args)
+	return runCommand(ctx, p)
 }
 
 func wait(ctx context.Context, delay time.Duration) {
