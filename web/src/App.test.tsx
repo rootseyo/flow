@@ -106,11 +106,11 @@ test("Agents navigation shows workspace presence and the selected native install
   expect(screen.getByLabelText("Install command preview").textContent)
     .toContain("install.sh | sudo sh -s -- --url http://localhost:3000 --name <name> --token <token> --allow-commands");
   fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "build-01" } });
-  fireEvent.change(screen.getByLabelText("Operating system"), { target: { value: "windows" } });
+  fireEvent.click(screen.getByRole("radio", { name: /Windows/ }));
   expect(screen.getByLabelText("Install command preview").textContent)
     .toContain("install.ps1))) -Url http://localhost:3000 -Name build-01 -Token <token> -AllowCommands");
-  fireEvent.change(screen.getByLabelText("Operating system"), { target: { value: "darwin" } });
-  fireEvent.change(screen.getByLabelText("Processor"), { target: { value: "arm64" } });
+  fireEvent.click(screen.getByRole("radio", { name: /macOS/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /ARM64/ }));
   expect(screen.getByRole("link", { name: /Download x64|Download ARM64/ }).getAttribute("href"))
     .toBe("/api/v1/agents/downloads/brightflow-agent-darwin-arm64");
 });
@@ -154,6 +154,7 @@ test("an administrator runs a command on an agent and sees its output", async ()
       }
       return Response.json({ items: runs });
     }
+    if (url.endsWith("/runs")) return Response.json({ items: [] });
     return Response.json({
       mode: "managed", checksums: true, downloads: [],
       items: [

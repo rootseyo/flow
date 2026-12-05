@@ -26,7 +26,7 @@ test("register and copy puts the install command with its token on the clipboard
   }));
   render(<Agents lang="en" identity={{ role: "Administrator", workspace: "Demo", workspaceId: "demo" } as never} back={() => {}} />);
 
-  fireEvent.change(await screen.findByLabelText("Operating system"), { target: { value: "darwin" } });
+  fireEvent.click(await screen.findByRole("radio", { name: /macOS/ }));
   fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "Mac Agent" } });
   expect(screen.getByLabelText("Install command preview").textContent).toContain("--name mac-agent --token <token>");
   fireEvent.click(screen.getByRole("button", { name: "Register and copy" }));

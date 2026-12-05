@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, Copy, Download, Play, RefreshCw, Terminal } from "lucide-react";
+import { ArrowLeft, Copy, Download, Play, RefreshCw, SquareTerminal } from "lucide-react";
 import { ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
 import i18n from "./locale";
@@ -26,6 +26,14 @@ const platformName = (value: string) =>
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 const active = (run: AgentRun) => run.state === "queued" || run.state === "running";
+
+/** The browser's operating system, a likely default for the machine to install on. */
+function browserPlatform(): Platform {
+  const agent = navigator.userAgent;
+  if (/Mac OS X|Macintosh/.test(agent)) return "darwin";
+  if (/Windows/.test(agent)) return "windows";
+  return "linux";
+}
 
 /** Turns typed text into a valid agent name: "Seans MacBook_Pro" becomes "seans-macbook-pro". */
 export function agentName(value: string) {
@@ -72,7 +80,7 @@ export function Agents({
   const [inventory, setInventory] = useState<Inventory>();
   const [setup, setSetup] = useState<Setup>();
   const [name, setName] = useState("");
-  const [platform, setPlatform] = useState<Platform>("linux");
+  const [platform, setPlatform] = useState<Platform>(browserPlatform);
   const [allowCommands, setAllowCommands] = useState(true);
   const [taskText, setTaskText] = useState("version-check");
   const [manualArch, setManualArch] = useState<"amd64" | "arm64">("amd64");
@@ -208,68 +216,31 @@ export function Agents({
 
   const selectedAgent = inventory?.items.find((item) => item.name === selected);
   const command = setup && installCommand(setup.platform, origin, setup.name, setup.token, setup.commands);
-
-  const preview = inventory && (
-    <div className="agentSetup">
-      <h3>{t("agent_install_command")}</h3>
-      <p className="hint">{t(`agent_install_where_${platform}`)}</p>
-      <div className="agentCommand">
-        <pre className="agentCode" aria-label={t("agent_install_preview")}>
-          {installCommand(platform, origin, name.trim() || "<name>", "<token>", allowCommands)}
-        </pre>
-        {admin && <button disabled={busy || !secure}>
-          <Copy size={14} /> {t(inventory.mode === "managed" ? "agent_register_copy" : "agent_prepare_copy")}
-        </button>}
-      </div>
-      <p className="hint">{t(admin ? "agent_install_preview_hint" : "agent_admin_required")}</p>
-    </div>
-  );
+  const online = inventory?.items.filter((item) => item.online).length ?? 0;
+  const canRegister = admin && inventory?.mode !== "disabled";
+  const platformOptions = platforms.map(([value, label]) => ({ value, label, detail: t(`agent_os_detail_${value}`) }));
 
   const addPanel = inventory && (
-      <section className="panel">
+    <section className="panel">
+      <div className="panelIntro">
         <h2>{t("agents_add")}</h2>
         <p className="hint">{t(inventory.mode === "managed" ? "agent_add_guide" : inventory.mode === "registry" ? "agent_registry_guide" : "agent_disabled_guide")}</p>
-        {!secure && inventory.mode !== "disabled" && <p className="hint">{t("agent_https_required")}</p>}
-        {inventory.mode !== "disabled" && !admin && <p className="hint">{t("agent_admin_required")}</p>}
-        <div className="agentChoices">
-          <label>{t("agent_platform")}
-            <select value={platform} disabled={!!setup} onChange={(e) => setPlatform(e.target.value as Platform)}>
-              {platforms.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-            </select>
-          </label>
-        </div>
-        {admin && inventory.mode !== "disabled" && !setup &&
-          <form className="agentForm" onSubmit={(e) => void prepare(e)}>
-            <div className="agentChoices">
-              <label>{t("field_agent")}
-                <input value={name} required pattern="[a-z][a-z0-9\-]{0,62}" maxLength={63} placeholder="build-01"
-                  title={t("agent_name_rule")} aria-describedby="agent-name-rule"
-                  onChange={(e) => setName(agentName(e.target.value))} />
-              </label>
-              <small id="agent-name-rule" className="hint">{t("agent_name_rule")}</small>
-            </div>
-            <label className="checkOption">
-              <input type="checkbox" className="check" checked={allowCommands} onChange={(e) => setAllowCommands(e.target.checked)} />
-              {t("agent_allow_commands")}
-            </label>
-            <p className="hint">{t("agent_allow_commands_help")}</p>
-            <details>
-              <summary>{t("agent_advanced")}</summary>
-              <label>{t("agent_tasks")} <input value={taskText} required maxLength={2079} onChange={(e) => setTaskText(e.target.value)} /></label>
-              <p className="hint">{t("agent_task_allowlist")}</p>
-            </details>
-            {preview}
-          </form>}
-        {!admin && !setup && inventory.mode !== "disabled" && preview}
-        {admin && setup && command && <div className="agentSetup">
-          <h3>{t("agent_install_title", { name: setup.name, platform: platformName(setup.platform) })}</h3>
+      </div>
+      {!secure && inventory.mode !== "disabled" && <p className="error">{t("agent_https_required")}</p>}
+      {inventory.mode !== "disabled" && !admin && <p className="notice">{t("agent_admin_required")}</p>}
+
+      {setup && command ? (
+        <div className="agentResult">
           {copied === "install" && <p role="status" className="notice">{t("agent_copied_registered")}</p>}
+          <h3>{t("agent_install_title", { name: setup.name, platform: platformName(setup.platform) })}</h3>
           <p className="hint">{t(`agent_install_where_${setup.platform}`)}</p>
-          <div className="agentCommand">
-            <pre className="agentCode" aria-label={t("agent_install_command")}>{command}</pre>
-            <button className="secondary" onClick={() => void copy(command, "install")}>
+          <Terminal prompt={setup.platform === "windows" ? "PS>" : "$"} label={t("agent_install_command")} text={command} />
+          <div className="connectionActions">
+            <button type="button" className="primary" onClick={() => void copy(command, "install")}>
               <Copy size={14} /> {t(copied === "install" ? "agent_copied" : "agent_copy")}
             </button>
+            <button type="button" className="secondary" onClick={downloadConfig}><Download size={15} /> {t("agent_download_config")}</button>
+            <button type="button" className="secondary" onClick={() => setSetup(undefined)}>{t("agent_done")}</button>
           </div>
           <p className="hint">{t("agent_install_secret")}</p>
           <p className="hint">{t(`agent_install_result_${setup.platform}`)}</p>
@@ -279,42 +250,83 @@ export function Agents({
               [setup.name]: { workspace: identity.workspaceId, tokenSha256: setup.tokenHash, tasks: setup.tasks },
             }, null, 2)}</pre>
           </>}
-          <div className="connectionActions">
-            <button className="secondary" onClick={downloadConfig}><Download size={15} /> {t("agent_download_config")}</button>
-            <button onClick={() => setSetup(undefined)}>{t("agent_done")}</button>
-          </div>
-        </div>}
-        <p className="hint">{t("agent_outbound", { origin })}</p>
-        <details>
-          <summary>{t("agents_manage")}</summary>
-          <p className="hint">{t("agent_uninstall")}</p>
-          <pre className="agentCode">{uninstallCommand(platform, origin)}</pre>
-        </details>
-        <details>
-          <summary>{t("agent_manual")}</summary>
-          <p className="hint">{t("agent_download_shared")}</p>
-          <div className="agentChoices">
-            <label>{t("agent_architecture")}
-              <select value={manualArch} onChange={(e) => setManualArch(e.target.value as typeof manualArch)}>
-                <option value="amd64">x64 (Intel / AMD)</option>
-                <option value="arm64">{platform === "darwin" ? "ARM64 (Apple Silicon)" : "ARM64"}</option>
-              </select>
-            </label>
-          </div>
-          {inventory?.downloads.some((file) => file.platform === platform && file.architecture === manualArch)
-            ? <p><a href={`/api/v1/agents/downloads/${manualFile}`} download><Download size={15} /> {t("agent_download", { arch: manualArch === "amd64" ? "x64" : "ARM64" })}</a></p>
-            : inventory && <p className="hint">{t("agent_download_unavailable")}</p>}
-          {inventory?.checksums && <p><a href="/api/v1/agents/downloads/SHA256SUMS" download>SHA256SUMS</a></p>}
-          <p className="hint">{t("agent_put_files")}</p>
-          <pre className="agentCode">{platform === "windows"
-            ? `.\\${manualFile} .\\brightflow-agent.json`
-            : `chmod 600 ./brightflow-agent.json\nchmod +x ./${manualFile}\n./${manualFile} ./brightflow-agent.json`}</pre>
-        </details>
-      </section>
+        </div>
+      ) : inventory.mode !== "disabled" && (
+        <form onSubmit={(e) => void prepare(e)}>
+          <ol className="steps">
+            <li>
+              <h3>{t("agent_step_machine")}</h3>
+              <Segmented name="agent-platform" label={t("agent_platform")} value={platform} options={platformOptions} onChange={setPlatform} />
+            </li>
+            <li>
+              <h3><label htmlFor="agent-name">{t("field_agent")}</label></h3>
+              <input id="agent-name" className="agentName" value={name} required disabled={!canRegister}
+                pattern="[a-z][a-z0-9\-]{0,62}" maxLength={63} placeholder="build-01" autoComplete="off" spellCheck={false}
+                title={t("agent_name_rule")} aria-describedby="agent-name-rule"
+                onChange={(e) => setName(agentName(e.target.value))} />
+              <p id="agent-name-rule" className="hint">{t("agent_name_rule")}</p>
+            </li>
+            <li>
+              <h3>{t("agent_step_permission")}</h3>
+              <label className={`toggleCard${allowCommands ? " on" : ""}`}>
+                <input type="checkbox" className="check" checked={allowCommands} disabled={!canRegister} onChange={(e) => setAllowCommands(e.target.checked)} />
+                <span>
+                  <strong>{t("agent_allow_commands")}</strong>
+                  <span className="hint">{t("agent_allow_commands_help")}</span>
+                </span>
+              </label>
+              <details className="disclosure">
+                <summary>{t("agent_advanced")}</summary>
+                <label htmlFor="agent-tasks">{t("agent_tasks")}</label>
+                <input id="agent-tasks" value={taskText} required maxLength={2079} disabled={!canRegister} onChange={(e) => setTaskText(e.target.value)} />
+                <p className="hint">{t("agent_task_allowlist")}</p>
+              </details>
+            </li>
+            <li>
+              <h3>{t("agent_step_install")}</h3>
+              <p className="hint">{t(`agent_install_where_${platform}`)}</p>
+              <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agent_install_preview")}
+                text={installCommand(platform, origin, name.trim() || "<name>", "<token>", allowCommands)} />
+              {canRegister && <div className="connectionActions">
+                <button className="primary" disabled={busy || !secure}>
+                  <Copy size={14} /> {t(inventory.mode === "managed" ? "agent_register_copy" : "agent_prepare_copy")}
+                </button>
+              </div>}
+              <p className="hint">{t("agent_install_preview_hint")}</p>
+            </li>
+          </ol>
+        </form>
+      )}
+
+      <p className="hint outbound">{t("agent_outbound", { origin })}</p>
+      <details className="disclosure">
+        <summary>{t("agents_manage")}</summary>
+        <p className="hint">{t("agent_uninstall")}</p>
+        <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agents_manage")} text={uninstallCommand(platform, origin)} />
+      </details>
+      <details className="disclosure">
+        <summary>{t("agent_manual")}</summary>
+        <p className="hint">{t("agent_download_shared")}</p>
+        <Segmented name="agent-arch" label={t("agent_architecture")} value={manualArch} onChange={setManualArch} options={[
+          { value: "amd64", label: "x64", detail: "Intel / AMD" },
+          { value: "arm64", label: "ARM64", detail: platform === "darwin" ? "Apple Silicon" : "ARM" },
+        ]} />
+        <div className="connectionActions">
+          {inventory.downloads.some((file) => file.platform === platform && file.architecture === manualArch)
+            ? <a className="secondary buttonLink" href={`/api/v1/agents/downloads/${manualFile}`} download><Download size={15} /> {t("agent_download", { arch: manualArch === "amd64" ? "x64" : "ARM64" })}</a>
+            : <p className="hint">{t("agent_download_unavailable")}</p>}
+          {inventory.checksums && <a className="secondary buttonLink" href="/api/v1/agents/downloads/SHA256SUMS" download>SHA256SUMS</a>}
+        </div>
+        <p className="hint">{t("agent_put_files")}</p>
+        <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agent_manual")} text={platform === "windows"
+          ? `.\\${manualFile} .\\brightflow-agent.json`
+          : `chmod 600 ./brightflow-agent.json\nchmod +x ./${manualFile}\n./${manualFile} ./brightflow-agent.json`} />
+      </details>
+    </section>
   );
 
   return (
-    <>
+    <div className="agentsPage">
       <button className="secondary" onClick={back}><ArrowLeft size={15} /> {t("overview")}</button>
       <h1>{t("agents")}</h1>
       <p className="sub">{t("agents_sub")}</p>
@@ -325,45 +337,107 @@ export function Agents({
 
       <section className="panel">
         <div className="connectionHeader">
-          <h2>{t("agents_connected")}</h2>
+          <div className="panelIntro">
+            <h2>{t("agents_connected")}</h2>
+            {inventory && inventory.items.length > 0 &&
+              <p className="hint">{t("agent_summary", { online, total: inventory.items.length })}</p>}
+          </div>
           <button className="secondary" onClick={() => void load()}><RefreshCw size={14} /> {t("refresh")}</button>
         </div>
         {!inventory ? <p className="hint">{t("loading")}</p> :
-          inventory.items.length === 0 ? <p className="hint">{t("agents_empty")}</p> :
+          inventory.items.length === 0 ? <p className="empty">{t("agents_empty")}</p> :
             <ul className="agentsList">
-              {inventory.items.map((item) => (
-                <li key={item.name} className={selected === item.name ? "selected" : undefined}>
-                  <div className="connectionHeader">
-                    <strong>{item.name}</strong>
-                    <span className={`status ${item.online ? "ok" : "warning"}`}>
-                      {t(item.online ? "agent_online" : item.lastSeen ? "agent_disconnected" : "agent_never_connected")}
-                    </span>
-                    {item.lastSeen && <span className={`status ${item.commands ? "ok" : "muted"}`}>
-                      {t(item.commands ? "agent_commands_on" : "agent_commands_off")}
-                    </span>}
-                    <span className="spacer" />
-                    {admin && <button className="secondary" aria-label={t("agent_open_named", { name: item.name })}
-                      onClick={() => setSelected(selected === item.name ? undefined : item.name)}>
-                      <Terminal size={14} /> {t("agent_runs")}
-                    </button>}
-                    {admin && inventory.mode === "managed" &&
-                      <button className="secondary" disabled={busy} aria-label={t("agent_revoke_named", { name: item.name })} onClick={() => void revoke(item.name)}>{t("agent_revoke")}</button>}
-                  </div>
-                  <p className="hint">
-                    {item.platform && <>{platformName(item.platform)}{item.architecture && <> · {item.architecture === "amd64" ? "x64" : "ARM64"}</>} · </>}
-                    {item.version && <>v{item.version} · </>}
-                    {item.lastSeen ? t("agent_last_contact", { time: new Date(item.lastSeen).toLocaleString(lang) }) : t("agent_no_contact")}
-                  </p>
-                  <p className="hint">{t("agent_tasks_list")}: {item.tasks.join(", ")}</p>
-                </li>
-              ))}
+              {inventory.items.map((item) => {
+                const state = item.online ? "ok" : item.lastSeen ? "warn" : "muted";
+                const open = selected === item.name;
+                return (
+                  <li key={item.name} className={open ? "selected" : undefined}>
+                    <span className={`dot ${state}`} aria-hidden="true" />
+                    <div className="agentMain">
+                      <div className="agentTitle">
+                        <strong>{item.name}</strong>
+                        <span className={`pill ${state}`}>
+                          {t(item.online ? "agent_online" : item.lastSeen ? "agent_disconnected" : "agent_never_connected")}
+                        </span>
+                        {item.lastSeen && <span className={`pill ${item.commands ? "info" : "muted"}`}>
+                          {t(item.commands ? "agent_commands_on" : "agent_commands_off")}
+                        </span>}
+                      </div>
+                      <p className="agentMeta">
+                        {item.platform && <span>{platformName(item.platform)}{item.architecture && ` · ${item.architecture === "amd64" ? "x64" : "ARM64"}`}</span>}
+                        {item.version && <span>v{item.version}</span>}
+                        {item.lastSeen
+                          ? <time dateTime={item.lastSeen} title={new Date(item.lastSeen).toLocaleString(lang)}>
+                            {t("agent_last_contact", { time: ago(item.lastSeen, lang) })}
+                          </time>
+                          : <span>{t("agent_no_contact")}</span>}
+                        {(item.tasks.length !== 1 || item.tasks[0] !== "version-check") &&
+                          <span>{t("agent_tasks_list")}: {item.tasks.join(", ")}</span>}
+                      </p>
+                    </div>
+                    <div className="agentRowActions">
+                      {admin && <button className={open ? "primary" : "secondary"} aria-expanded={open}
+                        aria-label={t("agent_open_named", { name: item.name })}
+                        onClick={() => setSelected(open ? undefined : item.name)}>
+                        <SquareTerminal size={14} /> {t("agent_runs")}
+                      </button>}
+                      {admin && inventory.mode === "managed" &&
+                        <button className="quiet danger" disabled={busy} aria-label={t("agent_revoke_named", { name: item.name })} onClick={() => void revoke(item.name)}>{t("agent_revoke")}</button>}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>}
       </section>
 
       {admin && selectedAgent && <AgentConsole key={selectedAgent.name} agent={selectedAgent} lang={lang} />}
 
       {inventory?.items.length !== 0 && addPanel}
-    </>
+    </div>
+  );
+}
+
+/** Relative time such as "5 seconds ago", in the interface language. */
+function ago(iso: string, lang: string) {
+  const seconds = Math.round((Date.parse(iso) - Date.now()) / 1000);
+  if (!Number.isFinite(seconds)) return "";
+  const format = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  const size = Math.abs(seconds);
+  if (size < 60) return format.format(seconds, "second");
+  if (size < 3600) return format.format(Math.round(seconds / 60), "minute");
+  if (size < 86400) return format.format(Math.round(seconds / 3600), "hour");
+  return format.format(Math.round(seconds / 86400), "day");
+}
+
+/** A choice of a few options shown side by side instead of a select box. */
+function Segmented<T extends string>({ name, label, value, options, onChange }: {
+  name: string;
+  label: string;
+  value: T;
+  options: { value: T; label: string; detail?: string }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map((option) => (
+        <label key={option.value} className={option.value === value ? "on" : undefined}>
+          <input type="radio" name={name} value={option.value} checked={option.value === value}
+            onChange={() => onChange(option.value)} />
+          <span className="segmentLabel">{option.label}</span>
+          {option.detail && <span className="segmentDetail">{option.detail}</span>}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** A command shown as it would appear in a terminal. */
+function Terminal({ prompt, label, text }: { prompt: string; label: string; text: string }) {
+  return (
+    <div className="terminal">
+      <span className="terminalPrompt" aria-hidden="true">{prompt}</span>
+      <pre aria-label={label}>{text}</pre>
+    </div>
   );
 }
 
@@ -408,40 +482,45 @@ function AgentConsole({ agent, lang }: { agent: AgentStatus; lang: string }) {
 
   const ready = agent.online && agent.commands;
   const shell = agent.platform === "windows" ? "PowerShell" : "sh";
+  const tone = (run: AgentRun) => run.state === "succeeded" ? "ok" : active(run) ? "info" : "bad";
   return (
-    <section className="panel" aria-label={t("agent_console_named", { name: agent.name })}>
-      <h2>{t("agent_console_title", { name: agent.name })}</h2>
+    <section className="panel console" aria-label={t("agent_console_named", { name: agent.name })}>
+      <div className="panelIntro">
+        <h2>{t("agent_console_title", { name: agent.name })}</h2>
+        <p className="hint">{t("agent_run_limits")}</p>
+      </div>
       {!agent.online
-        ? <p className="hint">{t("agent_console_offline")}</p>
-        : !agent.commands && <p className="hint">{t("agent_console_disabled")}</p>}
+        ? <p className="notice muted">{t("agent_console_offline")}</p>
+        : !agent.commands && <p className="notice muted">{t("agent_console_disabled")}</p>}
       {error && <p role="alert" className="error">{t(error)}</p>}
       <form className="agentRun" onSubmit={(e) => void run(e)}>
         <label htmlFor="agent-command">{t("agent_command_label", { shell })}</label>
-        <textarea id="agent-command" className="code" rows={3} spellCheck={false} maxLength={4096}
-          value={command} disabled={!ready} placeholder={agent.platform === "windows" ? "Get-ComputerInfo | Select-Object OsName" : "uname -a"}
-          onChange={(e) => setCommand(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
-          }} />
-        <div className="connectionActions">
-          <button disabled={!ready || busy || command.trim() === ""}><Play size={14} /> {t("agent_run")}</button>
-          <span className="hint">{t("agent_run_limits")}</span>
+        <div className="commandInput">
+          <textarea id="agent-command" className="code" rows={2} spellCheck={false} maxLength={4096}
+            value={command} disabled={!ready} placeholder={agent.platform === "windows" ? "Get-ComputerInfo | Select-Object OsName" : "uname -a"}
+            onChange={(e) => setCommand(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit();
+            }} />
+          <button className="primary" disabled={!ready || busy || command.trim() === ""}><Play size={14} /> {t("agent_run")}</button>
         </div>
+        <p className="hint">{t("agent_run_shortcut")}</p>
       </form>
       <h3>{t("agent_recent_runs")}</h3>
-      {!runs ? <p className="hint">{t("loading")}</p> : runs.length === 0 ? <p className="hint">{t("agent_no_runs")}</p> :
+      {!runs ? <p className="hint">{t("loading")}</p> : runs.length === 0 ? <p className="empty">{t("agent_no_runs")}</p> :
         <ul className="agentRuns">
           {runs.map((item) => (
             <li key={item.id}>
-              <div className="connectionHeader">
+              <div className="runHead">
                 <code>{item.command ?? item.task}</code>
-                <span className={`status ${item.state === "succeeded" ? "ok" : active(item) ? "muted" : "warning"}`}>
-                  {t(`agent_run_${item.state}`)}{item.exitCode !== null && item.state !== "succeeded" ? ` (${item.exitCode})` : ""}
+                <span className={`pill ${tone(item)}`}>
+                  {t(`agent_run_${item.state}`)}{item.exitCode !== null && item.state !== "succeeded" ? ` · ${item.exitCode}` : ""}
                 </span>
               </div>
-              <p className="hint">
-                {t(item.workflow ? "agent_run_from_workflow" : "agent_run_from_console")} · {new Date(item.requestedAt).toLocaleString(lang)}
-                {item.startedAt && item.finishedAt && <> · {t("agent_run_duration", { seconds: Math.max(0, Math.round((Date.parse(item.finishedAt) - Date.parse(item.startedAt)) / 100) / 10) })}</>}
+              <p className="agentMeta">
+                <span>{t(item.workflow ? "agent_run_from_workflow" : "agent_run_from_console")}</span>
+                <time dateTime={item.requestedAt} title={new Date(item.requestedAt).toLocaleString(lang)}>{ago(item.requestedAt, lang)}</time>
+                {item.startedAt && item.finishedAt && <span>{t("agent_run_duration", { seconds: Math.max(0, Math.round((Date.parse(item.finishedAt) - Date.parse(item.startedAt)) / 100) / 10) })}</span>}
               </p>
               {item.output !== "" && <pre className="agentOutput">{item.output}</pre>}
             </li>
