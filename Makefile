@@ -1,9 +1,11 @@
-.PHONY: web build lint test integration image
+.PHONY: web build agent-packages lint test integration image
 web:
 	cd web && npm ci && npm run build
-build: web
+build: web agent-packages
 	mkdir -p bin
 	go build -mod=readonly -trimpath -o bin/brightflow ./cmd/brightflow
+agent-packages:
+	sh scripts/build-agents.sh
 lint:
 	go vet ./...
 	cd web && npm run lint

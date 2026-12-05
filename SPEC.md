@@ -22,10 +22,11 @@ SaaS first with self-service accounts; workspace isolation; customer data deleta
 6. **Workflows** — visual editor, drafts, immutable versions, CEL, version-pinned durable execution; Jira polling trigger with connection, events, JQL, fields, interval, initial sync; Test JQL; activation per published version.
 7. **API usage** — requests, failures, rate-limited requests and latency per connection and kind, for capacity planning only.
 8. **Migration** — Jira Automation export analysis with recommended event mode; drafts only; never disables Atlassian rules.
+9. **Agents** — workflow steps can delegate named, operator-configured commands to a workspace-scoped agent. Agents initiate HTTPS requests to SaaS or self-hosted masters for heartbeats, assignments and results. The Agents page lists presence and offers native Windows, Linux and macOS downloads for x64 and ARM64.
 
 ## Non-functional
 
-Two containers (application, PostgreSQL); roles `serve`, `server`, `worker`, `poller`, `migrate` (`gateway`, `scheduler` reserved); AMD64 and ARM64; distroless runtime with only the binary, embedded assets, certificates and licence notices; English and Korean UI; code and technical documents in English.
+Two core containers (application, PostgreSQL) with optional agent containers on separate nodes; roles `serve`, `server`, `worker`, `poller`, `agent`, `migrate` (`gateway`, `scheduler` reserved); AMD64 and ARM64; distroless runtime with only the binary, embedded assets, certificates and licence notices; English and Korean UI; code and technical documents in English.
 
 ## Final acceptance criteria
 

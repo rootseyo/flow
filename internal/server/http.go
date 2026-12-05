@@ -28,6 +28,7 @@ import (
 )
 
 type api struct {
+	agents agentOptions
 	store  *auth.Store
 	secure bool
 	limits limiter
@@ -98,6 +99,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 		option(a)
 	}
 	r := Health(store.DB)
+	a.registerAgents(r)
 	r.Post("/api/v1/auth/login", a.login)
 	r.Get("/api/v1/auth/me", a.me)
 	r.Post("/api/v1/auth/logout", a.logout)

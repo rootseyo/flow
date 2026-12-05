@@ -1,0 +1,24 @@
+name: brightflow-agent
+services:
+  agent:
+    image: ${BRIGHTFLOW_AGENT_IMAGE:-brightflow:local}
+    command: [agent]
+    environment:
+      BRIGHTFLOW_AGENT_NAME: ${BRIGHTFLOW_AGENT_NAME:?Set the agent name}
+      BRIGHTFLOW_AGENT_MASTER_URL: ${BRIGHTFLOW_AGENT_MASTER_URL:?Set the master HTTPS origin}
+      BRIGHTFLOW_AGENT_TOKEN_FILE: /run/agent/token
+      BRIGHTFLOW_AGENT_TASKS_FILE: /run/agent/tasks.json
+    volumes:
+      - ${BRIGHTFLOW_AGENT_TOKEN_PATH:?Set the absolute host path to the token}:/run/agent/token:ro
+      - ${BRIGHTFLOW_AGENT_TASKS_PATH:?Set the absolute host path to the task allowlist}:/run/agent/tasks.json:ro
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+    stop_grace_period: 25s

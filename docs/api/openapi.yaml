@@ -840,6 +840,54 @@ paths:
                   items: {type: array, items: {$ref: '#/components/schemas/ExecutionSummary'}}
                   next: {type: string, description: Cursor for the next page; absent on the last page}
         '422': {description: Unknown status, malformed workflowId or cursor (invalid_execution_filter)}
+  /api/v1/agents:
+    get:
+      operationId: listAgents
+      description: List agents and their last authenticated contact in the caller's workspace.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Agent inventory and available native downloads
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentInventory'}
+    post:
+      operationId: registerAgent
+      description: Register a managed agent as a workspace administrator without transmitting its raw credential.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgentRegistration'}
+      responses:
+        '204': {description: Registered}
+        '403': {description: Administrator required or managed enrollment disabled}
+        '409': {description: Duplicate name or credential hash, or workspace limit reached}
+        '422': {description: Invalid registration}
+  /api/v1/agents/{name}:
+    delete:
+      operationId: revokeAgent
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: name, required: true, schema: {type: string}}
+      responses:
+        '204': {description: Revoked}
+        '403': {description: Administrator required or managed enrollment disabled}
+        '404': {description: Agent not found}
+  /api/v1/agents/downloads/{file}:
+    get:
+      operationId: downloadAgent
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: file, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Native agent binary or checksum manifest
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '404': {description: File unavailable}
   /api/v1/system/health:
     get:
       operationId: systemHealth
@@ -1377,6 +1425,45 @@ components:
         connections: {type: integer, minimum: 0}
         activeWorkflows: {type: integer, minimum: 0}
         monthlyExecutions: {type: integer, minimum: 0, description: Executions started in the current month}
+    AgentInventory:
+      type: object
+      required: [mode, items, downloads, checksums]
+      properties:
+        mode: {type: string, enum: [managed, registry, disabled]}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AgentStatus'}
+        downloads:
+          type: array
+          items:
+            type: object
+            required: [platform, architecture]
+            properties:
+              platform: {type: string, enum: [windows, linux, darwin]}
+              architecture: {type: string, enum: [amd64, arm64]}
+        checksums: {type: boolean}
+    AgentStatus:
+      type: object
+      required: [name, tasks, online, lastSeen, platform, architecture]
+      properties:
+        name: {type: string}
+        tasks: {type: array, items: {type: string}}
+        online: {type: boolean}
+        lastSeen: {type: [string, 'null'], format: date-time}
+        platform: {type: string, enum: [windows, linux, darwin, '']}
+        architecture: {type: string, enum: [amd64, arm64, '']}
+    AgentRegistration:
+      type: object
+      required: [name, tokenHash, tasks]
+      properties:
+        name: {type: string, pattern: '^[a-z][a-z0-9-]{0,62}$'}
+        tokenHash: {type: string, pattern: '^[a-fA-F0-9]{64}$'}
+        tasks:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items: {type: string, pattern: '^[a-z][a-z0-9-]{0,62}$'}
     SystemHealth:
       type: object
       required: [status, checkedAt, checks]

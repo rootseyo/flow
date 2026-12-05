@@ -17,9 +17,12 @@ ARG VERSION=0.1.0-dev
 ARG REVISION=unknown
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -mod=readonly -trimpath -ldflags="-s -w -X github.com/BrightNetworks-kr/B-Flow/internal/app.Version=$VERSION -X github.com/BrightNetworks-kr/B-Flow/internal/app.Revision=$REVISION" -o /out/brightflow ./cmd/brightflow
 
+RUN sh scripts/build-agents.sh /out/agent-downloads "$VERSION"
+
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 LABEL org.opencontainers.image.title="BrightFlow" org.opencontainers.image.vendor="BrightNetworks" org.opencontainers.image.licenses="LicenseRef-BrightFlow-Proprietary" org.opencontainers.image.source="https://github.com/BrightNetworks-kr/B-Flow"
 COPY --from=build /out/brightflow /brightflow
+COPY --from=build /out/agent-downloads /agent-downloads
 COPY LICENSE NOTICE THIRD_PARTY_LICENSES.txt /licenses/
 USER 65532:65532
 EXPOSE 8080

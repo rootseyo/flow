@@ -11,12 +11,14 @@ import {
   Moon,
   Plug,
   Radio,
+  Server,
   Sun,
   UserRound,
   Users,
 } from "lucide-react";
 import i18n from "./locale";
 import { Account, type AccountReturn } from "./Account";
+import { Agents } from "./Agents";
 import { Auth } from "./Auth";
 import { Connections } from "./Connections";
 import { EventSources } from "./EventSources";
@@ -42,6 +44,7 @@ type Page =
   | "workflows"
   | "events"
   | "executions"
+  | "agents"
   | "system"
   | "account"
   | "members"
@@ -55,6 +58,7 @@ const sections: Partial<Record<Page, string>> = {
   workflows: "workflows",
   events: "event_sources",
   executions: "execution_history",
+  agents: "agents",
   system: "system_health",
   account: "account_settings",
   members: "members",
@@ -162,6 +166,7 @@ export function App() {
     { page: "workflows", name: "workflows", icon: GitBranch },
     { page: "executions", name: "execution_history", icon: History },
     { page: "events", name: "event_sources", icon: Radio },
+    { page: "agents", name: "agents", icon: Server },
     { page: "system", name: "system_health", icon: Activity },
     { page: "members", name: "members", icon: Users },
     ...(identity?.role === "Administrator"
@@ -308,6 +313,8 @@ export function App() {
             <Connections lang={lang} back={home} returned={returned} />
           ) : page === "executions" ? (
             <Executions lang={lang} back={home} />
+          ) : page === "agents" ? (
+            <Agents key={identity.workspaceId} lang={lang} identity={identity} back={home} />
           ) : page === "system" ? (
             <System lang={lang} back={home} />
           ) : page === "events" ? (

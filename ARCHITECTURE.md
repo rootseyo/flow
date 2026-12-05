@@ -33,6 +33,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | internal/polling | Engine (dispatch, poll, commit, route) and management (activation, streams, events, usage) |
 | internal/integrations | Registers connector node types (jira.trigger, Jira actions) with the workflow core and runs action handlers |
 | internal/workflow | DSL, registry, CEL, versions, drafts, execution worker |
+| internal/agent | Agent authentication, task assignment, result reporting and command execution |
 | internal/usage | API request metrics and error-to-status mapping |
 | internal/quota | Per-workspace usage limits: connections, active workflows, monthly executions (ADR 0017) |
 | internal/accounts | Accounts: email sign-up and verification, password reset, Google sign-in, account settings and deletion (anonymisation, ADR 0019), Google linking and email change (ADR 0020), workspace members and invitations (ADR 0018); Resend API and SMTP mailers |
@@ -58,6 +59,9 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | server | yes | enqueue only | enqueue only |
 | worker | health only | yes | no |
 | poller | health only | no | yes |
+| agent | none | fetches named tasks from the master over HTTPS | no |
+
+Managed enrollment stores only a credential hash. The registration binds the agent to one workspace and its task allowlist. Heartbeats track the agent independently of claims so a running task does not hide its presence. An `agent.run` step records a task in PostgreSQL and releases its River worker while awaiting a result. The agent claims it over HTTPS. The master binds completion to the claim and stores the result for the resumed workflow. See the [Docker master and agent guide](docs/deployment/self-hosted-agents.md).
 
 The System health page treats a live River leader as proof that a worker-capable process is running. A `poller`-only deployment also holds leadership, so a stopped `worker` shows up as a queue backlog warning rather than `workers_offline`.
 

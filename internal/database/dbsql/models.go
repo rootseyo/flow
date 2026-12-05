@@ -8,6 +8,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgentJob struct {
+	ID               string
+	ExecutionID      string
+	NodeID           string
+	Agent            string
+	Task             string
+	RequestedAt      pgtype.Timestamptz
+	Lease            pgtype.UUID
+	ExpiresAt        pgtype.Timestamptz
+	Result           pgtype.Int4
+	CredentialDigest []byte
+}
+
+type AgentPresence struct {
+	WorkspaceID  string
+	Name         string
+	Digest       []byte
+	LastSeen     pgtype.Timestamptz
+	Platform     string
+	Architecture string
+}
+
+type AgentRegistration struct {
+	WorkspaceID string
+	Name        string
+	Digest      []byte
+	Tasks       []string
+}
+
 type ApiRequestMetric struct {
 	ConnectionID string
 	Bucket       pgtype.Timestamptz

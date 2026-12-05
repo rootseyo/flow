@@ -4,3690 +4,3857 @@
  */
 
 export interface paths {
-  "/healthz": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["live"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["live"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/readyz": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ready"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["ready"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/login": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["login"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/logout": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["logout"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/me": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["currentIdentity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["currentIdentity"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/connections": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConnections"];
+        put?: never;
+        post: operations["createConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["listConnections"];
-    put?: never;
-    post: operations["createConnection"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/connections/{id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
+    "/api/v1/connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getConnection"];
+        put: operations["updateConnection"];
+        post?: never;
+        delete: operations["deleteConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["getConnection"];
-    put: operations["updateConnection"];
-    post?: never;
-    delete: operations["deleteConnection"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/connections/{id}/test": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
+    "/api/v1/connections/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["testConnection"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/connections/{id}/authorize": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
+    "/api/v1/connections/{id}/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts the OAuth 2.0 authorization code flow (PKCE) for a Jira Data Center or Gmail connection. Sets a binding cookie; the browser must open the returned URL and the provider returns to /api/connections/oauth/callback. */
+        post: operations["authorizeConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Starts the OAuth 2.0 authorization code flow (PKCE) for a Jira Data Center or Gmail connection. Sets a binding cookie; the browser must open the returned URL and the provider returns to /api/connections/oauth/callback. */
-    post: operations["authorizeConnection"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/connections/oauth/callback": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/connections/oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Provider redirect. Completes the authorization and redirects to /?connection={id} or /?connection_error={code}. */
+        get: operations["connectionOAuthCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Provider redirect. Completes the authorization and redirects to /?connection={id} or /?connection_error={code}. */
-    get: operations["connectionOAuthCallback"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflow-templates": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/workflow-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkflowTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["listWorkflowTemplates"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/connections/{id}/metadata/{resource}": {
-    parameters: {
-      query?: {
-        key?: string;
-        startAt?: number;
-      };
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-        resource: components["schemas"]["MetadataResource"];
-      };
-      cookie?: never;
+    "/api/v1/connections/{id}/metadata/{resource}": {
+        parameters: {
+            query?: {
+                key?: string;
+                startAt?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+                resource: components["schemas"]["MetadataResource"];
+            };
+            cookie?: never;
+        };
+        get: operations["jiraMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["jiraMetadata"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/connections/{id}/refresh": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
+    "/api/v1/connections/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["refreshMetadata"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["refreshMetadata"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/connections/{id}/jira": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
+    "/api/v1/connections/{id}/jira": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["executeJira"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["executeJira"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflow-schema": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/workflow-schema": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["workflowSchema"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["workflowSchema"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflow-schema/validate": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/workflow-schema/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validateWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["validateWorkflow"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflows": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listWorkflows"];
+        put?: never;
+        /** @description Creates the workflow and publishes version 1. Requires the Administrator or Editor role. */
+        post: operations["createWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["listWorkflows"];
-    put?: never;
-    /** @description Creates the workflow and publishes version 1. Requires the Administrator or Editor role. */
-    post: operations["createWorkflow"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflows/{id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
+    "/api/v1/workflows/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getWorkflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["getWorkflow"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflows/{id}/draft": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
+    "/api/v1/workflows/{id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /** @description Returns the shared draft, or the latest version as revision 0 when no draft exists. */
+        get: operations["getWorkflowDraft"];
+        /** @description Saves work in progress. Invalid definitions are stored and their problem is returned. Requires the Administrator or Editor role. */
+        put: operations["saveWorkflowDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Returns the shared draft, or the latest version as revision 0 when no draft exists. */
-    get: operations["getWorkflowDraft"];
-    /** @description Saves work in progress. Invalid definitions are stored and their problem is returned. Requires the Administrator or Editor role. */
-    put: operations["saveWorkflowDraft"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflows/{id}/executions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
+    "/api/v1/workflows/{id}/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listWorkflowExecutions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["listWorkflowExecutions"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflows/{id}/versions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
+    "/api/v1/workflows/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Publishes an immutable version. Requires the Administrator or Editor role. */
+        post: operations["publishWorkflowVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Publishes an immutable version. Requires the Administrator or Editor role. */
-    post: operations["publishWorkflowVersion"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflows/{id}/versions/{version}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-        version: components["parameters"]["WorkflowVersionNumber"];
-      };
-      cookie?: never;
+    "/api/v1/workflows/{id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+                version: components["parameters"]["WorkflowVersionNumber"];
+            };
+            cookie?: never;
+        };
+        get: operations["getWorkflowVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["getWorkflowVersion"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflows/{id}/versions/{version}/executions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-        version: components["parameters"]["WorkflowVersionNumber"];
-      };
-      cookie?: never;
+    "/api/v1/workflows/{id}/versions/{version}/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+                version: components["parameters"]["WorkflowVersionNumber"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Queues an execution pinned to this version. Requires the Administrator, Operator or Editor role. */
+        post: operations["executeWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Queues an execution pinned to this version. Requires the Administrator, Operator or Editor role. */
-    post: operations["executeWorkflow"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/options": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Sign-in and sign-up options and the current policy documents. */
+        get: operations["authOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Sign-in and sign-up options and the current policy documents. */
-    get: operations["authOptions"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/signup": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Creates an unverified account and emails a verification link. Answers 202 whether or not the address already has an account (an unverified one gets a new link). Limited per client and per address. */
+        post: operations["signup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Creates an unverified account and emails a verification link. Answers 202 whether or not the address already has an account (an unverified one gets a new link). Limited per client and per address. */
-    post: operations["signup"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/verification": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resendVerification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["resendVerification"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/auth/verify": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/auth/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Opened from the emailed link. Verifies the address, creates the workspace on first use, signs in and redirects to /?verified=1, or to /?auth_error=link_invalid. */
+        get: operations["verifyEmail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Opened from the emailed link. Verifies the address, creates the workspace on first use, signs in and redirects to /?verified=1, or to /?auth_error=link_invalid. */
-    get: operations["verifyEmail"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/auth/email": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/auth/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Opened from the link sent to the new address. Changes the address and redirects to /?account=email_changed, or to /?account_error=link_invalid|email_in_use. */
+        get: operations["confirmEmailChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Opened from the link sent to the new address. Changes the address and redirects to /?account=email_changed, or to /?account_error=link_invalid|email_in_use. */
-    get: operations["confirmEmailChange"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/password-reset": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["requestPasswordReset"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/password-reset/confirm": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/password-reset/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sets the password, verifies the address and ends every session of the account. */
+        post: operations["confirmPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Sets the password, verifies the address and ends every session of the account. */
-    post: operations["confirmPasswordReset"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/auth/google/start": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/auth/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Redirects to Google (authorization code, PKCE S256, nonce) after storing a pending sign-in bound to the browser by an HttpOnly cookie. accept=1 records that the policies were accepted; it is required to create a new account. */
+        get: operations["startGoogle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Redirects to Google (authorization code, PKCE S256, nonce) after storing a pending sign-in bound to the browser by an HttpOnly cookie. accept=1 records that the policies were accepted; it is required to create a new account. */
-    get: operations["startGoogle"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/auth/google/callback": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Exchanges the code on the server and checks the ID token's issuer, audience, expiry, nonce and verified email. The Google subject identifies the account; an address that belongs to another account is never linked (email_in_use). Redirects to / or to /?auth_error=<code> with access_denied, terms_required, email_in_use, signup_closed, account_disabled, workspace_suspended or auth_failed. */
+        get: operations["completeGoogle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Exchanges the code on the server and checks the ID token's issuer, audience, expiry, nonce and verified email. The Google subject identifies the account; an address that belongs to another account is never linked (email_in_use). Redirects to / or to /?auth_error=<code> with access_denied, terms_required, email_in_use, signup_closed, account_disabled, workspace_suspended or auth_failed. */
-    get: operations["completeGoogle"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/members": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Members of the caller's workspace. */
+        get: operations["listMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Members of the caller's workspace. */
-    get: operations["listMembers"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/members/{user}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user: string;
-      };
-      cookie?: never;
+    "/api/v1/members/{user}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Administrators only. A workspace keeps at least one enabled Administrator. */
+        put: operations["setMemberRole"];
+        post?: never;
+        /** @description Administrators remove members; any member may remove themselves (leave). The member's sessions for this workspace end. An account left without a workspace gets a new one at its next sign-in. */
+        delete: operations["removeMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    /** @description Administrators only. A workspace keeps at least one enabled Administrator. */
-    put: operations["setMemberRole"];
-    post?: never;
-    /** @description Administrators remove members; any member may remove themselves (leave). The member's sessions for this workspace end. An account left without a workspace gets a new one at its next sign-in. */
-    delete: operations["removeMember"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/invitations": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Open invitations (Administrators only). Links are not repeated. */
+        get: operations["listInvitations"];
+        put?: never;
+        /** @description Invites an address (Administrators only). Replaces an open invitation for the same address. The link is returned once and emailed when mail delivery is configured. Valid for 7 days; at most 50 open invitations and 20 new ones per hour per workspace. */
+        post: operations["createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Open invitations (Administrators only). Links are not repeated. */
-    get: operations["listInvitations"];
-    put?: never;
-    /** @description Invites an address (Administrators only). Replaces an open invitation for the same address. The link is returned once and emailed when mail delivery is configured. Valid for 7 days; at most 50 open invitations and 20 new ones per hour per workspace. */
-    post: operations["createInvitation"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/invitations/{id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
+    "/api/v1/invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post?: never;
-    delete: operations["revokeInvitation"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/invitations/lookup": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/invitations/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Describes an open invitation to the holder of its link. No session needed. */
+        post: operations["lookupInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Describes an open invitation to the holder of its link. No session needed. */
-    post: operations["lookupInvitation"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/invitations/accept": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Adds the signed-in account to the invited workspace and switches the session to it. The account's address must match the invitation. New accounts with an invited address join automatically when their address is verified (email link or Google). */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Adds the signed-in account to the invited workspace and switches the session to it. The account's address must match the invitation. New accounts with an invited address join automatically when their address is verified (email link or Google). */
-    post: operations["acceptInvitation"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/account/workspaces": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/account/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accountWorkspaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["accountWorkspaces"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/auth/workspace": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/auth/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Ends the current session and starts one in another workspace of the account. */
+        post: operations["switchWorkspace"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Ends the current session and starts one in another workspace of the account. */
-    post: operations["switchWorkspace"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/account": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAccount"];
+        put: operations["renameAccount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["getAccount"];
-    put: operations["renameAccount"];
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/account/password": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["changePassword"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/account/delete": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/account/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Permanently deletes the account and every workspace it alone belongs to, with workflows, executions, connections, stored secrets and events. Password accounts confirm with the password, Google-only accounts with their email address. An account whose work remains in a workspace it left is anonymised instead of deleted (ADR 0019). */
+        post: operations["deleteAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Permanently deletes the account and every workspace it alone belongs to, with workflows, executions, connections, stored secrets and events. Password accounts confirm with the password, Google-only accounts with their email address. An account whose work remains in a workspace it left is anonymised instead of deleted (ADR 0019). */
-    post: operations["deleteAccount"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/account/email": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/account/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Emails a confirmation link to the new address (ADR 0020). The password confirms the request. An address that belongs to another account gets no mail and the same response. */
+        post: operations["requestEmailChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Emails a confirmation link to the new address (ADR 0020). The password confirms the request. An address that belongs to another account gets no mail and the same response. */
-    post: operations["requestEmailChange"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/account/google": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/account/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts linking Google to the account. Sets the binding cookie; the page navigates to the returned URL. The callback links only a verified Google address equal to the account's address and redirects to /?account=google_linked or /?account_error=google_email_mismatch|google_in_use|google_already_linked|access_denied. */
+        post: operations["linkGoogle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Starts linking Google to the account. Sets the binding cookie; the page navigates to the returned URL. The callback links only a verified Google address equal to the account's address and redirects to /?account=google_linked or /?account_error=google_email_mismatch|google_in_use|google_already_linked|access_denied. */
-    post: operations["linkGoogle"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/account/google/unlink": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/account/google/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Removes the Google identity. The account must have a password, which confirms the request. */
+        post: operations["unlinkGoogle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Removes the Google identity. The account must have a password, which confirms the request. */
-    post: operations["unlinkGoogle"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/executions": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/executions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Executions across the workspace, newest first, 50 per page. */
+        get: operations["listExecutions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Executions across the workspace, newest first, 50 per page. */
-    get: operations["listExecutions"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/system/health": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List agents and their last authenticated contact in the caller's workspace. */
+        get: operations["listAgents"];
+        put?: never;
+        /** @description Register a managed agent as a workspace administrator without transmitting its raw credential. */
+        post: operations["registerAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Read-only operational checks: database, job queue and worker liveness (instance-wide), and executions, polling, schedules and connections of the caller's workspace. */
-    get: operations["systemHealth"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workspace/usage": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/agents/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeAgent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Usage of the caller's workspace next to the installation's per-workspace limits (0 = unlimited). Executions are counted per calendar month in the workspace time zone; events and schedule ticks beyond the monthly limit are recorded as suppressed deliveries (execution_limit). */
-    get: operations["workspaceUsage"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/executions/{id}": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
+    "/api/v1/agents/downloads/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadAgent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["getExecution"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/executions/{id}/events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
+    "/api/v1/system/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read-only operational checks: database, job queue and worker liveness (instance-wide), and executions, polling, schedules and connections of the caller's workspace. */
+        get: operations["systemHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Server-Sent Events. Each `execution` event carries an Execution snapshot. The first event is sent immediately; the stream ends after a succeeded or failed snapshot. */
-    get: operations["streamExecution"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/connectors": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/workspace/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Usage of the caller's workspace next to the installation's per-workspace limits (0 = unlimited). Executions are counted per calendar month in the workspace time zone; events and schedule ticks beyond the monthly limit are recorded as suppressed deliveries (execution_limit). */
+        get: operations["workspaceUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["listConnectors"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/connection-options": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/executions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getExecution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Non-secret connection summaries for workflow editors. */
-    get: operations["listConnectionOptions"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/trigger-preview": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/executions/{id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Server-Sent Events. Each `execution` event carries an Execution snapshot. The first event is sent immediately; the stream ends after a succeeded or failed snapshot. */
+        get: operations["streamExecution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Test JQL. Returns an approximate count and recent matches without running a workflow. Requires Administrator or Editor. */
-    post: operations["previewTrigger"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/workflows/{id}/activation": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
+    "/api/v1/connectors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConnectors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["getActivation"];
-    /** @description Activates a published version's trigger: a jira.trigger subscribes to its shared polling stream (needs the credential key), a core.schedule starts runs on its cron schedule. A workflow has one active trigger. Requires Administrator, Operator or Editor. A trigger with initialSync start_from_date needs confirmHistorical. */
-    put: operations["activateWorkflow"];
-    post?: never;
-    delete: operations["deactivateWorkflow"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/polling-streams": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/connection-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Non-secret connection summaries for workflow editors. */
+        get: operations["listConnectionOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["listPollingStreams"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/polling-streams/{id}/runs": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
+    "/api/v1/trigger-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Test JQL. Returns an approximate count and recent matches without running a workflow. Requires Administrator or Editor. */
+        post: operations["previewTrigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["listPollingRuns"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/polling-streams/{id}/poll": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
+    "/api/v1/workflows/{id}/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getActivation"];
+        /** @description Activates a published version's trigger: a jira.trigger subscribes to its shared polling stream (needs the credential key), a core.schedule starts runs on its cron schedule. A workflow has one active trigger. Requires Administrator, Operator or Editor. A trigger with initialSync start_from_date needs confirmHistorical. */
+        put: operations["activateWorkflow"];
+        post?: never;
+        delete: operations["deactivateWorkflow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["pollNow"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/polling-streams/{id}/enable": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
+    "/api/v1/polling-streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPollingStreams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["enableStream"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/polling-streams/{id}/disable": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
+    "/api/v1/polling-streams/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get: operations["listPollingRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    post: operations["disableStream"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/polling-streams/{id}/reset": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
+    "/api/v1/polling-streams/{id}/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pollNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** @description Rewinds the checkpoint and forgets snapshots. Changes after it are detected again and may start workflows. Administrator only. */
-    post: operations["resetCheckpoint"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/events": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/polling-streams/{id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["enableStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get: operations["listEvents"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/api/v1/api-usage": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/polling-streams/{id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disableStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** @description Outbound API requests per connection and kind, for capacity planning. Never used for billing. */
-    get: operations["apiUsage"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/api/v1/polling-streams/{id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Rewinds the checkpoint and forgets snapshots. Changes after it are detected again and may start workflows. Administrator only. */
+        post: operations["resetCheckpoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/api-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Outbound API requests per connection and kind, for capacity planning. Never used for billing. */
+        get: operations["apiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    Member: {
-      /** Format: uuid */
-      id: string;
-      email: string;
-      name: string;
-      /** @enum {string} */
-      role: "Administrator" | "Operator" | "Editor" | "Viewer";
-      disabled: boolean;
-    };
-    Invitation: {
-      /** Format: uuid */
-      id: string;
-      email: string;
-      /** @enum {string} */
-      role: "Administrator" | "Operator" | "Editor" | "Viewer";
-      invitedBy?: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      expiresAt: string;
-      /** @description Only in the response that creates the invitation */
-      link?: string;
-      emailed: boolean;
-    };
-    InvitationInfo: {
-      workspace: string;
-      email: string;
-      role: string;
-      invitedBy?: string;
-      /** Format: date-time */
-      expiresAt: string;
-    };
-    WorkspaceMembership: {
-      /** Format: uuid */
-      id: string;
-      name: string;
-      role: string;
-      suspended: boolean;
-    };
-    /**
-     * @description oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed use is pending Atlassian confirmation. oauth_authorization_code is a Jira Data Center incoming link or a Google (Gmail) authorization, completed with POST /api/v1/connections/{id}/authorize. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens.
-     * @enum {string}
-     */
-    AuthType:
-      | "oauth_client_credentials"
-      | "oauth_authorization_code"
-      | "api_token"
-      | "scoped_token"
-      | "service_account";
-    /** @enum {string} */
-    ConnectorType: "jira" | "confluence" | "gmail";
-    /** @enum {string} */
-    ConnectionStatus:
-      | "CONNECTED"
-      | "DISCONNECTED"
-      | "AUTHENTICATION_FAILED"
-      | "PERMISSION_DENIED"
-      | "TOKEN_EXPIRED"
-      | "RATE_LIMITED"
-      | "UNREACHABLE"
-      | "CONFIGURATION_REQUIRED";
-    /** @enum {string} */
-    MetadataResource:
-      | "projects"
-      | "fields"
-      | "priorities"
-      | "statuses"
-      | "issue-types"
-      | "users"
-      | "components"
-      | "versions";
-    ConnectionInput: {
-      name: string;
-      connector?: components["schemas"]["ConnectorType"];
-      authType: components["schemas"]["AuthType"];
-      /** @description Jira Data Center base URL (https */
-      site?: string;
-      cloudId?: string;
-      email?: string;
-      clientId?: string;
-      /**
-       * @description Webhook and hybrid modes are not available yet
-       * @default polling
-       * @enum {string}
-       */
-      eventMode: "polling";
-      /** @description API token (internal use only) */
-      token?: string;
-      /** @description OAuth client secret */
-      clientSecret?: string;
-      revision?: number;
-    };
-    Connection: {
-      /** Format: uuid */
-      id: string;
-      name: string;
-      connector: components["schemas"]["ConnectorType"];
-      authType: components["schemas"]["AuthType"];
-      site: string;
-      cloudId: string;
-      /** @description For Gmail */
-      email: string;
-      clientId: string;
-      /** @enum {string} */
-      eventMode: "polling" | "webhook" | "hybrid";
-      status: components["schemas"]["ConnectionStatus"];
-      /** @enum {string} */
-      support:
-        "supported" | "internal_use_only" | "pending_verification" | "planned";
-      accountTimeZone?: string;
-      /** Format: date-time */
-      lastTestedAt?: string;
-      /** Format: date-time */
-      lastSuccessAt?: string;
-      lastError?: string;
-      revision: number;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    /** @description Workflow DSL document validated by GET /api/v1/workflow-schema */
-    WorkflowDefinition: {
-      /** @enum {integer} */
-      schemaVersion: 1;
-      nodes: {
-        id: string;
-        type: string;
-        config: {
-          [key: string]: unknown;
+    schemas: {
+        Member: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            name: string;
+            /** @enum {string} */
+            role: "Administrator" | "Operator" | "Editor" | "Viewer";
+            disabled: boolean;
         };
-      }[];
-      edges: {
-        from: string;
-        to: string;
+        Invitation: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            /** @enum {string} */
+            role: "Administrator" | "Operator" | "Editor" | "Viewer";
+            invitedBy?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Only in the response that creates the invitation */
+            link?: string;
+            emailed: boolean;
+        };
+        InvitationInfo: {
+            workspace: string;
+            email: string;
+            role: string;
+            invitedBy?: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        WorkspaceMembership: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            role: string;
+            suspended: boolean;
+        };
+        /**
+         * @description oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed use is pending Atlassian confirmation. oauth_authorization_code is a Jira Data Center incoming link or a Google (Gmail) authorization, completed with POST /api/v1/connections/{id}/authorize. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens.
+         * @enum {string}
+         */
+        AuthType: "oauth_client_credentials" | "oauth_authorization_code" | "api_token" | "scoped_token" | "service_account";
         /** @enum {string} */
-        when?: "true" | "false";
-      }[];
-    };
-    NodeType: {
-      type: string;
-      /** @description JSON pointer into the workflow schema */
-      configSchema: string;
-      branches: string[];
-      /** @description Exactly one trigger node starts a workflow */
-      trigger: boolean;
-    };
-    Workflow: {
-      /** Format: uuid */
-      id: string;
-      name: string;
-      latestVersion: number;
-      /** Format: date-time */
-      createdAt: string;
-    };
-    /** @description Editor node positions, stored separately from the executable definition */
-    WorkflowLayout: {
-      nodes?: {
-        [key: string]: {
-          x: number;
-          y: number;
-        };
-      };
-    };
-    WorkflowDraft: {
-      /** Format: uuid */
-      workflowId: string;
-      definition: {
-        [key: string]: unknown;
-      };
-      layout: components["schemas"]["WorkflowLayout"];
-      baseVersion: number;
-      revision: number;
-      /** Format: date-time */
-      updatedAt: string;
-      /** @description Validation message */
-      problem: string;
-    };
-    WorkflowVersion: {
-      /** Format: uuid */
-      workflowId: string;
-      version: number;
-      definition: components["schemas"]["WorkflowDefinition"];
-      layout: components["schemas"]["WorkflowLayout"];
-      /** Format: date-time */
-      createdAt: string;
-    };
-    Execution: {
-      /** Format: uuid */
-      id: string;
-      /** Format: uuid */
-      workflowId: string;
-      version: number;
-      /** @enum {string} */
-      status: "queued" | "running" | "succeeded" | "failed";
-      input: {
-        [key: string]: unknown;
-      };
-      errorCode?: string;
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      startedAt?: string;
-      /** Format: date-time */
-      finishedAt?: string;
-      nodes: components["schemas"]["NodeExecution"][];
-    };
-    AuthOptions: {
-      /** @description New accounts can be created (policies published and email or Google available) */
-      signup: boolean;
-      /** @description Email sign-up is available */
-      email: boolean;
-      google: boolean;
-      passwordReset: boolean;
-      termsUrl?: string;
-      privacyUrl?: string;
-      termsVersion?: string;
-      privacyVersion?: string;
-    };
-    Account: {
-      email: string;
-      name: string;
-      hasPassword: boolean;
-      google: boolean;
-      /** Format: date-time */
-      createdAt: string;
-      /** @description Workspaces with other members; they block deletion */
-      sharedWorkspaces: number;
-    };
-    ExecutionSummary: {
-      /** Format: uuid */
-      id: string;
-      /** Format: uuid */
-      workflowId: string;
-      workflowName: string;
-      version: number;
-      /** @enum {string} */
-      status: "queued" | "running" | "succeeded" | "failed";
-      errorCode?: string;
-      /** @description First node that failed */
-      failedNode?: string;
-      trigger: {
+        ConnectorType: "jira" | "confluence" | "gmail";
         /** @enum {string} */
-        kind: "manual" | "event";
-        /** @description Empty once retention removed the event */
-        connector?: string;
-        type?: string;
-        /** @description Resource key such as DEV-12 or the schedule node id */
-        resource?: string;
-      };
-      /** Format: date-time */
-      createdAt: string;
-      /** Format: date-time */
-      startedAt?: string;
-      /** Format: date-time */
-      finishedAt?: string;
-    };
-    /** @description Per-workspace maximums; 0 means unlimited. */
-    UsageLimits: {
-      connections: number;
-      activeWorkflows: number;
-      monthlyExecutions: number;
-    };
-    WorkspaceUsage: {
-      limits: components["schemas"]["UsageLimits"];
-      connections: number;
-      activeWorkflows: number;
-      /** @description Executions started in the current month */
-      monthlyExecutions: number;
-    };
-    SystemHealth: {
-      /** @enum {string} */
-      status: "ok" | "warning" | "error";
-      /** Format: date-time */
-      checkedAt: string;
-      checks: {
+        ConnectionStatus: "CONNECTED" | "DISCONNECTED" | "AUTHENTICATION_FAILED" | "PERMISSION_DENIED" | "TOKEN_EXPIRED" | "RATE_LIMITED" | "UNREACHABLE" | "CONFIGURATION_REQUIRED";
         /** @enum {string} */
-        name:
-          | "database"
-          | "queue"
-          | "executions"
-          | "polling"
-          | "schedules"
-          | "connections";
-        /** @enum {string} */
-        status: "ok" | "warning" | "error" | "disabled";
-        /** @description workers_offline, queue_backlog, executions_stalled, polling_disabled, polling_overdue, polling_failing, schedules_overdue, connections_unhealthy or connections_rate_limited */
-        reason?: string;
-        values: {
-          [key: string]: unknown;
+        MetadataResource: "projects" | "fields" | "priorities" | "statuses" | "issue-types" | "users" | "components" | "versions";
+        ConnectionInput: {
+            name: string;
+            connector?: components["schemas"]["ConnectorType"];
+            authType: components["schemas"]["AuthType"];
+            /** @description Jira Data Center base URL (https */
+            site?: string;
+            cloudId?: string;
+            email?: string;
+            clientId?: string;
+            /**
+             * @description Webhook and hybrid modes are not available yet
+             * @default polling
+             * @enum {string}
+             */
+            eventMode: "polling";
+            /** @description API token (internal use only) */
+            token?: string;
+            /** @description OAuth client secret */
+            clientSecret?: string;
+            revision?: number;
         };
-      }[];
-    };
-    NodeExecution: {
-      nodeId: string;
-      position: number;
-      /** @enum {string} */
-      status: "succeeded" | "failed" | "skipped";
-      /** @description JSON output of a succeeded node */
-      output?: unknown;
-      /** @enum {string} */
-      branch?: "true" | "false";
-      /** @description Stable code, e.g. expression_failed, expression_budget_exceeded, loop_limit_exceeded, invalid_node_output, or an action code such as transition_unavailable, jira_access_denied, action_outcome_uncertain. */
-      errorCode?: string;
-      /** Format: date-time */
-      startedAt?: string;
-      /** Format: date-time */
-      finishedAt: string;
-    };
-    PollingStream: {
-      /** Format: uuid */
-      id: string;
-      /** Format: uuid */
-      connectionId: string;
-      connectionName: string;
-      jql: string;
-      interval: number;
-      /** @enum {string} */
-      status: "active" | "paused" | "failing";
-      /** Format: date-time */
-      startedAt: string;
-      /** Format: date-time */
-      checkpoint?: string;
-      /** Format: date-time */
-      nextPollAt: string;
-      /** Format: date-time */
-      lastPollAt?: string;
-      /** Format: date-time */
-      lastSuccessAt?: string;
-      lastError?: string;
-      consecutiveFailures: number;
-      eventsDetected: number;
-      apiRequests: number;
-      failedRequests: number;
-      subscriptions: number;
-    };
-    PollingRun: {
-      /** Format: date-time */
-      startedAt: string;
-      /** Format: date-time */
-      finishedAt: string;
-      /** Format: date-time */
-      windowStart: string;
-      /** Format: date-time */
-      windowEnd: string;
-      /** @enum {string} */
-      status: "succeeded" | "failed" | "truncated";
-      issues: number;
-      events: number;
-      requests: number;
-      error?: string;
-    };
-    EventRecord: {
-      /** Format: uuid */
-      id: string;
-      /** Format: uuid */
-      connectionId?: string;
-      connector: string;
-      /** @enum {string} */
-      source: "webhook" | "polling" | "schedule" | "manual" | "internal";
-      type: string;
-      resourceId: string;
-      resourceKey: string;
-      /** Format: date-time */
-      occurredAt: string;
-      /** Format: date-time */
-      receivedAt: string;
-      deduplicationKey: string;
-      changes: {
-        fieldId?: string;
-        from?: unknown;
-        to?: unknown;
-        /** Format: date-time */
-        at?: string;
-      }[];
-      /**
-       * @description brightflow marks changes caused by BrightFlow's own actions
-       * @enum {string}
-       */
-      origin: "external" | "brightflow";
-      /** @description Workflow executions started by the event */
-      deliveries: number;
-      /** @description Deliveries withheld as self-caused or beyond the per-resource loop limit */
-      suppressed: number;
-    };
-  };
-  responses: {
-    /** @description Active trigger subscription */
-    Activation: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": {
-          /** Format: uuid */
-          workflowId: string;
-          version: number;
-          /** @enum {string} */
-          kind: "polling" | "schedule";
-          cron?: string;
-          timeZone?: string;
-          /** Format: date-time */
-          nextRunAt?: string;
-          /** Format: uuid */
-          streamId?: string;
-          /** Format: uuid */
-          connectionId?: string;
-          jql?: string;
-          events?: string[];
-          fields?: string[];
-          interval?: number;
-          includeSelfChanges?: boolean;
-          /** Format: date-time */
-          startsAt: string;
-          /** Format: date-time */
-          activatedAt: string;
+        Connection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            connector: components["schemas"]["ConnectorType"];
+            authType: components["schemas"]["AuthType"];
+            site: string;
+            cloudId: string;
+            /** @description For Gmail */
+            email: string;
+            clientId: string;
+            /** @enum {string} */
+            eventMode: "polling" | "webhook" | "hybrid";
+            status: components["schemas"]["ConnectionStatus"];
+            /** @enum {string} */
+            support: "supported" | "internal_use_only" | "pending_verification" | "planned";
+            accountTimeZone?: string;
+            /** Format: date-time */
+            lastTestedAt?: string;
+            /** Format: date-time */
+            lastSuccessAt?: string;
+            lastError?: string;
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
         };
-      };
-    };
-    /** @description Definition failed schema, registry, graph or CEL validation */
-    InvalidWorkflow: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": {
-          /** @enum {string} */
-          error: "invalid_workflow";
-          detail: string;
+        /** @description Workflow DSL document validated by GET /api/v1/workflow-schema */
+        WorkflowDefinition: {
+            /** @enum {integer} */
+            schemaVersion: 1;
+            nodes: {
+                id: string;
+                type: string;
+                config: {
+                    [key: string]: unknown;
+                };
+            }[];
+            edges: {
+                from: string;
+                to: string;
+                /** @enum {string} */
+                when?: "true" | "false";
+            }[];
         };
-      };
+        NodeType: {
+            type: string;
+            /** @description JSON pointer into the workflow schema */
+            configSchema: string;
+            branches: string[];
+            /** @description Exactly one trigger node starts a workflow */
+            trigger: boolean;
+        };
+        Workflow: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            latestVersion: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description Editor node positions, stored separately from the executable definition */
+        WorkflowLayout: {
+            nodes?: {
+                [key: string]: {
+                    x: number;
+                    y: number;
+                };
+            };
+        };
+        WorkflowDraft: {
+            /** Format: uuid */
+            workflowId: string;
+            definition: {
+                [key: string]: unknown;
+            };
+            layout: components["schemas"]["WorkflowLayout"];
+            baseVersion: number;
+            revision: number;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Validation message */
+            problem: string;
+        };
+        WorkflowVersion: {
+            /** Format: uuid */
+            workflowId: string;
+            version: number;
+            definition: components["schemas"]["WorkflowDefinition"];
+            layout: components["schemas"]["WorkflowLayout"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        Execution: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workflowId: string;
+            version: number;
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed";
+            input: {
+                [key: string]: unknown;
+            };
+            errorCode?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            nodes: components["schemas"]["NodeExecution"][];
+        };
+        AuthOptions: {
+            /** @description New accounts can be created (policies published and email or Google available) */
+            signup: boolean;
+            /** @description Email sign-up is available */
+            email: boolean;
+            google: boolean;
+            passwordReset: boolean;
+            termsUrl?: string;
+            privacyUrl?: string;
+            termsVersion?: string;
+            privacyVersion?: string;
+        };
+        Account: {
+            email: string;
+            name: string;
+            hasPassword: boolean;
+            google: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Workspaces with other members; they block deletion */
+            sharedWorkspaces: number;
+        };
+        ExecutionSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            workflowId: string;
+            workflowName: string;
+            version: number;
+            /** @enum {string} */
+            status: "queued" | "running" | "succeeded" | "failed";
+            errorCode?: string;
+            /** @description First node that failed */
+            failedNode?: string;
+            trigger: {
+                /** @enum {string} */
+                kind: "manual" | "event";
+                /** @description Empty once retention removed the event */
+                connector?: string;
+                type?: string;
+                /** @description Resource key such as DEV-12 or the schedule node id */
+                resource?: string;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+        };
+        /** @description Per-workspace maximums; 0 means unlimited. */
+        UsageLimits: {
+            connections: number;
+            activeWorkflows: number;
+            monthlyExecutions: number;
+        };
+        WorkspaceUsage: {
+            limits: components["schemas"]["UsageLimits"];
+            connections: number;
+            activeWorkflows: number;
+            /** @description Executions started in the current month */
+            monthlyExecutions: number;
+        };
+        AgentInventory: {
+            /** @enum {string} */
+            mode: "managed" | "registry" | "disabled";
+            items: components["schemas"]["AgentStatus"][];
+            downloads: {
+                /** @enum {string} */
+                platform: "windows" | "linux" | "darwin";
+                /** @enum {string} */
+                architecture: "amd64" | "arm64";
+            }[];
+            checksums: boolean;
+        };
+        AgentStatus: {
+            name: string;
+            tasks: string[];
+            online: boolean;
+            /** Format: date-time */
+            lastSeen: string | null;
+            /** @enum {string} */
+            platform: "windows" | "linux" | "darwin" | "";
+            /** @enum {string} */
+            architecture: "amd64" | "arm64" | "";
+        };
+        AgentRegistration: {
+            name: string;
+            tokenHash: string;
+            tasks: string[];
+        };
+        SystemHealth: {
+            /** @enum {string} */
+            status: "ok" | "warning" | "error";
+            /** Format: date-time */
+            checkedAt: string;
+            checks: {
+                /** @enum {string} */
+                name: "database" | "queue" | "executions" | "polling" | "schedules" | "connections";
+                /** @enum {string} */
+                status: "ok" | "warning" | "error" | "disabled";
+                /** @description workers_offline, queue_backlog, executions_stalled, polling_disabled, polling_overdue, polling_failing, schedules_overdue, connections_unhealthy or connections_rate_limited */
+                reason?: string;
+                values: {
+                    [key: string]: unknown;
+                };
+            }[];
+        };
+        NodeExecution: {
+            nodeId: string;
+            position: number;
+            /** @enum {string} */
+            status: "succeeded" | "failed" | "skipped";
+            /** @description JSON output of a succeeded node */
+            output?: unknown;
+            /** @enum {string} */
+            branch?: "true" | "false";
+            /** @description Stable code, e.g. expression_failed, expression_budget_exceeded, loop_limit_exceeded, invalid_node_output, or an action code such as transition_unavailable, jira_access_denied, action_outcome_uncertain. */
+            errorCode?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            finishedAt: string;
+        };
+        PollingStream: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            connectionId: string;
+            connectionName: string;
+            jql: string;
+            interval: number;
+            /** @enum {string} */
+            status: "active" | "paused" | "failing";
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            checkpoint?: string;
+            /** Format: date-time */
+            nextPollAt: string;
+            /** Format: date-time */
+            lastPollAt?: string;
+            /** Format: date-time */
+            lastSuccessAt?: string;
+            lastError?: string;
+            consecutiveFailures: number;
+            eventsDetected: number;
+            apiRequests: number;
+            failedRequests: number;
+            subscriptions: number;
+        };
+        PollingRun: {
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: date-time */
+            windowStart: string;
+            /** Format: date-time */
+            windowEnd: string;
+            /** @enum {string} */
+            status: "succeeded" | "failed" | "truncated";
+            issues: number;
+            events: number;
+            requests: number;
+            error?: string;
+        };
+        EventRecord: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            connectionId?: string;
+            connector: string;
+            /** @enum {string} */
+            source: "webhook" | "polling" | "schedule" | "manual" | "internal";
+            type: string;
+            resourceId: string;
+            resourceKey: string;
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: date-time */
+            receivedAt: string;
+            deduplicationKey: string;
+            changes: {
+                fieldId?: string;
+                from?: unknown;
+                to?: unknown;
+                /** Format: date-time */
+                at?: string;
+            }[];
+            /**
+             * @description brightflow marks changes caused by BrightFlow's own actions
+             * @enum {string}
+             */
+            origin: "external" | "brightflow";
+            /** @description Workflow executions started by the event */
+            deliveries: number;
+            /** @description Deliveries withheld as self-caused or beyond the per-resource loop limit */
+            suppressed: number;
+        };
     };
-    /** @description Connection metadata */
-    Connection: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": components["schemas"]["Connection"];
-      };
+    responses: {
+        /** @description Active trigger subscription */
+        Activation: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    workflowId: string;
+                    version: number;
+                    /** @enum {string} */
+                    kind: "polling" | "schedule";
+                    cron?: string;
+                    timeZone?: string;
+                    /** Format: date-time */
+                    nextRunAt?: string;
+                    /** Format: uuid */
+                    streamId?: string;
+                    /** Format: uuid */
+                    connectionId?: string;
+                    jql?: string;
+                    events?: string[];
+                    fields?: string[];
+                    interval?: number;
+                    includeSelfChanges?: boolean;
+                    /** Format: date-time */
+                    startsAt: string;
+                    /** Format: date-time */
+                    activatedAt: string;
+                };
+            };
+        };
+        /** @description Definition failed schema, registry, graph or CEL validation */
+        InvalidWorkflow: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    error: "invalid_workflow";
+                    detail: string;
+                };
+            };
+        };
+        /** @description Connection metadata */
+        Connection: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Connection"];
+            };
+        };
+        /** @description Jira response without authorization secrets */
+        JiraJSON: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": unknown;
+            };
+        };
     };
-    /** @description Jira response without authorization secrets */
-    JiraJSON: {
-      headers: {
-        [name: string]: unknown;
-      };
-      content: {
-        "application/json": unknown;
-      };
+    parameters: {
+        ConnectionId: string;
+        WorkflowId: string;
+        StreamId: string;
+        WorkflowVersionNumber: number;
     };
-  };
-  parameters: {
-    ConnectionId: string;
-    WorkflowId: string;
-    StreamId: string;
-    WorkflowVersionNumber: number;
-  };
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  live: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description HTTP server running */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    live: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content?: never;
-      };
-    };
-  };
-  ready: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description PostgreSQL reachable after migrations */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Database unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  login: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** Format: email */
-          email: string;
-          /** Format: password */
-          password: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Session cookie issued */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Invalid credentials */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description email_not_verified */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Rate or concurrency limit (per client and per address) */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  logout: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Revoked current session and cleared cookie */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  currentIdentity: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Current workspace membership */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** Format: email */
-            email: string;
-            workspace: string;
-            /** Format: uuid */
-            workspaceId: string;
-            timezone: string;
-            /** @enum {string} */
-            role: "Administrator" | "Operator" | "Editor" | "Viewer";
-          };
-        };
-      };
-      /** @description Missing or expired session */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listConnections: {
-    parameters: {
-      query?: {
-        after?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Workspace connection page */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["Connection"][];
-            /** Format: uuid */
-            next?: string;
-          };
-        };
-      };
-    };
-  };
-  createConnection: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ConnectionInput"];
-      };
-    };
-    responses: {
-      201: components["responses"]["Connection"];
-      /** @description connection_limit_reached (the workspace has the maximum number of connections) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  getConnection: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: components["responses"]["Connection"];
-    };
-  };
-  updateConnection: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ConnectionInput"];
-      };
-    };
-    responses: {
-      200: components["responses"]["Connection"];
-      /** @description Stale revision or duplicate connection name */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  deleteConnection: {
-    parameters: {
-      query: {
-        revision: number;
-      };
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Connection and secret deleted */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Stale revision */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  testConnection: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Account the connection acts as */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            accountId: string;
-            displayName: string;
-          };
-        };
-      };
-    };
-  };
-  authorizeConnection: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Provider authorization URL */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            /** Format: uri */
-            url: string;
-          };
-        };
-      };
-      /** @description The connection does not use authorization code or the connector is unavailable */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  connectionOAuthCallback: {
-    parameters: {
-      query?: {
-        state?: string;
-        code?: string;
-        error?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Redirect to the web client */
-      303: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listWorkflowTemplates: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Ready-made workflows. connectionId values "$jira", "$confluence" and "$gmail" and "@@key@@" text placeholders are filled in by the client before POST /api/v1/workflows. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: {
-              id: string;
-              /** @enum {string} */
-              start: "jira" | "schedule" | "manual";
-              apps: components["schemas"]["ConnectorType"][];
-              definition: components["schemas"]["WorkflowDefinition"];
-              layout: {
-                [key: string]: unknown;
-              };
-            }[];
-          };
-        };
-      };
-    };
-  };
-  jiraMetadata: {
-    parameters: {
-      query?: {
-        key?: string;
-        startAt?: number;
-      };
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-        resource: components["schemas"]["MetadataResource"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: components["responses"]["JiraJSON"];
-    };
-  };
-  refreshMetadata: {
-    parameters: {
-      query?: {
-        resource?: components["schemas"]["MetadataResource"];
-        key?: string;
-        startAt?: number;
-      };
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: components["responses"]["JiraJSON"];
-    };
-  };
-  executeJira: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["ConnectionId"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @enum {string} */
-          action:
-            | "get"
-            | "edit-fields"
-            | "search"
-            | "create"
-            | "update"
-            | "transitions"
-            | "transition"
-            | "comment"
-            | "update-comment";
-          issue?: string;
-          jql?: string;
-          nextPageToken?: string;
-          fields?: {
-            [key: string]: unknown;
-          };
-          targetStatus?: string;
-          transitionId?: string;
-          commentId?: string;
-          text?: string;
-        };
-      };
-    };
-    responses: {
-      200: components["responses"]["JiraJSON"];
-      /** @description Jira rate limit with Retry-After when Jira supplied it */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Jira unavailable or write outcome uncertain */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  workflowSchema: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Workflow JSON Schema and registered node types */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            schema: {
-              [key: string]: unknown;
+        requestBody?: never;
+        responses: {
+            /** @description HTTP server running */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
-            nodeTypes: components["schemas"]["NodeType"][];
-          };
-        };
-      };
-    };
-  };
-  validateWorkflow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          definition: components["schemas"]["WorkflowDefinition"];
-        };
-      };
-    };
-    responses: {
-      /** @description Definition is valid */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            valid: boolean;
-          };
-        };
-      };
-      422: components["responses"]["InvalidWorkflow"];
-    };
-  };
-  listWorkflows: {
-    parameters: {
-      query?: {
-        after?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Up to 50 workflows ordered by ID */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["Workflow"][];
-            /** Format: uuid */
-            next?: string;
-          };
-        };
-      };
-    };
-  };
-  createWorkflow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          name: string;
-          definition: components["schemas"]["WorkflowDefinition"];
-          layout?: components["schemas"]["WorkflowLayout"];
-        };
-      };
-    };
-    responses: {
-      /** @description Workflow created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Workflow"];
-        };
-      };
-      422: components["responses"]["InvalidWorkflow"];
-    };
-  };
-  getWorkflow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Workflow */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Workflow"];
-        };
-      };
-      /** @description Workflow not found in this workspace */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  getWorkflowDraft: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Draft */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["WorkflowDraft"];
-        };
-      };
-    };
-  };
-  saveWorkflowDraft: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description Revision being replaced; 0 creates the draft */
-          revision: number;
-          baseVersion: number;
-          definition: {
-            [key: string]: unknown;
-          };
-          layout?: components["schemas"]["WorkflowLayout"];
-        };
-      };
-    };
-    responses: {
-      /** @description Saved draft */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["WorkflowDraft"];
-        };
-      };
-      /** @description Another editor saved the draft first */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listWorkflowExecutions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The 20 most recent executions without node results */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["Execution"][];
-          };
-        };
-      };
-    };
-  };
-  publishWorkflowVersion: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description Latest version the editor started from */
-          baseVersion: number;
-          definition: components["schemas"]["WorkflowDefinition"];
-          layout?: components["schemas"]["WorkflowLayout"];
-          /** @description When present, the shared draft must have this revision (0 for none) and is removed on success. */
-          draftRevision?: number;
-        };
-      };
-    };
-    responses: {
-      /** @description Published version */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["WorkflowVersion"];
-        };
-      };
-      /** @description baseVersion is no longer the latest version */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      422: components["responses"]["InvalidWorkflow"];
-    };
-  };
-  getWorkflowVersion: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-        version: components["parameters"]["WorkflowVersionNumber"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Published version */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["WorkflowVersion"];
-        };
-      };
-    };
-  };
-  executeWorkflow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-        version: components["parameters"]["WorkflowVersionNumber"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @description Trigger input up to 64 KiB */
-          input?: {
-            [key: string]: unknown;
-          };
-        };
-      };
-    };
-    responses: {
-      /** @description Execution queued */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Execution"];
-        };
-      };
-      /** @description execution_limit_reached (the workspace used its monthly executions) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Version not found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description Input is not a supported JSON object */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  authOptions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Options */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AuthOptions"];
-        };
-      };
-    };
-  };
-  signup: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** Format: email */
-          email: string;
-          password: string;
-          name: string;
-          /** @description Must equal the current terms version */
-          termsVersion: string;
-          /** @description Must equal the current privacy policy version */
-          privacyVersion: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Verification email sent when applicable */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description signup_closed */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description invalid_signup */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description mail_unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  resendVerification: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          email: string;
-        };
-      };
-    };
-    responses: {
-      /** @description A new link was sent if the address has an unverified account (at most 3 per hour) */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  verifyEmail: {
-    parameters: {
-      query: {
-        token: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Redirect */
-      303: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  confirmEmailChange: {
-    parameters: {
-      query: {
-        token: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Redirect */
-      303: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  requestPasswordReset: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          email: string;
-        };
-      };
-    };
-    responses: {
-      /** @description A one-hour link was sent if the address has an account (at most 3 per hour) */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  confirmPasswordReset: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          token: string;
-          password: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Password set */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description link_invalid */
-      410: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description invalid_password */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  startGoogle: {
-    parameters: {
-      query?: {
-        accept?: "1";
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Redirect to Google */
-      303: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  completeGoogle: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Redirect */
-      303: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listMembers: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Members */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["Member"][];
-          };
-        };
-      };
-    };
-  };
-  setMemberRole: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** @enum {string} */
-          role: "Administrator" | "Operator" | "Editor" | "Viewer";
-        };
-      };
-    };
-    responses: {
-      /** @description Role changed; applies to existing sessions */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description permission_denied */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description member_not_found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description last_administrator */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  removeMember: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        user: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Removed */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description permission_denied */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description member_not_found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description last_administrator */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listInvitations: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Open invitations */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["Invitation"][];
-          };
-        };
-      };
-    };
-  };
-  createInvitation: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** Format: email */
-          email: string;
-          /** @enum {string} */
-          role: "Administrator" | "Operator" | "Editor" | "Viewer";
-        };
-      };
-    };
-    responses: {
-      /** @description Invitation with its link */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Invitation"];
-        };
-      };
-      /** @description already_member */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description invalid_invitation */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description invitation_limit_reached */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  revokeInvitation: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Revoked */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description invitation_not_found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  lookupInvitation: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          token: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Invitation */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["InvitationInfo"];
-        };
-      };
-      /** @description link_invalid (unknown */
-      410: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  acceptInvitation: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          token: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Joined; a new session cookie is set */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description invitation_email_mismatch */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description link_invalid */
-      410: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  accountWorkspaces: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Workspaces the account belongs to */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["WorkspaceMembership"][];
-            /** Format: uuid */
-            current: string;
-          };
-        };
-      };
-    };
-  };
-  switchWorkspace: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** Format: uuid */
-          workspaceId: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Switched; a new session cookie is set */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description workspace_suspended */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description not_a_member */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  getAccount: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The signed-in account */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Account"];
-        };
-      };
-    };
-  };
-  renameAccount: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          name: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Saved */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  changePassword: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          current: string;
-          password: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Changed */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description wrong_password (Google-only accounts set a password with the reset link) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  deleteAccount: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          password?: string;
-          confirm?: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Deleted; the session cookie is cleared */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description wrong_password */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description shared_workspace (other members remain) */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description confirmation_mismatch */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  requestEmailChange: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** Format: email */
-          email: string;
-          password: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Accepted */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description wrong_password */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description password_required (Google-only accounts set a password first) */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description invalid_signup or same_email */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description mail_unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  linkGoogle: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Google authorization URL */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            url: string;
-          };
-        };
-      };
-      /** @description google_already_linked */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description google_unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  unlinkGoogle: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          password: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Unlinked */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description wrong_password */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description password_required */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listExecutions: {
-    parameters: {
-      query?: {
-        status?: "queued" | "running" | "succeeded" | "failed";
-        workflowId?: string;
-        /** @description Opaque `next` value from the previous page */
-        cursor?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description One page of execution summaries */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["ExecutionSummary"][];
-            /** @description Cursor for the next page; absent on the last page */
-            next?: string;
-          };
-        };
-      };
-      /** @description Unknown status */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  systemHealth: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Health report; status is the worst check status */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["SystemHealth"];
-        };
-      };
-    };
-  };
-  workspaceUsage: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Current usage and limits */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["WorkspaceUsage"];
-        };
-      };
-    };
-  };
-  getExecution: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Execution with per-node results in plan order */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["Execution"];
-        };
-      };
-    };
-  };
-  streamExecution: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Event stream */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "text/event-stream": string;
-        };
-      };
-      /** @description Too many open streams on this server */
-      429: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listConnectors: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Compiled-in connectors with authentication support levels, capabilities and event types */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: {
-              [key: string]: unknown;
-            }[];
-          };
-        };
-      };
-    };
-  };
-  listConnectionOptions: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Connections */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: {
-              /** Format: uuid */
-              id: string;
-              name: string;
-              connector: string;
-              authType: components["schemas"]["AuthType"];
-              status: components["schemas"]["ConnectionStatus"];
-            }[];
-          };
-        };
-      };
-    };
-  };
-  previewTrigger: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** Format: uuid */
-          connectionId: string;
-          jql: string;
-        };
-      };
-    };
-    responses: {
-      /** @description Preview */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            approximateCount?: number;
-            sample?: {
-              key?: string;
-              summary?: string;
-              status?: string;
-              updated?: string;
-            }[];
-          };
-        };
-      };
-    };
-  };
-  getActivation: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: components["responses"]["Activation"];
-      /** @description The workflow is not active */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  activateWorkflow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          version: number;
-          confirmHistorical?: boolean;
-        };
-      };
-    };
-    responses: {
-      200: components["responses"]["Activation"];
-      /** @description active_workflow_limit_reached (the workspace has the maximum number of active workflows) */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description confirmation_required */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      422: components["responses"]["InvalidWorkflow"];
-    };
-  };
-  deactivateWorkflow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["WorkflowId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Deactivated; streams without subscriptions pause */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listPollingStreams: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Streams */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["PollingStream"][];
-          };
-        };
-      };
-    };
-  };
-  listPollingRuns: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The 50 most recent runs */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["PollingRun"][];
-          };
-        };
-      };
-    };
-  };
-  pollNow: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Scheduled */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  enableStream: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Enabled (Administrator) */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  disableStream: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Disabled (Administrator) */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  resetCheckpoint: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: components["parameters"]["StreamId"];
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": {
-          /** Format: date-time */
-          checkpoint: string;
-          confirm: boolean;
-        };
-      };
-    };
-    responses: {
-      /** @description Reset */
-      204: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-      /** @description confirmation_required */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content?: never;
-      };
-    };
-  };
-  listEvents: {
-    parameters: {
-      query?: {
-        connectionId?: string;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The 100 most recent normalized events */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            items: components["schemas"]["EventRecord"][];
-          };
-        };
-      };
-    };
-  };
-  apiUsage: {
-    parameters: {
-      query?: {
-        hours?: number;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Usage */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": {
-            hours: number;
-            items: {
-              connectionId: string;
-              connectionName: string;
-              connector: string;
-              /** @enum {string} */
-              kind: "polling" | "action" | "auth" | "test" | "metadata";
-              requests: number;
-              failures: number;
-              rateLimited: number;
-              averageMs: number;
-            }[];
-          };
-        };
-      };
-    };
-  };
+        };
+    };
+    ready: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PostgreSQL reachable after migrations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Database unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    /** Format: password */
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Session cookie issued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description email_not_verified */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate or concurrency limit (per client and per address) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked current session and cleared cookie */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    currentIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current workspace membership */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        email: string;
+                        workspace: string;
+                        /** Format: uuid */
+                        workspaceId: string;
+                        timezone: string;
+                        /** @enum {string} */
+                        role: "Administrator" | "Operator" | "Editor" | "Viewer";
+                    };
+                };
+            };
+            /** @description Missing or expired session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listConnections: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace connection page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Connection"][];
+                        /** Format: uuid */
+                        next?: string;
+                    };
+                };
+            };
+        };
+    };
+    createConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionInput"];
+            };
+        };
+        responses: {
+            201: components["responses"]["Connection"];
+            /** @description connection_limit_reached (the workspace has the maximum number of connections) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Connection"];
+        };
+    };
+    updateConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Connection"];
+            /** @description Stale revision or duplicate connection name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteConnection: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connection and secret deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stale revision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    testConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account the connection acts as */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        accountId: string;
+                        displayName: string;
+                    };
+                };
+            };
+        };
+    };
+    authorizeConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Provider authorization URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                    };
+                };
+            };
+            /** @description The connection does not use authorization code or the connector is unavailable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    connectionOAuthCallback: {
+        parameters: {
+            query?: {
+                state?: string;
+                code?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the web client */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listWorkflowTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ready-made workflows. connectionId values "$jira", "$confluence" and "$gmail" and "@@key@@" text placeholders are filled in by the client before POST /api/v1/workflows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            id: string;
+                            /** @enum {string} */
+                            start: "jira" | "schedule" | "manual";
+                            apps: components["schemas"]["ConnectorType"][];
+                            definition: components["schemas"]["WorkflowDefinition"];
+                            layout: {
+                                [key: string]: unknown;
+                            };
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    jiraMetadata: {
+        parameters: {
+            query?: {
+                key?: string;
+                startAt?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+                resource: components["schemas"]["MetadataResource"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["JiraJSON"];
+        };
+    };
+    refreshMetadata: {
+        parameters: {
+            query?: {
+                resource?: components["schemas"]["MetadataResource"];
+                key?: string;
+                startAt?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["JiraJSON"];
+        };
+    };
+    executeJira: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ConnectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "get" | "edit-fields" | "search" | "create" | "update" | "transitions" | "transition" | "comment" | "update-comment";
+                    issue?: string;
+                    jql?: string;
+                    nextPageToken?: string;
+                    fields?: {
+                        [key: string]: unknown;
+                    };
+                    targetStatus?: string;
+                    transitionId?: string;
+                    commentId?: string;
+                    text?: string;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["JiraJSON"];
+            /** @description Jira rate limit with Retry-After when Jira supplied it */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Jira unavailable or write outcome uncertain */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    workflowSchema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workflow JSON Schema and registered node types */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        schema: {
+                            [key: string]: unknown;
+                        };
+                        nodeTypes: components["schemas"]["NodeType"][];
+                    };
+                };
+            };
+        };
+    };
+    validateWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    definition: components["schemas"]["WorkflowDefinition"];
+                };
+            };
+        };
+        responses: {
+            /** @description Definition is valid */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        valid: boolean;
+                    };
+                };
+            };
+            422: components["responses"]["InvalidWorkflow"];
+        };
+    };
+    listWorkflows: {
+        parameters: {
+            query?: {
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 workflows ordered by ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Workflow"][];
+                        /** Format: uuid */
+                        next?: string;
+                    };
+                };
+            };
+        };
+    };
+    createWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    definition: components["schemas"]["WorkflowDefinition"];
+                    layout?: components["schemas"]["WorkflowLayout"];
+                };
+            };
+        };
+        responses: {
+            /** @description Workflow created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            422: components["responses"]["InvalidWorkflow"];
+        };
+    };
+    getWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workflow */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            /** @description Workflow not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getWorkflowDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDraft"];
+                };
+            };
+        };
+    };
+    saveWorkflowDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Revision being replaced; 0 creates the draft */
+                    revision: number;
+                    baseVersion: number;
+                    definition: {
+                        [key: string]: unknown;
+                    };
+                    layout?: components["schemas"]["WorkflowLayout"];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDraft"];
+                };
+            };
+            /** @description Another editor saved the draft first */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listWorkflowExecutions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The 20 most recent executions without node results */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Execution"][];
+                    };
+                };
+            };
+        };
+    };
+    publishWorkflowVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Latest version the editor started from */
+                    baseVersion: number;
+                    definition: components["schemas"]["WorkflowDefinition"];
+                    layout?: components["schemas"]["WorkflowLayout"];
+                    /** @description When present, the shared draft must have this revision (0 for none) and is removed on success. */
+                    draftRevision?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Published version */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowVersion"];
+                };
+            };
+            /** @description baseVersion is no longer the latest version */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["InvalidWorkflow"];
+        };
+    };
+    getWorkflowVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+                version: components["parameters"]["WorkflowVersionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowVersion"];
+                };
+            };
+        };
+    };
+    executeWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+                version: components["parameters"]["WorkflowVersionNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Trigger input up to 64 KiB */
+                    input?: {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Execution queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Execution"];
+                };
+            };
+            /** @description execution_limit_reached (the workspace used its monthly executions) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Version not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Input is not a supported JSON object */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    authOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Options */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthOptions"];
+                };
+            };
+        };
+    };
+    signup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    password: string;
+                    name: string;
+                    /** @description Must equal the current terms version */
+                    termsVersion: string;
+                    /** @description Must equal the current privacy policy version */
+                    privacyVersion: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Verification email sent when applicable */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description signup_closed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_signup */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mail_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resendVerification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A new link was sent if the address has an unverified account (at most 3 per hour) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    verifyEmail: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirmEmailChange: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    requestPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description A one-hour link was sent if the address has an account (at most 3 per hour) */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirmPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Password set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description link_invalid */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_password */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    startGoogle: {
+        parameters: {
+            query?: {
+                accept?: "1";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to Google */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    completeGoogle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Member"][];
+                    };
+                };
+            };
+        };
+    };
+    setMemberRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    role: "Administrator" | "Operator" | "Editor" | "Viewer";
+                };
+            };
+        };
+        responses: {
+            /** @description Role changed; applies to existing sessions */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description permission_denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description member_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description last_administrator */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description permission_denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description member_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description last_administrator */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["Invitation"][];
+                    };
+                };
+            };
+        };
+    };
+    createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    /** @enum {string} */
+                    role: "Administrator" | "Operator" | "Editor" | "Viewer";
+                };
+            };
+        };
+        responses: {
+            /** @description Invitation with its link */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            /** @description already_member */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_invitation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_limit_reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lookupInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Invitation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationInfo"];
+                };
+            };
+            /** @description link_invalid (unknown */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Joined; a new session cookie is set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invitation_email_mismatch */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description link_invalid */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    accountWorkspaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspaces the account belongs to */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WorkspaceMembership"][];
+                        /** Format: uuid */
+                        current: string;
+                    };
+                };
+            };
+        };
+    };
+    switchWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    workspaceId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Switched; a new session cookie is set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description workspace_suspended */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description not_a_member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+        };
+    };
+    renameAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    current: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description wrong_password (Google-only accounts set a password with the reset link) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password?: string;
+                    confirm?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Deleted; the session cookie is cleared */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description wrong_password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description shared_workspace (other members remain) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description confirmation_mismatch */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    requestEmailChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description wrong_password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description password_required (Google-only accounts set a password first) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_signup or same_email */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mail_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    linkGoogle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Google authorization URL */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
+                };
+            };
+            /** @description google_already_linked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description google_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unlinkGoogle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Unlinked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description wrong_password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description password_required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listExecutions: {
+        parameters: {
+            query?: {
+                status?: "queued" | "running" | "succeeded" | "failed";
+                workflowId?: string;
+                /** @description Opaque `next` value from the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of execution summaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["ExecutionSummary"][];
+                        /** @description Cursor for the next page; absent on the last page */
+                        next?: string;
+                    };
+                };
+            };
+            /** @description Unknown status */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Agent inventory and available native downloads */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentInventory"];
+                };
+            };
+        };
+    };
+    registerAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRegistration"];
+            };
+        };
+        responses: {
+            /** @description Registered */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required or managed enrollment disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Duplicate name or credential hash */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid registration */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required or managed enrollment disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    downloadAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Native agent binary or checksum manifest */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description File unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    systemHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Health report; status is the worst check status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemHealth"];
+                };
+            };
+        };
+    };
+    workspaceUsage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current usage and limits */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceUsage"];
+                };
+            };
+        };
+    };
+    getExecution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Execution with per-node results in plan order */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Execution"];
+                };
+            };
+        };
+    };
+    streamExecution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Event stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Too many open streams on this server */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listConnectors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Compiled-in connectors with authentication support levels, capabilities and event types */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            [key: string]: unknown;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    listConnectionOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connections */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            connector: string;
+                            authType: components["schemas"]["AuthType"];
+                            status: components["schemas"]["ConnectionStatus"];
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    previewTrigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    connectionId: string;
+                    jql: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        approximateCount?: number;
+                        sample?: {
+                            key?: string;
+                            summary?: string;
+                            status?: string;
+                            updated?: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    getActivation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Activation"];
+            /** @description The workflow is not active */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    activateWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    confirmHistorical?: boolean;
+                };
+            };
+        };
+        responses: {
+            200: components["responses"]["Activation"];
+            /** @description active_workflow_limit_reached (the workspace has the maximum number of active workflows) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description confirmation_required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["InvalidWorkflow"];
+        };
+    };
+    deactivateWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deactivated; streams without subscriptions pause */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listPollingStreams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Streams */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PollingStream"][];
+                    };
+                };
+            };
+        };
+    };
+    listPollingRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The 50 most recent runs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PollingRun"][];
+                    };
+                };
+            };
+        };
+    };
+    pollNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scheduled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    enableStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enabled (Administrator) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    disableStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disabled (Administrator) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resetCheckpoint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    checkpoint: string;
+                    confirm: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Reset */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description confirmation_required */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listEvents: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The 100 most recent normalized events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["EventRecord"][];
+                    };
+                };
+            };
+        };
+    };
+    apiUsage: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Usage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        hours: number;
+                        items: {
+                            connectionId: string;
+                            connectionName: string;
+                            connector: string;
+                            /** @enum {string} */
+                            kind: "polling" | "action" | "auth" | "test" | "metadata";
+                            requests: number;
+                            failures: number;
+                            rateLimited: number;
+                            averageMs: number;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
 }

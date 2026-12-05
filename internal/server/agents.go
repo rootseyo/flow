@@ -1,0 +1,153 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/BrightNetworks-kr/B-Flow/internal/agent"
+	"github.com/go-chi/chi/v5"
+)
+
+type agentOptions struct {
+	master      *agent.Master
+	downloadDir string
+}
+
+func WithAgents(master *agent.Master) Option {
+	return func(a *api) { a.agents.master = master }
+}
+
+func WithAgentDownloads(dir string) Option {
+	return func(a *api) { a.agents.downloadDir = dir }
+}
+
+func (a *api) registerAgents(r chi.Router) {
+	master := a.agents.master
+	if master != nil && master.Mode() != "disabled" {
+		for _, path := range []string{"/claim", "/complete", "/heartbeat"} {
+			r.Post(agent.Prefix+path, master.ServeHTTP)
+		}
+	}
+
+	r.With(a.signedIn).Get("/api/v1/agents", func(w http.ResponseWriter, r *http.Request) {
+		items, mode := []agent.Status{}, "disabled"
+		if master != nil {
+			var err error
+			items, err = master.List(r.Context(), actor(r).WorkspaceID)
+			if err != nil {
+				internal(w, r, err)
+				return
+			}
+			mode = master.Mode()
+		}
+		var downloads []agentDownload
+		for _, os := range []string{"windows", "linux", "darwin"} {
+			for _, arch := range []string{"amd64", "arm64"} {
+				if a.agentFileExists(agentFilename(os, arch)) {
+					downloads = append(downloads, agentDownload{os, arch})
+				}
+			}
+		}
+		if downloads == nil {
+			downloads = []agentDownload{}
+		}
+		respond(w, 200, map[string]any{
+			"mode": mode, "items": items, "downloads": downloads,
+			"checksums": a.agentFileExists("SHA256SUMS"),
+		})
+	})
+
+	r.With(a.signedIn, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(requireRole(administrators, next.ServeHTTP))
+	}).Group(func(r chi.Router) {
+		r.Post("/api/v1/agents", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 403, "agent_enrollment_disabled")
+				return
+			}
+			var in struct {
+				Name      string   `json:"name"`
+				TokenHash string   `json:"tokenHash"`
+				Tasks     []string `json:"tasks"`
+			}
+			if !readBody(w, r, &in) {
+				return
+			}
+			err := master.Register(r.Context(), actor(r).WorkspaceID, in.Name, in.TokenHash, in.Tasks)
+			a.agentMutation(w, r, err)
+		})
+		r.Delete("/api/v1/agents/{name}", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 403, "agent_enrollment_disabled")
+				return
+			}
+			err := master.Revoke(r.Context(), actor(r).WorkspaceID, chi.URLParam(r, "name"))
+			a.agentMutation(w, r, err)
+		})
+	})
+
+	r.With(a.signedIn).Get("/api/v1/agents/downloads/{file}", func(w http.ResponseWriter, r *http.Request) {
+		name := chi.URLParam(r, "file")
+		if !allowedAgentFile(name) || !a.agentFileExists(name) {
+			problem(w, 404, "agent_download_unavailable")
+			return
+		}
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
+		w.Header().Set("Content-Type", "application/octet-stream")
+		http.ServeFile(w, r, filepath.Join(a.agents.downloadDir, name))
+	})
+}
+
+type agentDownload struct {
+	Platform     string `json:"platform"`
+	Architecture string `json:"architecture"`
+}
+
+func agentFilename(os, arch string) string {
+	name := "brightflow-agent-" + os + "-" + arch
+	if os == "windows" {
+		name += ".exe"
+	}
+	return name
+}
+
+func allowedAgentFile(name string) bool {
+	if name == "SHA256SUMS" {
+		return true
+	}
+	for _, os := range []string{"linux", "darwin", "windows"} {
+		if slices.Contains([]string{agentFilename(os, "amd64"), agentFilename(os, "arm64")}, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *api) agentFileExists(name string) bool {
+	if a.agents.downloadDir == "" {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(a.agents.downloadDir, name))
+	return err == nil && info.Mode().IsRegular()
+}
+
+func (a *api) agentMutation(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case err == nil:
+		w.WriteHeader(204)
+	case errors.Is(err, agent.ErrInvalid):
+		problem(w, 422, "invalid_agent")
+	case errors.Is(err, agent.ErrConflict):
+		problem(w, 409, "agent_registration_conflict")
+	case errors.Is(err, agent.ErrDisabled):
+		problem(w, 403, "agent_enrollment_disabled")
+	case errors.Is(err, agent.ErrNotFound):
+		problem(w, 404, "agent_not_found")
+	default:
+		internal(w, r, err)
+	}
+}

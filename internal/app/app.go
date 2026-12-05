@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +19,8 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
 	"github.com/BrightNetworks-kr/B-Flow/database"
 	"github.com/BrightNetworks-kr/B-Flow/internal/accounts"
+	"github.com/BrightNetworks-kr/B-Flow/internal/agent"
+	"github.com/BrightNetworks-kr/B-Flow/internal/agent/runner"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
@@ -55,6 +58,8 @@ func Run(ctx context.Context, args []string) error {
 	}
 	addr := env("BRIGHTFLOW_ADDR", "127.0.0.1:8080")
 	switch mode {
+	case "agent":
+		return runner.Run(ctx, os.Getenv("BRIGHTFLOW_AGENT_CONFIG_FILE"))
 	case "version":
 		fmt.Printf("BrightFlow %s (%s)\n", Version, Revision)
 		return nil
@@ -108,6 +113,20 @@ func Run(ctx context.Context, args []string) error {
 		return createAccount(ctx, pool)
 	}
 	integrations.Register()
+	agents, err := agent.LoadMaster(pool, os.Getenv("BRIGHTFLOW_AGENT_REGISTRY_FILE"))
+	if err != nil {
+		return err
+	}
+	switch os.Getenv("BRIGHTFLOW_AGENT_ENROLLMENT") {
+	case "managed":
+		if err := agents.EnableEnrollment(); err != nil {
+			return err
+		}
+	case "":
+	default:
+		return errors.New("BRIGHTFLOW_AGENT_ENROLLMENT must be managed or unset")
+	}
+	workflow.Register(agents.Extension())
 	limits, err := quota.FromEnvironment()
 	if err != nil {
 		return err
@@ -214,6 +233,13 @@ func Run(ctx context.Context, args []string) error {
 		workflows := workflow.New(pool, jobs)
 		workflows.Limits = limits
 		options = append(options, server.WithLimits(limits))
+		downloadDir := os.Getenv("BRIGHTFLOW_AGENT_DOWNLOAD_DIR")
+		if downloadDir == "" {
+			if binary, err := os.Executable(); err == nil {
+				downloadDir = filepath.Join(filepath.Dir(binary), "agent-downloads")
+			}
+		}
+		options = append(options, server.WithAgents(agents), server.WithAgentDownloads(downloadDir))
 		slog.Info("Usage limits", "connections", limits.Connections, "active_workflows", limits.ActiveWorkflows, "monthly_executions", limits.MonthlyExecutions)
 		handler = server.New(store, web.Assets(), secure, connections, workflows, manager, options...)
 		if operatorAddr != "" {

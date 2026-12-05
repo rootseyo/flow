@@ -51,6 +51,12 @@ type ActionError struct {
 
 func (e *ActionError) Error() string { return e.Code }
 
+// ActionPending means a durable external job is still running. Its handler
+// must impose a deadline and reconcile the same job on every resume.
+type ActionPending struct{ Delay time.Duration }
+
+func (ActionPending) Error() string { return "action_pending" }
+
 type pendingAction struct {
 	executionID string
 	workspace   string
@@ -137,6 +143,10 @@ func perform(ctx context.Context, p *pendingAction) actionOutcome {
 }
 
 func classify(err error, attempt int) actionOutcome {
+	var pending ActionPending
+	if errors.As(err, &pending) {
+		return actionOutcome{errorCode: pending.Error(), state: "pending", retry: river.JobSnooze(pending.Delay)}
+	}
 	var action *ActionError
 	if !errors.As(err, &action) {
 		action = &ActionError{Code: "action_failed", Uncertain: true}

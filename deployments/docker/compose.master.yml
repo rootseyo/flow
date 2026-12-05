@@ -1,0 +1,6 @@
+services:
+  brightflow:
+    environment:
+      BRIGHTFLOW_AGENT_REGISTRY_FILE: /run/brightflow-agents/registry.json
+    volumes:
+      - ${BRIGHTFLOW_AGENT_REGISTRY_PATH:-./.secrets/agent-registry.json}:/run/brightflow-agents/registry.json:ro

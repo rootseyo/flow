@@ -1,5 +1,15 @@
 # Delivery tracker
 
+## Self-hosted agents
+
+- [x] Claim a named workflow task and complete it with a workspace-scoped agent credential. PostgreSQL integration covers unauthorized claims, cross-workspace completion, idempotent reporting and expired claims. A native master smoke run verified River resuming the workflow and recording the result.
+- [x] Execute only a locally configured command. The agent unit test checks fixed arguments and verifies the agent environment is not passed to the command.
+- [x] Validate the master and agent Compose configurations and document the outbound HTTPS deployment.
+- [x] List workspace agents with presence and platform, and let administrators register or revoke SaaS agents. PostgreSQL tests cover isolation across workspaces, credential revocation and a native macOS ARM64 heartbeat over TLS. The frontend test covers navigation and selecting a native download.
+- [x] Build Windows, Linux and macOS executables for x64 and ARM64 and verify their checksums.
+- [ ] Run the Windows and Linux executables on their native hosts and verify production artifact signing.
+- [ ] Run the master and agent images on separate Docker hosts behind a TLS reverse proxy. The local Docker daemon was unavailable.
+
 ## Phase 1 — foundation
 
 - [x] Initialize the monorepo and document the architecture and implementation sequence.

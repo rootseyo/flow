@@ -57,3 +57,5 @@ BrightFlow is a hosted SaaS at app.brightnetworks.kr (ADR 0014, 0015). The backl
 6. Update gap-analysis.md from the self-hosted framing to the SaaS decision.
 
 Publication, production deployment and changes to customer Jira require separate approval.
+
+Self-hosted installations can delegate named workflow tasks to outbound agents. The master and agent use the same BrightFlow image with separate Compose configurations. See the [deployment guide](docs/deployment/self-hosted-agents.md) and TASKS.md for verification.

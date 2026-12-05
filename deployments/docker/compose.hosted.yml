@@ -5,6 +5,7 @@
 services:
   brightflow:
     environment:
+      BRIGHTFLOW_AGENT_ENROLLMENT: managed
       BRIGHTFLOW_OPERATOR_ADDR: ":9090"
       BRIGHTFLOW_OPERATOR_TOKEN_FILE: /run/secrets/brightflow_operator_token
       BRIGHTFLOW_SMTP_PASSWORD_FILE: /run/secrets/brightflow_smtp_password

@@ -83,3 +83,26 @@ test("an unreachable server offers retry", async () => {
   render(<App />);
   await screen.findByRole("button", { name: /Try again|다시 시도/ });
 });
+
+test("Agents navigation shows workspace presence and the selected native installer", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (url.endsWith("auth/me")) {
+      return Response.json({ role: "Administrator", workspace: "Demo", workspaceId: "demo" });
+    }
+    if (url.endsWith("account/workspaces")) return Response.json({ items: [] });
+    return Response.json({
+      mode: "managed", checksums: true,
+      items: [{ name: "runner-01", online: true, lastSeen: "2026-12-04T03:00:00Z", platform: "linux", architecture: "amd64", tasks: ["version-check"] }],
+      downloads: [{ platform: "darwin", architecture: "arm64" }],
+    });
+  }));
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), { target: { value: "en" } });
+  fireEvent.click(await screen.findByRole("button", { name: /^Agents$/ }));
+  await screen.findByText("runner-01");
+  await screen.findByText("Online");
+  fireEvent.change(screen.getByLabelText("Operating system"), { target: { value: "darwin" } });
+  fireEvent.change(screen.getByLabelText("Processor"), { target: { value: "arm64" } });
+  expect(screen.getByRole("link", { name: /Download x64|Download ARM64/ }).getAttribute("href"))
+    .toBe("/api/v1/agents/downloads/brightflow-agent-darwin-arm64");
+});
