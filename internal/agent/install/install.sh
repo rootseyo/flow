@@ -1,7 +1,8 @@
 #!/bin/sh
 # Installs the BrightFlow agent as a service.
 #   Linux: a systemd service running as the brightflow-agent system user (run with sudo).
-#   macOS: a launchd agent running as the current user (run without sudo).
+#   macOS: a launchd agent running as the current user. Run without sudo; with
+#          sudo it installs for the user who ran sudo.
 # Usage: install.sh --url https://master --name NAME --token TOKEN [--allow-commands]
 #        install.sh --uninstall
 set -eu
@@ -40,14 +41,23 @@ if [ "$os" = linux ]; then
     work_dir=/var/lib/brightflow-agent
     unit=/etc/systemd/system/$service.service
 else
-    [ "$(id -u)" -ne 0 ] || fail "run the installer without sudo; the agent runs as your user"
+    # The agent runs as a user. Under sudo, install for the user who ran it.
+    owner=$(id -un)
+    home=$HOME
+    if [ "$(id -u)" -eq 0 ]; then
+        [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ] ||
+            fail "run the installer as the user the agent should run as, without sudo"
+        owner=$SUDO_USER
+        home=$(dscl . -read "/Users/$owner" NFSHomeDirectory 2>/dev/null | awk '{ print $2 }')
+        [ -d "$home" ] || fail "could not find the home folder of $owner"
+    fi
     label=kr.brightnetworks.brightflow-agent
-    support="$HOME/Library/Application Support/BrightFlow Agent"
+    support="$home/Library/Application Support/BrightFlow Agent"
     binary="$support/brightflow-agent"
     config_dir=$support
     work_dir="$support/work"
-    plist="$HOME/Library/LaunchAgents/$label.plist"
-    domain="gui/$(id -u)"
+    plist="$home/Library/LaunchAgents/$label.plist"
+    domain="gui/$(id -u "$owner")"
 fi
 config="$config_dir/agent.json"
 
@@ -144,7 +154,7 @@ UNIT
     echo "Installed the BrightFlow agent \"$name\" as the systemd service $service."
     echo "Logs: journalctl -u $service"
 else
-    mkdir -p "$work_dir" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+    mkdir -p "$work_dir" "$home/Library/LaunchAgents" "$home/Library/Logs"
     chmod 700 "$config_dir"
     install -m 0755 "$tmp/$file" "$binary"
     install -m 0600 "$tmp/agent.json" "$config"
@@ -160,14 +170,19 @@ else
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>30</integer>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/BrightFlow Agent.log</string>
+  <key>StandardErrorPath</key><string>$home/Library/Logs/BrightFlow Agent.log</string>
 </dict>
 </plist>
 PLIST
     chmod 0644 "$plist"
+    if [ "$(id -u)" -eq 0 ]; then
+        group=$(id -gn "$owner")
+        chown -R "$owner:$group" "$support"
+        chown "$owner:$group" "$home/Library/LaunchAgents" "$home/Library/Logs" "$plist"
+    fi
     launchctl bootstrap "$domain" "$plist"
-    echo "Installed the BrightFlow agent \"$name\" as the launchd agent $label."
-    echo "It runs while you are logged in. Logs: ~/Library/Logs/BrightFlow Agent.log"
+    echo "Installed the BrightFlow agent \"$name\" as the launchd agent $label for $owner."
+    echo "It runs while $owner is logged in. Logs: ~/Library/Logs/BrightFlow Agent.log"
 fi
 if [ "$allow" = true ]; then
     echo "Remote commands are allowed: workspace administrators can run shell commands on this host."

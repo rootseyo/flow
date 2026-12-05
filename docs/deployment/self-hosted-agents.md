@@ -26,7 +26,7 @@ In **Agents → Add an agent**, enter a name, choose the operating system and de
 | OS | Where to run it | Installs |
 | --- | --- | --- |
 | Linux | A terminal, with `sudo`; systemd is required | The systemd service `brightflow-agent`, running as the `brightflow-agent` system user. Binary in `/usr/local/bin`, configuration in `/etc/brightflow-agent`, working directory `/var/lib/brightflow-agent`. Logs: `journalctl -u brightflow-agent`. |
-| macOS | Terminal, as the user the agent should run as, without `sudo` | A launchd agent `kr.brightnetworks.brightflow-agent` that runs while that user is logged in. Files in `~/Library/Application Support/BrightFlow Agent`, log in `~/Library/Logs/BrightFlow Agent.log`. |
+| macOS | Terminal, as the user the agent should run as. With `sudo` it installs for the user who ran `sudo` | A launchd agent `kr.brightnetworks.brightflow-agent` that runs while that user is logged in. Files in `~/Library/Application Support/BrightFlow Agent`, log in `~/Library/Logs/BrightFlow Agent.log`. |
 | Windows | PowerShell opened with **Run as administrator** | The Windows service `BrightFlowAgent` (delayed automatic start, restart on failure), running as `NT AUTHORITY\LocalService`. Binary in `C:\Program Files\BrightFlow Agent`, configuration and working directory in `C:\ProgramData\BrightFlow Agent`. |
 
 For example, on Linux:
