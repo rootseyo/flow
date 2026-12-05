@@ -25,6 +25,7 @@ const platformName = (value: string) =>
   platforms.find(([key]) => key === value)?.[1] ?? value;
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+const newToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const active = (run: AgentRun) => run.state === "queued" || run.state === "running";
 
 /** The browser's operating system, a likely default for the machine to install on. */
@@ -80,6 +81,10 @@ export function Agents({
   const [inventory, setInventory] = useState<Inventory>();
   const [setup, setSetup] = useState<Setup>();
   const [name, setName] = useState("");
+  // The credential is created in the browser and shown in the command before
+  // registration; the server only ever receives its hash.
+  const [token, setToken] = useState(newToken);
+  const [formError, setFormError] = useState("");
   const [platform, setPlatform] = useState<Platform>(browserPlatform);
   const [allowCommands, setAllowCommands] = useState(true);
   const [taskText, setTaskText] = useState("version-check");
@@ -114,22 +119,6 @@ export function Agents({
     return () => window.clearInterval(timer);
   }, [load]);
 
-  async function copyLater(text: Promise<string>) {
-    try {
-      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({ "text/plain": text.then((value) => new Blob([value], { type: "text/plain" })) }),
-        ]);
-      } else {
-        await navigator.clipboard.writeText(await text);
-      }
-      return true;
-    } catch {
-      // The command stays on screen with its own copy button.
-      return false;
-    }
-  }
-
   async function copy(text: string, key: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -143,8 +132,9 @@ export function Agents({
   async function prepare(e: FormEvent) {
     e.preventDefault();
     setError("");
+    setFormError("");
     if (!secure || !window.crypto.subtle) {
-      setError("agent_https_required");
+      setFormError("agent_https_required");
       return;
     }
     const agentName = name.trim();
@@ -154,34 +144,29 @@ export function Agents({
       tasks.length === 0 || tasks.length > 32 ||
       tasks.some((task) => !/^[a-z][a-z0-9-]{0,62}$/.test(task))
     ) {
-      setError("invalid_agent");
+      setFormError("invalid_agent");
       return;
     }
+    const text = installCommand(platform, origin, agentName, token, allowCommands);
+    // Copy the command shown on screen right away, while the click still
+    // counts as a user gesture, then register its token.
+    const copied = navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
     setBusy(true);
-    // The credential never leaves the browser; the server stores its hash.
-    const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-    const registered = (async () => {
+    try {
       const tokenHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
       if (inventory?.mode === "managed") {
         await request("agents", "POST", { name: agentName, tokenHash, tasks });
       }
-      return tokenHash;
-    })();
-    const text = registered.then(() => installCommand(platform, origin, agentName, token, allowCommands));
-    // Start the copy while the click still counts as a user gesture; the
-    // command becomes available once the registration succeeds.
-    const copiedCommand = copyLater(text);
-    try {
-      const tokenHash = await registered;
       void load();
       setSetup({ name: agentName, token, tokenHash, tasks, platform, commands: allowCommands });
       setName("");
-      if (await copiedCommand) {
+      setToken(newToken());
+      if (await copied) {
         setCopied("install");
-        window.setTimeout(() => setCopied(""), 3000);
+        window.setTimeout(() => setCopied(""), 4000);
       }
     } catch (e) {
-      setError(errorCode(e));
+      setFormError(errorCode(e));
     } finally {
       setBusy(false);
     }
@@ -286,13 +271,14 @@ export function Agents({
               <h3>{t("agent_step_install")}</h3>
               <p className="hint">{t(`agent_install_where_${platform}`)}</p>
               <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agent_install_preview")}
-                text={installCommand(platform, origin, name.trim() || "<name>", "<token>", allowCommands)} />
+                text={installCommand(platform, origin, name.trim() || "<name>", canRegister && secure ? token : "<token>", allowCommands)} />
+              {formError && <p role="alert" className="error">{t(formError)}{formError !== "agent_https_required" && formError !== "invalid_agent" ? ` ${t("agent_copied_unregistered")}` : ""}</p>}
               {canRegister && <div className="connectionActions">
-                <button className="primary" disabled={busy || !secure}>
+                <button className="primary" disabled={busy || !secure || name.trim() === ""}>
                   <Copy size={14} /> {t(inventory.mode === "managed" ? "agent_register_copy" : "agent_prepare_copy")}
                 </button>
               </div>}
-              <p className="hint">{t("agent_install_preview_hint")}</p>
+              <p className="hint">{t(canRegister ? "agent_install_preview_hint" : "agent_admin_required")}</p>
             </li>
           </ol>
         </form>
