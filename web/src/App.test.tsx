@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { App } from "./App";
-import { installCommand } from "./Agents";
+import { agentName, installCommand } from "./Agents";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -113,6 +113,13 @@ test("Agents navigation shows workspace presence and the selected native install
   fireEvent.change(screen.getByLabelText("Processor"), { target: { value: "arm64" } });
   expect(screen.getByRole("link", { name: /Download x64|Download ARM64/ }).getAttribute("href"))
     .toBe("/api/v1/agents/downloads/brightflow-agent-darwin-arm64");
+});
+
+test("typed agent names are converted to the allowed format", () => {
+  expect(agentName("Seans MacBook_Pro")).toBe("seans-macbook-pro");
+  expect(agentName("01 Build.Server")).toBe("build-server");
+  expect(agentName("빌드서버-01")).toBe("");
+  expect(agentName("a".repeat(80))).toHaveLength(63);
 });
 
 test("install commands carry the host's consent to remote commands", () => {

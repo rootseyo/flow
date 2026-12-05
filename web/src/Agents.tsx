@@ -27,6 +27,16 @@ const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 const active = (run: AgentRun) => run.state === "queued" || run.state === "running";
 
+/** Turns typed text into a valid agent name: "Seans MacBook_Pro" becomes "seans-macbook-pro". */
+export function agentName(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[\s_.]+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 63);
+}
+
 /** The one-line command that downloads the agent and installs it as a service. */
 export function installCommand(
   platform: Platform,
@@ -188,8 +198,11 @@ export function Agents({
           <form className="agentForm" onSubmit={(e) => void prepare(e)}>
             <div className="agentChoices">
               <label>{t("field_agent")}
-                <input value={name} required pattern="[a-z][a-z0-9\-]{0,62}" maxLength={63} placeholder="build-01" onChange={(e) => setName(e.target.value)} />
+                <input value={name} required pattern="[a-z][a-z0-9\-]{0,62}" maxLength={63} placeholder="build-01"
+                  title={t("agent_name_rule")} aria-describedby="agent-name-rule"
+                  onChange={(e) => setName(agentName(e.target.value))} />
               </label>
+              <small id="agent-name-rule" className="hint">{t("agent_name_rule")}</small>
             </div>
             <label className="checkOption">
               <input type="checkbox" className="check" checked={allowCommands} onChange={(e) => setAllowCommands(e.target.checked)} />
