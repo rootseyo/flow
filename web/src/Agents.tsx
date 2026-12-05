@@ -106,6 +106,22 @@ export function Agents({
     return () => window.clearInterval(timer);
   }, [load]);
 
+  async function copyLater(text: Promise<string>) {
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        await navigator.clipboard.write([
+          new ClipboardItem({ "text/plain": text.then((value) => new Blob([value], { type: "text/plain" })) }),
+        ]);
+      } else {
+        await navigator.clipboard.writeText(await text);
+      }
+      return true;
+    } catch {
+      // The command stays on screen with its own copy button.
+      return false;
+    }
+  }
+
   async function copy(text: string, key: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -134,16 +150,28 @@ export function Agents({
       return;
     }
     setBusy(true);
-    try {
-      // The credential never leaves the browser; the server stores its hash.
-      const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+    // The credential never leaves the browser; the server stores its hash.
+    const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const registered = (async () => {
       const tokenHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
       if (inventory?.mode === "managed") {
         await request("agents", "POST", { name: agentName, tokenHash, tasks });
-        void load();
       }
+      return tokenHash;
+    })();
+    const text = registered.then(() => installCommand(platform, origin, agentName, token, allowCommands));
+    // Start the copy while the click still counts as a user gesture; the
+    // command becomes available once the registration succeeds.
+    const copiedCommand = copyLater(text);
+    try {
+      const tokenHash = await registered;
+      void load();
       setSetup({ name: agentName, token, tokenHash, tasks, platform, commands: allowCommands });
       setName("");
+      if (await copiedCommand) {
+        setCopied("install");
+        window.setTimeout(() => setCopied(""), 3000);
+      }
     } catch (e) {
       setError(errorCode(e));
     } finally {
@@ -181,6 +209,22 @@ export function Agents({
   const selectedAgent = inventory?.items.find((item) => item.name === selected);
   const command = setup && installCommand(setup.platform, origin, setup.name, setup.token, setup.commands);
 
+  const preview = inventory && (
+    <div className="agentSetup">
+      <h3>{t("agent_install_command")}</h3>
+      <p className="hint">{t(`agent_install_where_${platform}`)}</p>
+      <div className="agentCommand">
+        <pre className="agentCode" aria-label={t("agent_install_preview")}>
+          {installCommand(platform, origin, name.trim() || "<name>", "<token>", allowCommands)}
+        </pre>
+        {admin && <button disabled={busy || !secure}>
+          <Copy size={14} /> {t(inventory.mode === "managed" ? "agent_register_copy" : "agent_prepare_copy")}
+        </button>}
+      </div>
+      <p className="hint">{t(admin ? "agent_install_preview_hint" : "agent_admin_required")}</p>
+    </div>
+  );
+
   const addPanel = inventory && (
       <section className="panel">
         <h2>{t("agents_add")}</h2>
@@ -214,20 +258,12 @@ export function Agents({
               <label>{t("agent_tasks")} <input value={taskText} required maxLength={2079} onChange={(e) => setTaskText(e.target.value)} /></label>
               <p className="hint">{t("agent_task_allowlist")}</p>
             </details>
-            <div className="connectionActions">
-              <button disabled={busy || !secure}>{t(inventory.mode === "managed" ? "agent_register" : "agent_prepare_config")}</button>
-            </div>
+            {preview}
           </form>}
-        {!setup && inventory.mode !== "disabled" && <div className="agentSetup">
-          <h3>{t("agent_install_command")}</h3>
-          <p className="hint">{t(`agent_install_where_${platform}`)}</p>
-          <pre className="agentCode" aria-label={t("agent_install_preview")}>
-            {installCommand(platform, origin, name.trim() || "<name>", "<token>", allowCommands)}
-          </pre>
-          <p className="hint">{t(admin ? "agent_install_preview_hint" : "agent_admin_required")}</p>
-        </div>}
+        {!admin && !setup && inventory.mode !== "disabled" && preview}
         {admin && setup && command && <div className="agentSetup">
           <h3>{t("agent_install_title", { name: setup.name, platform: platformName(setup.platform) })}</h3>
+          {copied === "install" && <p role="status" className="notice">{t("agent_copied_registered")}</p>}
           <p className="hint">{t(`agent_install_where_${setup.platform}`)}</p>
           <div className="agentCommand">
             <pre className="agentCode" aria-label={t("agent_install_command")}>{command}</pre>
