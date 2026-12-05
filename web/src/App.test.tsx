@@ -102,6 +102,13 @@ test("Agents navigation shows workspace presence and the selected native install
   fireEvent.click(await screen.findByRole("button", { name: /^Agents$/ }));
   await screen.findByText("runner-01");
   await screen.findByText("Online");
+  // The install command is visible before registration, with placeholders.
+  expect(screen.getByLabelText("Install command preview").textContent)
+    .toContain("install.sh | sudo sh -s -- --url http://localhost:3000 --name <name> --token <token> --allow-commands");
+  fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "build-01" } });
+  fireEvent.change(screen.getByLabelText("Operating system"), { target: { value: "windows" } });
+  expect(screen.getByLabelText("Install command preview").textContent)
+    .toContain("install.ps1))) -Url http://localhost:3000 -Name build-01 -Token <token> -AllowCommands");
   fireEvent.change(screen.getByLabelText("Operating system"), { target: { value: "darwin" } });
   fireEvent.change(screen.getByLabelText("Processor"), { target: { value: "arm64" } });
   expect(screen.getByRole("link", { name: /Download x64|Download ARM64/ }).getAttribute("href"))

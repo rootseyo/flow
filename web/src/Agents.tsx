@@ -171,54 +171,8 @@ export function Agents({
   const selectedAgent = inventory?.items.find((item) => item.name === selected);
   const command = setup && installCommand(setup.platform, origin, setup.name, setup.token, setup.commands);
 
-  return (
-    <>
-      <button className="secondary" onClick={back}><ArrowLeft size={15} /> {t("overview")}</button>
-      <h1>{t("agents")}</h1>
-      <p className="sub">{t("agents_sub")}</p>
-      {loadError && <p role="alert" className="error">{t(loadError)}</p>}
-      {error && <p role="alert" className="error">{t(error)}</p>}
-
+  const addPanel = inventory && (
       <section className="panel">
-        <div className="connectionHeader">
-          <h2>{t("agents_connected")}</h2>
-          <button className="secondary" onClick={() => void load()}><RefreshCw size={14} /> {t("refresh")}</button>
-        </div>
-        {!inventory ? <p className="hint">{t("loading")}</p> :
-          inventory.items.length === 0 ? <p className="hint">{t("agents_empty")}</p> :
-            <ul className="agentsList">
-              {inventory.items.map((item) => (
-                <li key={item.name} className={selected === item.name ? "selected" : undefined}>
-                  <div className="connectionHeader">
-                    <strong>{item.name}</strong>
-                    <span className={`status ${item.online ? "ok" : "warning"}`}>
-                      {t(item.online ? "agent_online" : item.lastSeen ? "agent_disconnected" : "agent_never_connected")}
-                    </span>
-                    {item.lastSeen && <span className={`status ${item.commands ? "ok" : "muted"}`}>
-                      {t(item.commands ? "agent_commands_on" : "agent_commands_off")}
-                    </span>}
-                    <span className="spacer" />
-                    {admin && <button className="secondary" aria-label={t("agent_open_named", { name: item.name })}
-                      onClick={() => setSelected(selected === item.name ? undefined : item.name)}>
-                      <Terminal size={14} /> {t("agent_runs")}
-                    </button>}
-                    {admin && inventory.mode === "managed" &&
-                      <button className="secondary" disabled={busy} aria-label={t("agent_revoke_named", { name: item.name })} onClick={() => void revoke(item.name)}>{t("agent_revoke")}</button>}
-                  </div>
-                  <p className="hint">
-                    {item.platform && <>{platformName(item.platform)}{item.architecture && <> · {item.architecture === "amd64" ? "x64" : "ARM64"}</>} · </>}
-                    {item.version && <>v{item.version} · </>}
-                    {item.lastSeen ? t("agent_last_contact", { time: new Date(item.lastSeen).toLocaleString(lang) }) : t("agent_no_contact")}
-                  </p>
-                  <p className="hint">{t("agent_tasks_list")}: {item.tasks.join(", ")}</p>
-                </li>
-              ))}
-            </ul>}
-      </section>
-
-      {admin && selectedAgent && <AgentConsole key={selectedAgent.name} agent={selectedAgent} lang={lang} />}
-
-      {inventory && <section className="panel">
         <h2>{t("agents_add")}</h2>
         <p className="hint">{t(inventory.mode === "managed" ? "agent_add_guide" : inventory.mode === "registry" ? "agent_registry_guide" : "agent_disabled_guide")}</p>
         {!secure && inventory.mode !== "disabled" && <p className="hint">{t("agent_https_required")}</p>}
@@ -251,6 +205,14 @@ export function Agents({
               <button disabled={busy || !secure}>{t(inventory.mode === "managed" ? "agent_register" : "agent_prepare_config")}</button>
             </div>
           </form>}
+        {!setup && inventory.mode !== "disabled" && <div className="agentSetup">
+          <h3>{t("agent_install_command")}</h3>
+          <p className="hint">{t(`agent_install_where_${platform}`)}</p>
+          <pre className="agentCode" aria-label={t("agent_install_preview")}>
+            {installCommand(platform, origin, name.trim() || "<name>", "<token>", allowCommands)}
+          </pre>
+          <p className="hint">{t(admin ? "agent_install_preview_hint" : "agent_admin_required")}</p>
+        </div>}
         {admin && setup && command && <div className="agentSetup">
           <h3>{t("agent_install_title", { name: setup.name, platform: platformName(setup.platform) })}</h3>
           <p className="hint">{t(`agent_install_where_${setup.platform}`)}</p>
@@ -299,7 +261,59 @@ export function Agents({
             ? `.\\${manualFile} .\\brightflow-agent.json`
             : `chmod 600 ./brightflow-agent.json\nchmod +x ./${manualFile}\n./${manualFile} ./brightflow-agent.json`}</pre>
         </details>
-      </section>}
+      </section>
+  );
+
+  return (
+    <>
+      <button className="secondary" onClick={back}><ArrowLeft size={15} /> {t("overview")}</button>
+      <h1>{t("agents")}</h1>
+      <p className="sub">{t("agents_sub")}</p>
+      {loadError && <p role="alert" className="error">{t(loadError)}</p>}
+      {error && <p role="alert" className="error">{t(error)}</p>}
+      {/* Without agents, adding one is the first thing to do. */}
+      {inventory?.items.length === 0 && addPanel}
+
+      <section className="panel">
+        <div className="connectionHeader">
+          <h2>{t("agents_connected")}</h2>
+          <button className="secondary" onClick={() => void load()}><RefreshCw size={14} /> {t("refresh")}</button>
+        </div>
+        {!inventory ? <p className="hint">{t("loading")}</p> :
+          inventory.items.length === 0 ? <p className="hint">{t("agents_empty")}</p> :
+            <ul className="agentsList">
+              {inventory.items.map((item) => (
+                <li key={item.name} className={selected === item.name ? "selected" : undefined}>
+                  <div className="connectionHeader">
+                    <strong>{item.name}</strong>
+                    <span className={`status ${item.online ? "ok" : "warning"}`}>
+                      {t(item.online ? "agent_online" : item.lastSeen ? "agent_disconnected" : "agent_never_connected")}
+                    </span>
+                    {item.lastSeen && <span className={`status ${item.commands ? "ok" : "muted"}`}>
+                      {t(item.commands ? "agent_commands_on" : "agent_commands_off")}
+                    </span>}
+                    <span className="spacer" />
+                    {admin && <button className="secondary" aria-label={t("agent_open_named", { name: item.name })}
+                      onClick={() => setSelected(selected === item.name ? undefined : item.name)}>
+                      <Terminal size={14} /> {t("agent_runs")}
+                    </button>}
+                    {admin && inventory.mode === "managed" &&
+                      <button className="secondary" disabled={busy} aria-label={t("agent_revoke_named", { name: item.name })} onClick={() => void revoke(item.name)}>{t("agent_revoke")}</button>}
+                  </div>
+                  <p className="hint">
+                    {item.platform && <>{platformName(item.platform)}{item.architecture && <> · {item.architecture === "amd64" ? "x64" : "ARM64"}</>} · </>}
+                    {item.version && <>v{item.version} · </>}
+                    {item.lastSeen ? t("agent_last_contact", { time: new Date(item.lastSeen).toLocaleString(lang) }) : t("agent_no_contact")}
+                  </p>
+                  <p className="hint">{t("agent_tasks_list")}: {item.tasks.join(", ")}</p>
+                </li>
+              ))}
+            </ul>}
+      </section>
+
+      {admin && selectedAgent && <AgentConsole key={selectedAgent.name} agent={selectedAgent} lang={lang} />}
+
+      {inventory?.items.length !== 0 && addPanel}
     </>
   );
 }
