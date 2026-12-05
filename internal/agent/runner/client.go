@@ -224,8 +224,12 @@ func (c *client) report(result protocol.Completion) {
 	slog.Warn("Agent result could not be acknowledged")
 }
 
+// progressInterval is how often a running job reports new output.
+var progressInterval = 2 * time.Second
+
 // execute runs a configured task, or a shell command if this host allows it.
 // It returns the exit code (or a negative agent status) and the output's end.
+// While it runs, it reports new output and stops if the master cancels it.
 func (c *client) execute(ctx context.Context, job protocol.Assignment) (int32, string) {
 	var p process
 	switch {
@@ -239,9 +243,55 @@ func (c *client) execute(ctx context.Context, job protocol.Assignment) (int32, s
 	default:
 		return -2, ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, taskTimeout)
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	timed, cancel := context.WithTimeout(runCtx, taskTimeout)
 	defer cancel()
-	return runCommand(ctx, p)
+	var output tail
+	cancelled := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var reported int64
+		for {
+			wait(timed, progressInterval)
+			if timed.Err() != nil {
+				return
+			}
+			written := output.Written()
+			var answer protocol.Progress
+			if c.progress(timed, job, &output, &answer, written != reported) {
+				reported = written
+			}
+			if answer.Cancel {
+				close(cancelled)
+				stop()
+				return
+			}
+		}
+	}()
+	result := runCommand(timed, p, &output)
+	cancel()
+	<-done
+	select {
+	case <-cancelled:
+		result = -4
+	default:
+	}
+	return result, output.String()
+}
+
+// progress sends the output so far, or an empty output when it has not
+// changed, which only asks whether to cancel. It reports whether the master
+// accepted the report.
+func (c *client) progress(ctx context.Context, job protocol.Assignment, output *tail, answer *protocol.Progress, changed bool) bool {
+	report := protocol.Completion{ID: job.ID, Lease: job.Lease}
+	if changed {
+		report.Output = output.String()
+	}
+	body, _ := json.Marshal(report)
+	status, err := c.request(ctx, "/progress", body, answer)
+	return err == nil && status == http.StatusOK
 }
 
 func wait(ctx context.Context, delay time.Duration) {

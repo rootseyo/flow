@@ -63,8 +63,29 @@ func (q *Queries) AgentJobOutcome(ctx context.Context, arg AgentJobOutcomeParams
 	return i, err
 }
 
+const auditAgent = `-- name: AuditAgent :exec
+INSERT INTO audit_logs (workspace_id, actor_id, action, detail) VALUES ($1, $2, $3, $4)
+`
+
+type AuditAgentParams struct {
+	WorkspaceID string
+	ActorID     pgtype.UUID
+	Action      string
+	Detail      []byte
+}
+
+func (q *Queries) AuditAgent(ctx context.Context, arg AuditAgentParams) error {
+	_, err := q.db.Exec(ctx, auditAgent,
+		arg.WorkspaceID,
+		arg.ActorID,
+		arg.Action,
+		arg.Detail,
+	)
+	return err
+}
+
 const authenticateAgent = `-- name: AuthenticateAgent :one
-SELECT a.workspace_id, a.tasks FROM agent_registrations a
+SELECT a.workspace_id, a.tasks, a.labels FROM agent_registrations a
 JOIN workspaces w ON w.id = a.workspace_id
 WHERE a.digest = $1 AND a.name = $2 AND w.suspended_at IS NULL
 FOR SHARE OF a
@@ -78,30 +99,62 @@ type AuthenticateAgentParams struct {
 type AuthenticateAgentRow struct {
 	WorkspaceID string
 	Tasks       []string
+	Labels      []string
 }
 
 func (q *Queries) AuthenticateAgent(ctx context.Context, arg AuthenticateAgentParams) (AuthenticateAgentRow, error) {
 	row := q.db.QueryRow(ctx, authenticateAgent, arg.Digest, arg.Name)
 	var i AuthenticateAgentRow
-	err := row.Scan(&i.WorkspaceID, &i.Tasks)
+	err := row.Scan(&i.WorkspaceID, &i.Tasks, &i.Labels)
+	return i, err
+}
+
+const cancelAgentRun = `-- name: CancelAgentRun :one
+UPDATE agent_jobs SET cancel_requested_at = COALESCE(cancel_requested_at, clock_timestamp()),
+    result = CASE WHEN lease IS NULL THEN -4 ELSE result END,
+    finished_at = CASE WHEN lease IS NULL THEN clock_timestamp() ELSE finished_at END
+WHERE workspace_id = $1 AND agent = $2 AND id = $3 AND result IS NULL AND expires_at > clock_timestamp()
+RETURNING command, task, execution_id
+`
+
+type CancelAgentRunParams struct {
+	WorkspaceID string
+	Agent       pgtype.Text
+	ID          string
+}
+
+type CancelAgentRunRow struct {
+	Command     pgtype.Text
+	Task        pgtype.Text
+	ExecutionID pgtype.UUID
+}
+
+// A queued run ends at once; a running one is stopped by its agent, which
+// learns of the request when it next reports progress.
+func (q *Queries) CancelAgentRun(ctx context.Context, arg CancelAgentRunParams) (CancelAgentRunRow, error) {
+	row := q.db.QueryRow(ctx, cancelAgentRun, arg.WorkspaceID, arg.Agent, arg.ID)
+	var i CancelAgentRunRow
+	err := row.Scan(&i.Command, &i.Task, &i.ExecutionID)
 	return i, err
 }
 
 const claimAgentJob = `-- name: ClaimAgentJob :one
 UPDATE agent_jobs SET lease = gen_random_uuid(), started_at = clock_timestamp(),
+    agent = $1, credential_digest = $2::bytea,
     expires_at = clock_timestamp() + interval '10 minutes 30 seconds'
 WHERE id = (
     SELECT job.id
     FROM agent_jobs job JOIN workspaces w ON w.id = job.workspace_id
     LEFT JOIN workflow_executions e ON e.id = job.execution_id
-    WHERE job.agent = $1 AND job.workspace_id = $2
+    WHERE job.workspace_id = $3
+      AND ((job.agent = $1 AND job.credential_digest IS NOT DISTINCT FROM $2::bytea)
+           OR (job.agent IS NULL AND job.label = ANY($4::text[])))
       AND (job.execution_id IS NULL OR e.status = 'running') AND w.suspended_at IS NULL
-      AND (job.task = ANY($3::text[]) OR (job.command IS NOT NULL AND $4::boolean))
-      AND job.credential_digest IS NOT DISTINCT FROM $5::bytea
-      AND job.lease IS NULL AND job.expires_at > clock_timestamp()
+      AND (job.task = ANY($5::text[]) OR (job.command IS NOT NULL AND $6::boolean))
+      AND job.lease IS NULL AND job.result IS NULL AND job.expires_at > clock_timestamp()
       AND NOT EXISTS (
           SELECT 1 FROM agent_jobs active
-          WHERE active.agent = job.agent AND active.workspace_id = job.workspace_id
+          WHERE active.agent = $1 AND active.workspace_id = job.workspace_id
           AND active.lease IS NOT NULL AND active.result IS NULL AND active.expires_at > clock_timestamp()
       )
     ORDER BY job.requested_at, job.id LIMIT 1
@@ -110,11 +163,12 @@ WHERE id = (
 `
 
 type ClaimAgentJobParams struct {
-	Agent            string
+	Agent            pgtype.Text
+	CredentialDigest []byte
 	WorkspaceID      string
+	Labels           []string
 	Tasks            []string
 	Commands         bool
-	CredentialDigest []byte
 }
 
 type ClaimAgentJobRow struct {
@@ -124,13 +178,16 @@ type ClaimAgentJobRow struct {
 	Lease   pgtype.UUID
 }
 
+// A job names one agent, bound to its credential, or a label that any agent
+// carrying it may claim; claiming binds the job to the claimant.
 func (q *Queries) ClaimAgentJob(ctx context.Context, arg ClaimAgentJobParams) (ClaimAgentJobRow, error) {
 	row := q.db.QueryRow(ctx, claimAgentJob,
 		arg.Agent,
+		arg.CredentialDigest,
 		arg.WorkspaceID,
+		arg.Labels,
 		arg.Tasks,
 		arg.Commands,
-		arg.CredentialDigest,
 	)
 	var i ClaimAgentJobRow
 	err := row.Scan(
@@ -156,7 +213,7 @@ type CompleteAgentJobParams struct {
 	Result           pgtype.Int4
 	Output           pgtype.Text
 	ID               string
-	Agent            string
+	Agent            pgtype.Text
 	Lease            pgtype.UUID
 	WorkspaceID      string
 	Tasks            []string
@@ -178,6 +235,22 @@ func (q *Queries) CompleteAgentJob(ctx context.Context, arg CompleteAgentJobPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const countAgentsWithLabel = `-- name: CountAgentsWithLabel :one
+SELECT count(*) FROM agent_registrations WHERE workspace_id = $1 AND $2::text = ANY(labels)
+`
+
+type CountAgentsWithLabelParams struct {
+	WorkspaceID string
+	Label       string
+}
+
+func (q *Queries) CountAgentsWithLabel(ctx context.Context, arg CountAgentsWithLabelParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAgentsWithLabel, arg.WorkspaceID, arg.Label)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const deleteAgentPresence = `-- name: DeleteAgentPresence :exec
@@ -202,7 +275,7 @@ RETURNING id
 
 type EnqueueAgentCommandParams struct {
 	WorkspaceID      string
-	Agent            string
+	Agent            pgtype.Text
 	Command          pgtype.Text
 	CredentialDigest []byte
 	RequestedBy      pgtype.UUID
@@ -222,8 +295,8 @@ func (q *Queries) EnqueueAgentCommand(ctx context.Context, arg EnqueueAgentComma
 }
 
 const enqueueAgentJob = `-- name: EnqueueAgentJob :exec
-INSERT INTO agent_jobs (workspace_id, execution_id, node_id, agent, task, command, credential_digest)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO agent_jobs (workspace_id, execution_id, node_id, agent, label, task, command, credential_digest)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (execution_id, node_id) DO NOTHING
 `
 
@@ -231,7 +304,8 @@ type EnqueueAgentJobParams struct {
 	WorkspaceID      string
 	ExecutionID      pgtype.UUID
 	NodeID           pgtype.Text
-	Agent            string
+	Agent            pgtype.Text
+	Label            pgtype.Text
 	Task             pgtype.Text
 	Command          pgtype.Text
 	CredentialDigest []byte
@@ -243,11 +317,53 @@ func (q *Queries) EnqueueAgentJob(ctx context.Context, arg EnqueueAgentJobParams
 		arg.ExecutionID,
 		arg.NodeID,
 		arg.Agent,
+		arg.Label,
 		arg.Task,
 		arg.Command,
 		arg.CredentialDigest,
 	)
 	return err
+}
+
+const enrollAgent = `-- name: EnrollAgent :one
+UPDATE agent_registrations a SET digest = $1, enrollment_digest = NULL, enrollment_expires_at = NULL
+FROM workspaces w
+WHERE w.id = a.workspace_id AND w.suspended_at IS NULL
+  AND a.enrollment_digest = $2 AND a.name = $3
+  AND a.enrollment_expires_at > clock_timestamp()
+RETURNING a.workspace_id
+`
+
+type EnrollAgentParams struct {
+	Digest           []byte
+	EnrollmentDigest []byte
+	Name             string
+}
+
+// Exchanges an unexpired enrollment code, once, for a new credential.
+func (q *Queries) EnrollAgent(ctx context.Context, arg EnrollAgentParams) (string, error) {
+	row := q.db.QueryRow(ctx, enrollAgent, arg.Digest, arg.EnrollmentDigest, arg.Name)
+	var workspace_id string
+	err := row.Scan(&workspace_id)
+	return workspace_id, err
+}
+
+const enrollmentPending = `-- name: EnrollmentPending :one
+SELECT a.workspace_id FROM agent_registrations a JOIN workspaces w ON w.id = a.workspace_id
+WHERE a.enrollment_digest = $1 AND a.name = $2 AND a.enrollment_expires_at > clock_timestamp()
+  AND w.suspended_at IS NULL
+`
+
+type EnrollmentPendingParams struct {
+	EnrollmentDigest []byte
+	Name             string
+}
+
+func (q *Queries) EnrollmentPending(ctx context.Context, arg EnrollmentPendingParams) (string, error) {
+	row := q.db.QueryRow(ctx, enrollmentPending, arg.EnrollmentDigest, arg.Name)
+	var workspace_id string
+	err := row.Scan(&workspace_id)
+	return workspace_id, err
 }
 
 const listAgentPresence = `-- name: ListAgentPresence :many
@@ -297,29 +413,36 @@ func (q *Queries) ListAgentPresence(ctx context.Context, workspaceID string) ([]
 }
 
 const listAgentRuns = `-- name: ListAgentRuns :many
-SELECT id, task, command, output, result, execution_id, requested_at, started_at, finished_at,
-       (lease IS NOT NULL)::boolean AS claimed, expires_at <= clock_timestamp() AS expired
-FROM agent_jobs WHERE workspace_id = $1 AND agent = $2
-ORDER BY requested_at DESC, id LIMIT 20
+SELECT job.id, job.task, job.command, job.output, job.result, job.execution_id, job.label,
+       job.requested_at, job.started_at, job.finished_at,
+       (job.lease IS NOT NULL)::boolean AS claimed, job.expires_at <= clock_timestamp() AS expired,
+       (job.cancel_requested_at IS NOT NULL)::boolean AS cancel_requested,
+       COALESCE(NULLIF(u.name, ''), u.email, '')::text AS requested_by
+FROM agent_jobs job LEFT JOIN users u ON u.id = job.requested_by
+WHERE job.workspace_id = $1 AND job.agent = $2
+ORDER BY job.requested_at DESC, job.id LIMIT 20
 `
 
 type ListAgentRunsParams struct {
 	WorkspaceID string
-	Agent       string
+	Agent       pgtype.Text
 }
 
 type ListAgentRunsRow struct {
-	ID          string
-	Task        pgtype.Text
-	Command     pgtype.Text
-	Output      pgtype.Text
-	Result      pgtype.Int4
-	ExecutionID pgtype.UUID
-	RequestedAt pgtype.Timestamptz
-	StartedAt   pgtype.Timestamptz
-	FinishedAt  pgtype.Timestamptz
-	Claimed     bool
-	Expired     bool
+	ID              string
+	Task            pgtype.Text
+	Command         pgtype.Text
+	Output          pgtype.Text
+	Result          pgtype.Int4
+	ExecutionID     pgtype.UUID
+	Label           pgtype.Text
+	RequestedAt     pgtype.Timestamptz
+	StartedAt       pgtype.Timestamptz
+	FinishedAt      pgtype.Timestamptz
+	Claimed         bool
+	Expired         bool
+	CancelRequested bool
+	RequestedBy     string
 }
 
 func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([]ListAgentRunsRow, error) {
@@ -338,11 +461,14 @@ func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([
 			&i.Output,
 			&i.Result,
 			&i.ExecutionID,
+			&i.Label,
 			&i.RequestedAt,
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Claimed,
 			&i.Expired,
+			&i.CancelRequested,
+			&i.RequestedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -355,13 +481,18 @@ func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([
 }
 
 const listRegisteredAgents = `-- name: ListRegisteredAgents :many
-SELECT name, digest, tasks FROM agent_registrations WHERE workspace_id = $1 ORDER BY name
+SELECT name, digest, tasks, labels, created_at,
+       COALESCE(enrollment_expires_at > clock_timestamp(), false)::boolean AS enrollment_open
+FROM agent_registrations WHERE workspace_id = $1 ORDER BY name
 `
 
 type ListRegisteredAgentsRow struct {
-	Name   string
-	Digest []byte
-	Tasks  []string
+	Name           string
+	Digest         []byte
+	Tasks          []string
+	Labels         []string
+	CreatedAt      pgtype.Timestamptz
+	EnrollmentOpen bool
 }
 
 func (q *Queries) ListRegisteredAgents(ctx context.Context, workspaceID string) ([]ListRegisteredAgentsRow, error) {
@@ -373,7 +504,14 @@ func (q *Queries) ListRegisteredAgents(ctx context.Context, workspaceID string) 
 	var items []ListRegisteredAgentsRow
 	for rows.Next() {
 		var i ListRegisteredAgentsRow
-		if err := rows.Scan(&i.Name, &i.Digest, &i.Tasks); err != nil {
+		if err := rows.Scan(
+			&i.Name,
+			&i.Digest,
+			&i.Tasks,
+			&i.Labels,
+			&i.CreatedAt,
+			&i.EnrollmentOpen,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -403,7 +541,7 @@ DELETE FROM agent_jobs WHERE id IN (
 
 type PruneAgentCommandsParams struct {
 	WorkspaceID string
-	Agent       string
+	Agent       pgtype.Text
 }
 
 func (q *Queries) PruneAgentCommands(ctx context.Context, arg PruneAgentCommandsParams) error {
@@ -412,25 +550,32 @@ func (q *Queries) PruneAgentCommands(ctx context.Context, arg PruneAgentCommands
 }
 
 const registerAgent = `-- name: RegisterAgent :execrows
-INSERT INTO agent_registrations (workspace_id, name, digest, tasks)
-SELECT $1::uuid, $2, $3, $4
+INSERT INTO agent_registrations (workspace_id, name, digest, enrollment_digest, enrollment_expires_at, tasks, labels)
+SELECT $1::uuid, $2, $3::bytea, $4::bytea,
+       CASE WHEN $4::bytea IS NULL THEN NULL ELSE clock_timestamp() + interval '1 hour' END,
+       $5::text[], $6::text[]
 WHERE (SELECT count(*) FROM agent_registrations WHERE workspace_id = $1) < 25
 ON CONFLICT DO NOTHING
 `
 
 type RegisterAgentParams struct {
-	WorkspaceID string
-	Name        string
-	Digest      []byte
-	Tasks       []string
+	WorkspaceID      string
+	Name             string
+	Digest           []byte
+	EnrollmentDigest []byte
+	Tasks            []string
+	Labels           []string
 }
 
+// A registration holds either a token hash or a one-hour enrollment code hash.
 func (q *Queries) RegisterAgent(ctx context.Context, arg RegisterAgentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, registerAgent,
 		arg.WorkspaceID,
 		arg.Name,
 		arg.Digest,
+		arg.EnrollmentDigest,
 		arg.Tasks,
+		arg.Labels,
 	)
 	if err != nil {
 		return 0, err
@@ -439,7 +584,7 @@ func (q *Queries) RegisterAgent(ctx context.Context, arg RegisterAgentParams) (i
 }
 
 const registeredAgent = `-- name: RegisteredAgent :one
-SELECT digest, tasks FROM agent_registrations WHERE workspace_id = $1 AND name = $2
+SELECT digest, tasks, labels FROM agent_registrations WHERE workspace_id = $1 AND name = $2
 `
 
 type RegisteredAgentParams struct {
@@ -450,13 +595,67 @@ type RegisteredAgentParams struct {
 type RegisteredAgentRow struct {
 	Digest []byte
 	Tasks  []string
+	Labels []string
 }
 
 func (q *Queries) RegisteredAgent(ctx context.Context, arg RegisteredAgentParams) (RegisteredAgentRow, error) {
 	row := q.db.QueryRow(ctx, registeredAgent, arg.WorkspaceID, arg.Name)
 	var i RegisteredAgentRow
-	err := row.Scan(&i.Digest, &i.Tasks)
+	err := row.Scan(&i.Digest, &i.Tasks, &i.Labels)
 	return i, err
+}
+
+const reissueAgentEnrollment = `-- name: ReissueAgentEnrollment :execrows
+UPDATE agent_registrations SET enrollment_digest = $3, enrollment_expires_at = clock_timestamp() + interval '1 hour'
+WHERE workspace_id = $1 AND name = $2
+`
+
+type ReissueAgentEnrollmentParams struct {
+	WorkspaceID      string
+	Name             string
+	EnrollmentDigest []byte
+}
+
+// The current credential keeps working until the new code is used.
+func (q *Queries) ReissueAgentEnrollment(ctx context.Context, arg ReissueAgentEnrollmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reissueAgentEnrollment, arg.WorkspaceID, arg.Name, arg.EnrollmentDigest)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reportAgentProgress = `-- name: ReportAgentProgress :one
+UPDATE agent_jobs job SET output = COALESCE(NULLIF($1::text, ''), job.output)
+WHERE job.id = $2 AND job.agent = $3 AND job.lease = $4
+  AND job.workspace_id = $5
+  AND job.credential_digest IS NOT DISTINCT FROM $6::bytea
+  AND job.result IS NULL AND job.expires_at > clock_timestamp()
+RETURNING (job.cancel_requested_at IS NOT NULL)::boolean AS cancel
+`
+
+type ReportAgentProgressParams struct {
+	Output           string
+	ID               string
+	Agent            pgtype.Text
+	Lease            pgtype.UUID
+	WorkspaceID      string
+	CredentialDigest []byte
+}
+
+// An empty report keeps the output; agents send it when nothing changed.
+func (q *Queries) ReportAgentProgress(ctx context.Context, arg ReportAgentProgressParams) (bool, error) {
+	row := q.db.QueryRow(ctx, reportAgentProgress,
+		arg.Output,
+		arg.ID,
+		arg.Agent,
+		arg.Lease,
+		arg.WorkspaceID,
+		arg.CredentialDigest,
+	)
+	var cancel bool
+	err := row.Scan(&cancel)
+	return cancel, err
 }
 
 const revokeAgent = `-- name: RevokeAgent :execrows
@@ -470,6 +669,24 @@ type RevokeAgentParams struct {
 
 func (q *Queries) RevokeAgent(ctx context.Context, arg RevokeAgentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, revokeAgent, arg.WorkspaceID, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setAgentLabels = `-- name: SetAgentLabels :execrows
+UPDATE agent_registrations SET labels = $3 WHERE workspace_id = $1 AND name = $2
+`
+
+type SetAgentLabelsParams struct {
+	WorkspaceID string
+	Name        string
+	Labels      []string
+}
+
+func (q *Queries) SetAgentLabels(ctx context.Context, arg SetAgentLabelsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAgentLabels, arg.WorkspaceID, arg.Name, arg.Labels)
 	if err != nil {
 		return 0, err
 	}

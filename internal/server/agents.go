@@ -29,7 +29,7 @@ func WithAgentDownloads(dir string) Option {
 func (a *api) registerAgents(r chi.Router) {
 	master := a.agents.master
 	if master != nil && master.Mode() != "disabled" {
-		for _, path := range []string{"/claim", "/complete", "/heartbeat"} {
+		for _, path := range []string{"/claim", "/complete", "/heartbeat", "/progress", "/enroll"} {
 			r.Post(agent.Prefix+path, master.ServeHTTP)
 		}
 		// The install scripts hold no secrets; they download the binary with
@@ -99,13 +99,54 @@ func (a *api) registerAgents(r chi.Router) {
 			var in struct {
 				Name      string   `json:"name"`
 				TokenHash string   `json:"tokenHash"`
+				CodeHash  string   `json:"codeHash"`
 				Tasks     []string `json:"tasks"`
+				Labels    []string `json:"labels"`
 			}
 			if !readBody(w, r, &in) {
 				return
 			}
-			err := master.Register(r.Context(), actor(r).WorkspaceID, in.Name, in.TokenHash, in.Tasks)
+			who := actor(r)
+			err := master.Register(r.Context(), who.WorkspaceID, who.UserID, agent.Registration{
+				Name: in.Name, TokenHash: in.TokenHash, CodeHash: in.CodeHash, Tasks: in.Tasks, Labels: in.Labels,
+			})
 			a.agentMutation(w, r, err)
+		})
+		r.Post("/api/v1/agents/{name}/enrollment", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 403, "agent_enrollment_disabled")
+				return
+			}
+			var in struct {
+				CodeHash string `json:"codeHash"`
+			}
+			if !readBody(w, r, &in) {
+				return
+			}
+			who := actor(r)
+			a.agentMutation(w, r, master.Reissue(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "name"), in.CodeHash))
+		})
+		r.Put("/api/v1/agents/{name}/labels", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 403, "agent_enrollment_disabled")
+				return
+			}
+			var in struct {
+				Labels []string `json:"labels"`
+			}
+			if !readBody(w, r, &in) {
+				return
+			}
+			who := actor(r)
+			a.agentMutation(w, r, master.SetLabels(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "name"), in.Labels))
+		})
+		r.Post("/api/v1/agents/{name}/runs/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 404, "agent_not_found")
+				return
+			}
+			who := actor(r)
+			a.agentMutation(w, r, master.Cancel(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "name"), chi.URLParam(r, "id")))
 		})
 		r.Get("/api/v1/agents/{name}/runs", func(w http.ResponseWriter, r *http.Request) {
 			if master == nil {
@@ -143,7 +184,8 @@ func (a *api) registerAgents(r chi.Router) {
 				problem(w, 403, "agent_enrollment_disabled")
 				return
 			}
-			err := master.Revoke(r.Context(), actor(r).WorkspaceID, chi.URLParam(r, "name"))
+			who := actor(r)
+			err := master.Revoke(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "name"))
 			a.agentMutation(w, r, err)
 		})
 	})

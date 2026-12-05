@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +59,7 @@ func TestAgentDispatch(t *testing.T) {
 		{"runner", token, owner.WorkspaceID}, {"other", otherToken, other.WorkspaceID},
 	} {
 		hash := sha256.Sum256([]byte(entry.token))
-		registry[entry.name] = map[string]any{"tokenSha256": hex.EncodeToString(hash[:]), "workspace": entry.workspace, "tasks": []string{"build"}}
+		registry[entry.name] = map[string]any{"tokenSha256": hex.EncodeToString(hash[:]), "workspace": entry.workspace, "tasks": []string{"build"}, "labels": []string{"builders"}}
 	}
 	path := filepath.Join(t.TempDir(), "registry.json")
 	data, _ := json.Marshal(registry)
@@ -173,6 +174,34 @@ func TestAgentDispatch(t *testing.T) {
 	if output, applied, err := master.Reconcile(ctx, command); err != nil || !applied ||
 		output.(map[string]any)["output"] != "ok\n" || output.(map[string]any)["exitCode"] != 0 {
 		t.Fatalf("unexpected command outcome: %v %v %v", output, applied, err)
+	}
+
+	// A step addressed to a label runs on any agent of the workspace that
+	// carries it; a failure keeps the end of the output for the history.
+	labelled := workflow.ActionCall{ExecutionID: executionID, Workspace: owner.WorkspaceID, NodeID: "labelled",
+		Params: map[string]any{"label": "builders", "task": "build"}}
+	for _, params := range []map[string]any{{"label": "nobody", "task": "build"}, {"label": "builders", "task": "build", "agent": "runner"}} {
+		if _, err := master.Perform(ctx, workflow.ActionCall{ExecutionID: executionID, Workspace: owner.WorkspaceID, NodeID: "bad", Params: params}); err == nil || err.Error() != "agent_label_unavailable" {
+			t.Fatalf("label %v: %v", params, err)
+		}
+	}
+	_, err = master.Perform(ctx, labelled)
+	pending(err)
+	request("other", otherToken, "/claim", "", 204)
+	if err := json.Unmarshal([]byte(request("runner", token, "/claim", "", 200)), &job); err != nil || job["task"] != "build" {
+		t.Fatalf("label assignment was invalid: %v %v", job, err)
+	}
+	result, _ = json.Marshal(map[string]any{"id": job["id"], "lease": job["lease"], "result": 3, "output": "boom\n"})
+	request("other", otherToken, "/complete", string(result), 409)
+	request("runner", token, "/complete", string(result), 204)
+	var failure *workflow.ActionError
+	if _, _, err := master.Reconcile(ctx, labelled); !errors.As(err, &failure) || failure.Code != "agent_task_failed" ||
+		failure.Detail.(map[string]any)["output"] != "boom\n" || failure.Detail.(map[string]any)["exitCode"] != 3 {
+		t.Fatalf("unexpected label outcome: %v", err)
+	}
+	var claimant string
+	if err := p.QueryRow(ctx, "SELECT agent FROM agent_jobs WHERE node_id = 'labelled'").Scan(&claimant); err != nil || claimant != "runner" {
+		t.Fatalf("label job was not bound to its claimant: %q %v", claimant, err)
 	}
 }
 
@@ -414,6 +443,152 @@ func TestManagedAgentEnrollment(t *testing.T) {
 			t.Fatal("agent download returned unexpected content")
 		}
 		call("GET", "/api/agent/v1/download/agent.json", "", "", token, 404)
+	})
+	t.Run("running commands report progress and can be stopped", func(t *testing.T) {
+		agentRequest := func(path, body string, want int) string {
+			t.Helper()
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, agent.Prefix+path, strings.NewReader(body))
+			req.Header.Set("X-BrightFlow-Agent", "runner")
+			req.Header.Set("X-BrightFlow-Agent-OS", "linux")
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("X-BrightFlow-Agent-Commands", "enabled")
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			if res.Code != want {
+				t.Fatalf("%s: got %d want %d (%s)", path, res.Code, want, res.Body.String())
+			}
+			return res.Body.String()
+		}
+		latest := func() agent.Run {
+			t.Helper()
+			var response struct{ Items []agent.Run }
+			if err := json.Unmarshal([]byte(call("GET", "/api/v1/agents/runner/runs", "", admin, "", 200)), &response); err != nil || len(response.Items) == 0 {
+				t.Fatalf("runs: %v", err)
+			}
+			return response.Items[0]
+		}
+		agentRequest("/heartbeat", "", 204)
+		call("POST", "/api/v1/agents/runner/runs", `{"command":"sleep 600"}`, admin, "", 202)
+		var job map[string]string
+		if err := json.Unmarshal([]byte(agentRequest("/claim", "", 200)), &job); err != nil {
+			t.Fatal(err)
+		}
+		progress := func(output string) string {
+			body, _ := json.Marshal(map[string]any{"id": job["id"], "lease": job["lease"], "output": output})
+			return agentRequest("/progress", string(body), 200)
+		}
+		if answer := progress("half way\n"); !strings.Contains(answer, `"cancel":false`) {
+			t.Fatalf("unexpected progress answer %s", answer)
+		}
+		// An empty report only asks about cancellation and keeps the output.
+		progress("")
+		if run := latest(); run.State != "running" || run.Output != "half way\n" || run.RequestedBy == "" {
+			t.Fatalf("running output was not visible: %+v", run)
+		}
+		call("POST", "/api/v1/agents/runner/runs/"+job["id"]+"/cancel", "", other, "", 404)
+		call("POST", "/api/v1/agents/runner/runs/"+job["id"]+"/cancel", "", admin, "", 204)
+		if run := latest(); run.State != "cancelling" {
+			t.Fatalf("expected a pending stop: %+v", run)
+		}
+		if answer := progress(""); !strings.Contains(answer, `"cancel":true`) {
+			t.Fatalf("agent was not told to stop: %s", answer)
+		}
+		done, _ := json.Marshal(map[string]any{"id": job["id"], "lease": job["lease"], "result": -4, "output": "half way\n"})
+		agentRequest("/complete", string(done), 204)
+		if run := latest(); run.State != "cancelled" || run.ExitCode != nil {
+			t.Fatalf("expected a stopped run: %+v", run)
+		}
+		// Progress for a finished run is refused.
+		body, _ := json.Marshal(map[string]any{"id": job["id"], "lease": job["lease"], "output": "late"})
+		agentRequest("/progress", string(body), 409)
+		call("POST", "/api/v1/agents/runner/runs/"+job["id"]+"/cancel", "", admin, "", 404)
+
+		// A queued run stops at once and is never delivered.
+		var queued struct{ ID string }
+		_ = json.Unmarshal([]byte(call("POST", "/api/v1/agents/runner/runs", `{"command":"echo never"}`, admin, "", 202)), &queued)
+		call("POST", "/api/v1/agents/runner/runs/"+queued.ID+"/cancel", "", admin, "", 204)
+		if run := latest(); run.ID != queued.ID || run.State != "cancelled" {
+			t.Fatalf("queued run was not stopped: %+v", run)
+		}
+		agentRequest("/claim", "", 204)
+
+		var audited []string
+		rows, err := p.Query(ctx, "SELECT action FROM audit_logs WHERE detail->>'agent' = 'runner' ORDER BY created_at, action")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var action string
+			if err := rows.Scan(&action); err != nil {
+				t.Fatal(err)
+			}
+			audited = append(audited, action)
+		}
+		for _, want := range []string{"agent.registered", "agent.command_run", "agent.run_cancelled"} {
+			if !slices.Contains(audited, want) {
+				t.Fatalf("audit log lacks %s: %v", want, audited)
+			}
+		}
+	})
+	t.Run("labels", func(t *testing.T) {
+		call("PUT", "/api/v1/agents/runner/labels", `{"labels":["linux","build"]}`, admin, "", 204)
+		call("PUT", "/api/v1/agents/runner/labels", `{"labels":["Bad label"]}`, admin, "", 422)
+		call("PUT", "/api/v1/agents/runner/labels", `{"labels":["linux"]}`, other, "", 404)
+		if items := inventory(admin); len(items) != 1 || !slices.Equal(items[0].Labels, []string{"linux", "build"}) {
+			t.Fatalf("labels were not saved: %+v", items)
+		}
+	})
+	t.Run("enrollment codes work once and replace the credential", func(t *testing.T) {
+		var random [32]byte
+		_, _ = rand.Read(random[:])
+		code := hex.EncodeToString(random[:])
+		codeHash := sha256.Sum256([]byte(code))
+		reissue := `{"codeHash":"` + hex.EncodeToString(codeHash[:]) + `"}`
+		call("POST", "/api/v1/agents/runner/enrollment", reissue, other, "", 404)
+		call("POST", "/api/v1/agents/runner/enrollment", `{"codeHash":"zz"}`, admin, "", 422)
+		call("POST", "/api/v1/agents/runner/enrollment", reissue, admin, "", 204)
+		if items := inventory(admin); !items[0].Enrolling {
+			t.Fatalf("inventory should show the open code: %+v", items)
+		}
+		// The current credential keeps working until the code is used.
+		call("POST", "/api/agent/v1/heartbeat", "", "", token, 204)
+		// The install script downloads with the code before exchanging it.
+		if body := call("GET", "/api/agent/v1/download/brightflow-agent-windows-arm64.exe", "", "", code, 200); body != "test file" {
+			t.Fatal("download with an enrollment code failed")
+		}
+		call("POST", "/api/agent/v1/claim", "", "", code, 401)
+		var enrolled struct{ Token string }
+		if err := json.Unmarshal([]byte(call("POST", "/api/agent/v1/enroll", "", "", code, 200)), &enrolled); err != nil || len(enrolled.Token) != 64 {
+			t.Fatalf("enrollment returned no credential: %v", err)
+		}
+		call("POST", "/api/agent/v1/enroll", "", "", code, 401)
+		call("GET", "/api/agent/v1/download/brightflow-agent-windows-arm64.exe", "", "", code, 401)
+		call("POST", "/api/agent/v1/heartbeat", "", "", token, 401)
+		token = enrolled.Token
+		call("POST", "/api/agent/v1/heartbeat", "", "", token, 204)
+		if items := inventory(admin); items[0].Enrolling || !items[0].Online {
+			t.Fatalf("enrolled agent should be online without an open code: %+v", items)
+		}
+		// An expired code is refused.
+		_, _ = rand.Read(random[:])
+		code = hex.EncodeToString(random[:])
+		codeHash = sha256.Sum256([]byte(code))
+		call("POST", "/api/v1/agents/runner/enrollment", `{"codeHash":"`+hex.EncodeToString(codeHash[:])+`"}`, admin, "", 204)
+		if _, err := p.Exec(ctx, "UPDATE agent_registrations SET enrollment_expires_at = clock_timestamp() WHERE name = 'runner'"); err != nil {
+			t.Fatal(err)
+		}
+		call("POST", "/api/agent/v1/enroll", "", "", code, 401)
+		call("GET", "/api/agent/v1/download/brightflow-agent-windows-arm64.exe", "", "", code, 401)
+		// A registration may carry only a code until the first install.
+		codeOnly, _ := json.Marshal(map[string]any{"name": "fresh", "codeHash": hex.EncodeToString(random[:]), "tasks": []string{"version-check"}, "labels": []string{"linux"}})
+		call("POST", "/api/v1/agents", string(codeOnly), admin, "", 204)
+		call("POST", "/api/v1/agents", `{"name":"none","tasks":["version-check"]}`, admin, "", 422)
+		items := inventory(admin)
+		if len(items) != 2 || items[0].Name != "fresh" || !items[0].Enrolling || items[0].Online || !slices.Equal(items[0].Labels, []string{"linux"}) {
+			t.Fatalf("code-only registration: %+v", items)
+		}
+		call("POST", "/api/v1/agents/fresh/runs", `{"command":"id"}`, admin, "", 409)
+		call("DELETE", "/api/v1/agents/fresh", "", admin, "", 204)
 	})
 	otherToken, body := registration()
 	call("POST", "/api/v1/agents", body, other, "", 204)

@@ -3,10 +3,15 @@
 package runner
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent/protocol"
 )
@@ -58,5 +63,43 @@ func TestAgentRunsCommandsOnlyWithHostConsent(t *testing.T) {
 func TestCleanOutput(t *testing.T) {
 	if got := protocol.CleanOutput([]byte("ok\x00\x1b[0m\xff\r\n")); got != "ok[0m�\r\n" {
 		t.Fatalf("unexpected cleaned output: %q", got)
+	}
+}
+
+func TestAgentReportsProgressAndStopsWhenCancelled(t *testing.T) {
+	interval := progressInterval
+	progressInterval = 50 * time.Millisecond
+	t.Cleanup(func() { progressInterval = interval })
+	var mu sync.Mutex
+	var reports []string
+	master := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var report protocol.Completion
+		if r.URL.Path != protocol.Prefix+"/progress" || json.NewDecoder(r.Body).Decode(&report) != nil || report.Result != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		reports = append(reports, report.Output)
+		// Stop the command once its first output arrived.
+		_ = json.NewEncoder(w).Encode(protocol.Progress{Cancel: strings.Contains(report.Output, "started")})
+	}))
+	defer master.Close()
+	c := &client{name: "runner", token: strings.Repeat("a", 64), base: master.URL, commands: true, workDir: t.TempDir(), http: master.Client()}
+	begin := time.Now()
+	got, output := c.execute(t.Context(), protocol.Assignment{ID: "1", Lease: "2", Command: "echo started; sleep 30; echo finished"})
+	if got != -4 || output != "started\n" || time.Since(begin) > 10*time.Second {
+		t.Fatalf("command was not stopped: %d %q after %s", got, output, time.Since(begin))
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reports) == 0 || reports[len(reports)-1] != "started\n" {
+		t.Fatalf("progress did not carry the output: %q", reports)
+	}
+	// Unchanged output is not sent again.
+	for _, report := range reports[:len(reports)-1] {
+		if report != "" {
+			t.Fatalf("output sent before it changed or twice: %q", reports)
+		}
 	}
 }

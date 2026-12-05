@@ -93,7 +93,7 @@ test("Agents navigation shows workspace presence and the selected native install
     if (url.endsWith("account/workspaces")) return Response.json({ items: [] });
     return Response.json({
       mode: "managed", checksums: true,
-      items: [{ name: "runner-01", online: true, lastSeen: "2026-12-04T03:00:00Z", platform: "linux", architecture: "amd64", tasks: ["version-check"] }],
+      items: [{ name: "runner-01", online: true, lastSeen: "2026-12-04T03:00:00Z", platform: "linux", architecture: "amd64", tasks: ["version-check"], labels: [], enrolling: false }],
       downloads: [{ platform: "darwin", architecture: "arm64" }],
     });
   }));
@@ -104,11 +104,11 @@ test("Agents navigation shows workspace presence and the selected native install
   await screen.findByText("Online");
   // The install command is visible before registration, with placeholders.
   expect(screen.getByLabelText("Install command preview").textContent)
-    .toContain("install.sh | sudo sh -s -- --url http://localhost:3000 --name <name> --token <token> --allow-commands");
+    .toContain("install.sh | sudo sh -s -- --url http://localhost:3000 --name <name> --code <code> --allow-commands");
   fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "build-01" } });
   fireEvent.click(screen.getByRole("radio", { name: /Windows/ }));
   expect(screen.getByLabelText("Install command preview").textContent)
-    .toContain("install.ps1))) -Url http://localhost:3000 -Name build-01 -Token <token> -AllowCommands");
+    .toContain("install.ps1))) -Url http://localhost:3000 -Name build-01 -Code <code> -AllowCommands");
   fireEvent.click(screen.getByRole("radio", { name: /macOS/ }));
   fireEvent.click(screen.getByRole("radio", { name: /ARM64/ }));
   expect(screen.getByRole("link", { name: /Download x64|Download ARM64/ }).getAttribute("href"))
@@ -125,18 +125,18 @@ test("typed agent names are converted to the allowed format", () => {
 test("install commands carry the host's consent to remote commands", () => {
   const token = "a".repeat(64);
   expect(installCommand("linux", "https://flow.example", "build-01", token, true)).toBe(
-    `curl -fsSL https://flow.example/api/agent/v1/install.sh | sudo sh -s -- --url https://flow.example --name build-01 --token ${token} --allow-commands`,
+    `curl -fsSL https://flow.example/api/agent/v1/install.sh | sudo sh -s -- --url https://flow.example --name build-01 --code ${token} --allow-commands`,
   );
   expect(installCommand("darwin", "https://flow.example", "mac-01", token, false)).toBe(
-    `curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-01 --token ${token}`,
+    `curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-01 --code ${token}`,
   );
   expect(installCommand("darwin", "https://flow.example", "mac-01", token, true, "~/work/agent")).toBe(
-    `curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-01 --token ${token} --allow-commands --dir ~/work/agent`,
+    `curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-01 --code ${token} --allow-commands --dir ~/work/agent`,
   );
   expect(validInstallDir("~/work/agent") && validInstallDir("/opt/agent") && validInstallDir("")).toBe(true);
   expect(validInstallDir("work/agent") || validInstallDir("~/my agent") || validInstallDir("/tmp/$(id)")).toBe(false);
   expect(installCommand("windows", "https://flow.example", "win-01", token, true)).toBe(
-    `& ([scriptblock]::Create((irm https://flow.example/api/agent/v1/install.ps1))) -Url https://flow.example -Name win-01 -Token ${token} -AllowCommands`,
+    `& ([scriptblock]::Create((irm https://flow.example/api/agent/v1/install.ps1))) -Url https://flow.example -Name win-01 -Code ${token} -AllowCommands`,
   );
 });
 
@@ -147,11 +147,16 @@ test("an administrator runs a command on an agent and sees its output", async ()
       return Response.json({ role: "Administrator", workspace: "Demo", workspaceId: "demo" });
     }
     if (url.endsWith("account/workspaces")) return Response.json({ items: [] });
+    if (url.endsWith("agents/build-01/runs/2/cancel")) {
+      expect(init?.method).toBe("POST");
+      Object.assign(runs[0] as object, { state: "cancelled", finishedAt: "2026-12-04T03:00:09Z" });
+      return new Response(null, { status: 204 });
+    }
     if (url.endsWith("agents/build-01/runs")) {
       if (init?.method === "POST") {
         expect(JSON.parse(String(init.body))).toEqual({ command: "uname -a" });
-        runs.unshift({
-          id: "1", command: "uname -a", workflow: false, state: "succeeded", exitCode: 0,
+        if (runs.length === 0) runs.unshift({
+          id: "1", command: "uname -a", workflow: false, requestedBy: "Sean", state: "succeeded", exitCode: 0,
           output: "Linux build-01\n", requestedAt: "2026-12-04T03:00:00Z",
           startedAt: "2026-12-04T03:00:01Z", finishedAt: "2026-12-04T03:00:02Z",
         });
@@ -163,8 +168,8 @@ test("an administrator runs a command on an agent and sees its output", async ()
     return Response.json({
       mode: "managed", checksums: true, downloads: [],
       items: [
-        { name: "build-01", online: true, commands: true, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "linux", architecture: "amd64", tasks: ["version-check"] },
-        { name: "locked", online: true, commands: false, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "windows", architecture: "amd64", tasks: ["version-check"] },
+        { name: "build-01", online: true, commands: true, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "linux", architecture: "amd64", tasks: ["version-check"], labels: [], enrolling: false },
+        { name: "locked", online: true, commands: false, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "windows", architecture: "amd64", tasks: ["version-check"], labels: [], enrolling: false },
       ],
     });
   });
@@ -184,4 +189,17 @@ test("an administrator runs a command on an agent and sees its output", async ()
   fireEvent.click(screen.getByRole("button", { name: "Run" }));
   await screen.findByText("Succeeded");
   expect(screen.getByText("Linux build-01")).toBeTruthy();
+  expect(screen.getByText("By Sean")).toBeTruthy();
+
+  // A long command shows its output while it runs and can be stopped.
+  runs.unshift({
+    id: "2", command: "sleep 600", workflow: false, requestedBy: "Sean", state: "running", exitCode: null,
+    output: "partial output\n", requestedAt: "2026-12-04T03:00:05Z", startedAt: "2026-12-04T03:00:06Z", finishedAt: null,
+  });
+  fireEvent.change(screen.getByLabelText("Command (sh)"), { target: { value: "uname -a" } });
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  await screen.findByText("partial output");
+  fireEvent.click(screen.getByRole("button", { name: "Stop sleep 600" }));
+  await screen.findByText("Stopped");
+  expect(screen.queryByRole("button", { name: "Stop sleep 600" })).toBeNull();
 });

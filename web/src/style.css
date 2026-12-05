@@ -1483,3 +1483,33 @@ a.buttonLink {
     flex-direction: column;
   }
 }
+
+.agentsPage .pill.label {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, monospace);
+}
+.agentsPage .runState {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.agentsPage .labelEditor {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  max-width: 480px;
+}
+.agentsPage .labelEditor input {
+  flex: 1;
+  min-width: 0;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

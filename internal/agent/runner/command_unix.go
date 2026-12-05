@@ -19,12 +19,11 @@ func shellProcess(command, dir string) process {
 	return process{args: []string{"/bin/sh", "-c", command}, dir: dir, env: commandEnvironment()}
 }
 
-func runCommand(ctx context.Context, p process) (int32, string) {
-	var output tail
+func runCommand(ctx context.Context, p process, output *tail) int32 {
 	cmd := exec.CommandContext(ctx, p.args[0], p.args[1:]...)
 	cmd.Dir = p.dir
 	cmd.Env = p.env
-	cmd.Stdout, cmd.Stderr = &output, &output
+	cmd.Stdout, cmd.Stderr = output, output
 	// Background children may keep the output pipe open after the command ends.
 	cmd.WaitDelay = 2 * time.Second
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -43,17 +42,17 @@ func runCommand(ctx context.Context, p process) (int32, string) {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 	if ctx.Err() != nil {
-		return -1, output.String()
+		return -1
 	}
 	if err == nil {
-		return 0, output.String()
+		return 0
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() >= 0 {
-		return int32(min(exit.ExitCode(), 255)), output.String()
+		return int32(min(exit.ExitCode(), 255))
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {
-		return 0, output.String()
+		return 0
 	}
-	return -3, output.String()
+	return -3
 }

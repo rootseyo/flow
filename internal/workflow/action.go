@@ -47,6 +47,9 @@ type ActionError struct {
 	Uncertain bool
 	// RetryAfter postpones the next attempt.
 	RetryAfter time.Duration
+	// Detail is stored as the failed node's output, for example the end of
+	// a command's output.
+	Detail any
 }
 
 func (e *ActionError) Error() string { return e.Code }
@@ -153,7 +156,7 @@ func classify(err error, attempt int) actionOutcome {
 	}
 	switch {
 	case action.Permanent:
-		return actionOutcome{errorCode: action.Code, state: failed}
+		return actionOutcome{errorCode: action.Code, state: failed, output: action.Detail}
 	case attempt >= MaxActionAttempts:
 		return actionOutcome{errorCode: "action_outcome_uncertain", state: failed}
 	case action.RetryAfter > 0:
@@ -180,6 +183,11 @@ func (c *checkpoint) completeAction(ctx context.Context, q *dbsql.Queries, p *pe
 		}
 	} else {
 		entry.ErrorCode = outcome.errorCode
+		if outcome.state == failed && outcome.output != nil {
+			if output, err := json.Marshal(outcome.output); err == nil && len(output) <= maxOutputBytes && len(output)+c.stored <= maxStoredBytes {
+				entry.Output = output
+			}
+		}
 	}
 	if err := q.RecordActionOutcome(ctx, dbsql.RecordActionOutcomeParams{
 		ExecutionID: p.executionID, Position: int32(p.position), State: entry.Status, LastError: entry.ErrorCode, Response: entry.Output,

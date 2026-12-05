@@ -3,18 +3,22 @@
 #   Linux: a systemd service running as the brightflow-agent system user (run with sudo).
 #   macOS: a launchd agent running as the current user. Run without sudo; with
 #          sudo it installs for the user who ran sudo.
-# Usage: install.sh --url https://master --name NAME --token TOKEN [--allow-commands] [--dir DIR]
+# Usage: install.sh --url https://master --name NAME --code CODE [--allow-commands] [--dir DIR]
 #        install.sh --uninstall [--dir DIR]
+# --code is the one-time enrollment code from the Agents page; the script
+# exchanges it for the agent's credential. --token TOKEN installs with a
+# credential made earlier instead.
 # --dir puts the binary, configuration, working directory and (on macOS) the log
 # in one absolute directory instead of the platform defaults.
 set -eu
 
-url="" name="" token="" dir="" allow=false uninstall=false
+url="" name="" token="" code="" dir="" allow=false uninstall=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --url) url=${2:-}; shift 2 ;;
         --name) name=${2:-}; shift 2 ;;
         --token) token=${2:-}; shift 2 ;;
+        --code) code=${2:-}; shift 2 ;;
         --dir) dir=${2:-}; shift 2 ;;
         --allow-commands) allow=true; shift ;;
         --uninstall) uninstall=true; shift ;;
@@ -102,7 +106,14 @@ fi
 
 printf '%s' "$url" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$' || fail "--url must be an HTTPS origin"
 printf '%s' "$name" | grep -Eq '^[a-z][a-z0-9-]{0,62}$' || fail "--name is not a valid agent name"
-printf '%s' "$token" | grep -Eq '^[0-9a-f]{64}$' || fail "--token must be the 64-character token shown when the agent was registered"
+if [ -n "$code" ]; then
+    [ -z "$token" ] || fail "pass either --code or --token"
+    printf '%s' "$code" | grep -Eq '^[0-9a-f]{64}$' || fail "--code must be the 64-character code from the install command on the Agents page"
+    secret=$code
+else
+    printf '%s' "$token" | grep -Eq '^[0-9a-f]{64}$' || fail "--token must be the 64-character token shown when the agent was registered"
+    secret=$token
+fi
 command -v curl >/dev/null 2>&1 || fail "curl is required"
 
 file="brightflow-agent-$os-$arch"
@@ -110,10 +121,10 @@ umask 077
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 # Keep the token out of the process list: curl reads the headers from a file.
-printf 'Authorization: Bearer %s\nX-BrightFlow-Agent: %s\n' "$token" "$name" > "$tmp/headers"
+printf 'Authorization: Bearer %s\nX-BrightFlow-Agent: %s\n' "$secret" "$name" > "$tmp/headers"
 fetch() {
     curl -fsS --proto '=https' --tlsv1.2 -H "@$tmp/headers" -o "$2" "$url/api/agent/v1/download/$1" ||
-        fail "could not download $1 from $url; check the token and that the agent is still registered"
+        fail "could not download $1 from $url; the code is used once and expires after an hour, so create a new install command on the Agents page"
 }
 echo "Downloading $file from $url"
 fetch "$file" "$tmp/$file"
@@ -125,6 +136,12 @@ else
     actual=$(shasum -a 256 "$tmp/$file" | awk '{ print $1 }')
 fi
 [ -n "$expected" ] && [ "$expected" = "$actual" ] || fail "checksum verification failed"
+if [ -n "$code" ]; then
+    curl -fsS --proto '=https' --tlsv1.2 -X POST -H "@$tmp/headers" -o "$tmp/enroll" "$url/api/agent/v1/enroll" ||
+        fail "the enrollment code was not accepted; it is used once and expires after an hour. Create a new install command on the Agents page"
+    token=$(grep -oE '[0-9a-f]{64}' "$tmp/enroll" | head -n 1)
+    [ -n "$token" ] || fail "the master returned no credential"
+fi
 
 stop_service
 mkdir -p "$config_dir" "$(dirname "$binary")"

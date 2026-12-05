@@ -49,6 +49,13 @@ type Assignment struct {
 	Lease   string `json:"lease"`
 }
 
+// Progress answers an agent's progress report.
+type Progress struct {
+	Cancel bool `json:"cancel"`
+}
+
+// Completion reports a finished job, or with Result nil, the output so far of
+// a running one. Result -4 means the job was cancelled.
 type Completion struct {
 	ID     string `json:"id"`
 	Lease  string `json:"lease"`

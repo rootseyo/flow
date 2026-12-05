@@ -9,22 +9,24 @@ import (
 )
 
 type AgentJob struct {
-	ID               string
-	ExecutionID      pgtype.UUID
-	NodeID           pgtype.Text
-	Agent            string
-	Task             pgtype.Text
-	RequestedAt      pgtype.Timestamptz
-	Lease            pgtype.UUID
-	ExpiresAt        pgtype.Timestamptz
-	Result           pgtype.Int4
-	CredentialDigest []byte
-	WorkspaceID      string
-	Command          pgtype.Text
-	Output           pgtype.Text
-	RequestedBy      pgtype.UUID
-	StartedAt        pgtype.Timestamptz
-	FinishedAt       pgtype.Timestamptz
+	ID                string
+	ExecutionID       pgtype.UUID
+	NodeID            pgtype.Text
+	Agent             pgtype.Text
+	Task              pgtype.Text
+	RequestedAt       pgtype.Timestamptz
+	Lease             pgtype.UUID
+	ExpiresAt         pgtype.Timestamptz
+	Result            pgtype.Int4
+	CredentialDigest  []byte
+	WorkspaceID       string
+	Command           pgtype.Text
+	Output            pgtype.Text
+	RequestedBy       pgtype.UUID
+	StartedAt         pgtype.Timestamptz
+	FinishedAt        pgtype.Timestamptz
+	Label             pgtype.Text
+	CancelRequestedAt pgtype.Timestamptz
 }
 
 type AgentPresence struct {
@@ -39,10 +41,14 @@ type AgentPresence struct {
 }
 
 type AgentRegistration struct {
-	WorkspaceID string
-	Name        string
-	Digest      []byte
-	Tasks       []string
+	WorkspaceID         string
+	Name                string
+	Digest              []byte
+	Tasks               []string
+	EnrollmentDigest    []byte
+	EnrollmentExpiresAt pgtype.Timestamptz
+	Labels              []string
+	CreatedAt           pgtype.Timestamptz
 }
 
 type ApiRequestMetric struct {

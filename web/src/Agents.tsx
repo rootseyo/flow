@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, Copy, Download, Play, RefreshCw, SquareTerminal } from "lucide-react";
+import { ArrowLeft, Copy, Download, KeyRound, Play, RefreshCw, SquareTerminal, Square, Tags } from "lucide-react";
 import { ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
 import i18n from "./locale";
@@ -11,11 +11,15 @@ type Platform = "windows" | "linux" | "darwin";
 type Setup = {
   name: string;
   dir: string;
-  token: string;
-  tokenHash: string;
+  /** The one-time enrollment code in the install command. */
+  code: string;
+  /** A credential for a connection file, made only with a new registration. */
+  token?: string;
+  tokenHash?: string;
   tasks: string[];
   platform: Platform;
   commands: boolean;
+  reissued?: boolean;
 };
 const platforms: [Platform, string][] = [
   ["linux", "Linux"],
@@ -27,7 +31,13 @@ const platformName = (value: string) =>
 const hex = (bytes: Uint8Array) =>
   Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 const newToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
-const active = (run: AgentRun) => run.state === "queued" || run.state === "running";
+const sha256 = async (value: string) =>
+  hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
+const active = (run: AgentRun) => run.state === "queued" || run.state === "running" || run.state === "cancelling";
+const namePattern = /^[a-z][a-z0-9-]{0,62}$/;
+/** Splits "linux, GPU" into ["linux", "gpu"]; invalid names are returned as typed. */
+export const parseLabels = (text: string) =>
+  [...new Set(text.split(/[,\s]+/).map((label) => label.trim().toLowerCase()).filter(Boolean))];
 
 /** The browser's operating system, a likely default for the machine to install on. */
 function browserPlatform(): Platform {
@@ -47,20 +57,24 @@ export function agentName(value: string) {
     .slice(0, 63);
 }
 
-/** The one-line command that downloads the agent and installs it as a service. */
+/**
+ * The one-line command that downloads the agent and installs it as a service.
+ * Its code works once, within an hour; the script exchanges it for the
+ * agent's credential, so shell history keeps only a used code.
+ */
 export function installCommand(
   platform: Platform,
   origin: string,
   name: string,
-  token: string,
+  code: string,
   commands: boolean,
   dir = "",
 ) {
   if (platform === "windows") {
-    return `& ([scriptblock]::Create((irm ${origin}/api/agent/v1/install.ps1))) -Url ${origin} -Name ${name} -Token ${token}${commands ? " -AllowCommands" : ""}`;
+    return `& ([scriptblock]::Create((irm ${origin}/api/agent/v1/install.ps1))) -Url ${origin} -Name ${name} -Code ${code}${commands ? " -AllowCommands" : ""}`;
   }
   const sudo = platform === "linux" ? "sudo " : "";
-  return `curl -fsSL ${origin}/api/agent/v1/install.sh | ${sudo}sh -s -- --url ${origin} --name ${name} --token ${token}${commands ? " --allow-commands" : ""}${dir ? ` --dir ${dir}` : ""}`;
+  return `curl -fsSL ${origin}/api/agent/v1/install.sh | ${sudo}sh -s -- --url ${origin} --name ${name} --code ${code}${commands ? " --allow-commands" : ""}${dir ? ` --dir ${dir}` : ""}`;
 }
 
 export function uninstallCommand(platform: Platform, origin: string, dir = "") {
@@ -86,9 +100,10 @@ export function Agents({
   const [inventory, setInventory] = useState<Inventory>();
   const [setup, setSetup] = useState<Setup>();
   const [name, setName] = useState("");
-  // The credential is created in the browser and shown in the command before
-  // registration; the server only ever receives its hash.
-  const [token, setToken] = useState(newToken);
+  // The enrollment code is created in the browser and shown in the command
+  // before registration; the server only ever receives its hash.
+  const [code, setCode] = useState(newToken);
+  const [labelText, setLabelText] = useState("");
   const [formError, setFormError] = useState("");
   const [platform, setPlatform] = useState<Platform>(browserPlatform);
   const [allowCommands, setAllowCommands] = useState(true);
@@ -97,6 +112,7 @@ export function Agents({
   const dir = platform === "windows" ? "" : installDir.trim();
   const [manualArch, setManualArch] = useState<"amd64" | "arm64">("amd64");
   const [selected, setSelected] = useState<string>();
+  const [editing, setEditing] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -146,32 +162,41 @@ export function Agents({
     }
     const agentName = name.trim();
     const tasks = [...new Set(taskText.split(",").map((task) => task.trim()).filter(Boolean))];
+    const labels = parseLabels(labelText);
     if (
-      !/^[a-z][a-z0-9-]{0,62}$/.test(agentName) ||
+      !namePattern.test(agentName) ||
       tasks.length === 0 || tasks.length > 32 ||
-      tasks.some((task) => !/^[a-z][a-z0-9-]{0,62}$/.test(task))
+      tasks.some((task) => !namePattern.test(task))
     ) {
       setFormError("invalid_agent");
+      return;
+    }
+    if (labels.length > 16 || labels.some((label) => !namePattern.test(label))) {
+      setFormError("agent_invalid_labels");
       return;
     }
     if (!validInstallDir(dir)) {
       setFormError("agent_invalid_dir");
       return;
     }
-    const text = installCommand(platform, origin, agentName, token, allowCommands, dir);
+    const text = installCommand(platform, origin, agentName, code, allowCommands, dir);
     // Copy the command shown on screen right away, while the click still
-    // counts as a user gesture, then register its token.
+    // counts as a user gesture, then register its code.
     const copied = navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
     setBusy(true);
     try {
-      const tokenHash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))));
+      // A credential for a connection file is registered too, for installing
+      // by hand; using the code replaces it.
+      const token = newToken();
+      const tokenHash = await sha256(token);
       if (inventory?.mode === "managed") {
-        await request("agents", "POST", { name: agentName, tokenHash, tasks });
+        await request("agents", "POST", { name: agentName, codeHash: await sha256(code), tokenHash, tasks, labels });
       }
       void load();
-      setSetup({ name: agentName, dir, token, tokenHash, tasks, platform, commands: allowCommands });
+      setSetup({ name: agentName, dir, code, token, tokenHash, tasks, platform, commands: allowCommands });
       setName("");
-      setToken(newToken());
+      setLabelText("");
+      setCode(newToken());
       if (await copied) {
         setCopied("install");
         window.setTimeout(() => setCopied(""), 4000);
@@ -183,8 +208,47 @@ export function Agents({
     }
   }
 
+  /** Opens a new install command for an agent that is already registered. */
+  async function reissue(item: AgentStatus) {
+    if (!secure || !window.crypto.subtle) {
+      setError("agent_https_required");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const fresh = newToken();
+      await request(`agents/${encodeURIComponent(item.name)}/enrollment`, "POST", { codeHash: await sha256(fresh) });
+      const target = (item.platform || platform) as Platform;
+      setSetup({ name: item.name, dir: "", code: fresh, tasks: item.tasks, platform: target, commands: item.lastSeen ? item.commands : allowCommands, reissued: true });
+      await load();
+      window.setTimeout(() => document.getElementById("agent-setup")?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 0);
+    } catch (e) {
+      setError(errorCode(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveLabels(agent: string, text: string) {
+    const labels = parseLabels(text);
+    if (labels.length > 16 || labels.some((label) => !namePattern.test(label))) {
+      setError("agent_invalid_labels");
+      return false;
+    }
+    setError("");
+    try {
+      await request(`agents/${encodeURIComponent(agent)}/labels`, "PUT", { labels });
+      await load();
+      return true;
+    } catch (e) {
+      setError(errorCode(e));
+      return false;
+    }
+  }
+
   function downloadConfig() {
-    if (!setup) return;
+    if (!setup?.token) return;
     const config = { name: setup.name, masterUrl: origin, token: setup.token, allowCommands: setup.commands };
     const url = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2)], { type: "application/json" }));
     const link = document.createElement("a");
@@ -211,7 +275,7 @@ export function Agents({
   }
 
   const selectedAgent = inventory?.items.find((item) => item.name === selected);
-  const command = setup && installCommand(setup.platform, origin, setup.name, setup.token, setup.commands, setup.dir);
+  const command = setup && installCommand(setup.platform, origin, setup.name, setup.code, setup.commands, setup.dir);
   const online = inventory?.items.filter((item) => item.online).length ?? 0;
   const canRegister = admin && inventory?.mode !== "disabled";
   const platformOptions = platforms.map(([value, label]) => ({ value, label, detail: t(`agent_os_detail_${value}`) }));
@@ -226,21 +290,24 @@ export function Agents({
       {inventory.mode !== "disabled" && !admin && <p className="notice">{t("agent_admin_required")}</p>}
 
       {setup && command ? (
-        <div className="agentResult">
+        <div className="agentResult" id="agent-setup">
           {copied === "install" && <p role="status" className="notice">{t("agent_copied_registered")}</p>}
+          {setup.reissued && <p role="status" className="notice">{t("agent_reissued", { name: setup.name })}</p>}
           <h3>{t("agent_install_title", { name: setup.name, platform: platformName(setup.platform) })}</h3>
+          {setup.reissued && <Segmented name="agent-setup-platform" label={t("agent_platform")} value={setup.platform}
+            options={platformOptions} onChange={(value) => setSetup({ ...setup, platform: value })} />}
           <p className="hint">{t(`agent_install_where_${setup.platform}`)}</p>
           <Terminal prompt={setup.platform === "windows" ? "PS>" : "$"} label={t("agent_install_command")} text={command} />
           <div className="connectionActions">
             <button type="button" className="primary" onClick={() => void copy(command, "install")}>
               <Copy size={14} /> {t(copied === "install" ? "agent_copied" : "agent_copy")}
             </button>
-            <button type="button" className="secondary" onClick={downloadConfig}><Download size={15} /> {t("agent_download_config")}</button>
+            {setup.token && <button type="button" className="secondary" onClick={downloadConfig}><Download size={15} /> {t("agent_download_config")}</button>}
             <button type="button" className="secondary" onClick={() => setSetup(undefined)}>{t("agent_done")}</button>
           </div>
           <p className="hint">{t("agent_install_secret")}</p>
           <p className="hint">{t(`agent_install_result_${setup.platform}`)}</p>
-          {inventory.mode === "registry" && <>
+          {inventory.mode === "registry" && setup.tokenHash && <>
             <p className="hint">{t("agent_registry_snippet")}</p>
             <pre className="agentCode">{JSON.stringify({
               [setup.name]: { workspace: identity.workspaceId, tokenSha256: setup.tokenHash, tasks: setup.tasks },
@@ -276,6 +343,12 @@ export function Agents({
                 <label htmlFor="agent-tasks">{t("agent_tasks")}</label>
                 <input id="agent-tasks" value={taskText} required maxLength={2079} disabled={!canRegister} onChange={(e) => setTaskText(e.target.value)} />
                 <p className="hint">{t("agent_task_allowlist")}</p>
+                {inventory.mode === "managed" && <>
+                  <label htmlFor="agent-labels">{t("agent_labels")}</label>
+                  <input id="agent-labels" value={labelText} disabled={!canRegister} placeholder="linux, build"
+                    autoComplete="off" spellCheck={false} onChange={(e) => setLabelText(e.target.value)} />
+                  <p className="hint">{t("agent_labels_help")}</p>
+                </>}
                 {platform !== "windows" && <>
                   <label htmlFor="agent-dir">{t("agent_install_dir")}</label>
                   <input id="agent-dir" className="agentName" value={installDir} disabled={!canRegister} placeholder="~/work/agent"
@@ -289,7 +362,7 @@ export function Agents({
               <h3>{t("agent_step_install")}</h3>
               <p className="hint">{t(`agent_install_where_${platform}`)}</p>
               <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agent_install_preview")}
-                text={installCommand(platform, origin, name.trim() || "<name>", canRegister && secure ? token : "<token>", allowCommands, dir)} />
+                text={installCommand(platform, origin, name.trim() || "<name>", canRegister && secure ? code : "<code>", allowCommands, dir)} />
               {formError && <p role="alert" className="error">{t(formError)}{formError !== "agent_https_required" && formError !== "invalid_agent" ? ` ${t("agent_copied_unregistered")}` : ""}</p>}
               {canRegister && <div className="connectionActions">
                 <button className="primary" disabled={busy || !secure || name.trim() === ""}>
@@ -366,6 +439,8 @@ export function Agents({
                         {item.lastSeen && <span className={`pill ${item.commands ? "info" : "muted"}`}>
                           {t(item.commands ? "agent_commands_on" : "agent_commands_off")}
                         </span>}
+                        {item.enrolling && <span className="pill warn" title={t("agent_enrolling_help")}>{t("agent_enrolling")}</span>}
+                        {item.labels.map((label) => <span key={label} className="pill label">{label}</span>)}
                       </div>
                       <p className="agentMeta">
                         {item.platform && <span>{platformName(item.platform)}{item.architecture && ` · ${item.architecture === "amd64" ? "x64" : "ARM64"}`}</span>}
@@ -378,6 +453,9 @@ export function Agents({
                         {(item.tasks.length !== 1 || item.tasks[0] !== "version-check") &&
                           <span>{t("agent_tasks_list")}: {item.tasks.join(", ")}</span>}
                       </p>
+                      {editing === item.name && <LabelEditor lang={lang} initial={item.labels.join(", ")}
+                        onCancel={() => setEditing(undefined)}
+                        onSave={async (text) => { if (await saveLabels(item.name, text)) setEditing(undefined); }} />}
                     </div>
                     <div className="agentRowActions">
                       {admin && <button className={open ? "primary" : "secondary"} aria-expanded={open}
@@ -385,6 +463,16 @@ export function Agents({
                         onClick={() => setSelected(open ? undefined : item.name)}>
                         <SquareTerminal size={14} /> {t("agent_runs")}
                       </button>}
+                      {admin && inventory.mode === "managed" && <>
+                        <button className="quiet" disabled={busy} aria-label={t("agent_labels_named", { name: item.name })}
+                          title={t("agent_labels")} onClick={() => setEditing(editing === item.name ? undefined : item.name)}>
+                          <Tags size={14} />
+                        </button>
+                        <button className="quiet" disabled={busy} aria-label={t("agent_reissue_named", { name: item.name })}
+                          title={t("agent_reissue")} onClick={() => void reissue(item)}>
+                          <KeyRound size={14} />
+                        </button>
+                      </>}
                       {admin && inventory.mode === "managed" &&
                         <button className="quiet danger" disabled={busy} aria-label={t("agent_revoke_named", { name: item.name })} onClick={() => void revoke(item.name)}>{t("agent_revoke")}</button>}
                     </div>
@@ -445,6 +533,30 @@ function Terminal({ prompt, label, text }: { prompt: string; label: string; text
   );
 }
 
+function LabelEditor({ lang, initial, onSave, onCancel }: {
+  lang: string;
+  initial: string;
+  onSave: (text: string) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const t = i18n.getFixedT(lang);
+  const [text, setText] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  return (
+    <form className="labelEditor" onSubmit={(e) => {
+      e.preventDefault();
+      setSaving(true);
+      void onSave(text).finally(() => setSaving(false));
+    }}>
+      <label htmlFor="agent-label-edit" className="srOnly">{t("agent_labels")}</label>
+      <input id="agent-label-edit" value={text} autoFocus placeholder="linux, build" autoComplete="off" spellCheck={false}
+        onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} />
+      <button className="primary" disabled={saving}>{t("save")}</button>
+      <button type="button" className="secondary" onClick={onCancel}>{t("cancel")}</button>
+    </form>
+  );
+}
+
 function AgentConsole({ agent, lang }: { agent: AgentStatus; lang: string }) {
   const t = i18n.getFixedT(lang);
   const [runs, setRuns] = useState<AgentRun[]>();
@@ -484,9 +596,20 @@ function AgentConsole({ agent, lang }: { agent: AgentStatus; lang: string }) {
     }
   }
 
+  async function cancel(id: string) {
+    setError("");
+    try {
+      await request(`${path}/${id}/cancel`, "POST");
+      await load();
+    } catch (e) {
+      const code = e instanceof ApiError ? e.message : "failed";
+      setError(i18n.exists(code) ? code : "failed");
+    }
+  }
+
   const ready = agent.online && agent.commands;
   const shell = agent.platform === "windows" ? "PowerShell" : "sh";
-  const tone = (run: AgentRun) => run.state === "succeeded" ? "ok" : active(run) ? "info" : "bad";
+  const tone = (run: AgentRun) => run.state === "succeeded" ? "ok" : active(run) ? "info" : run.state === "cancelled" ? "muted" : "bad";
   return (
     <section className="panel console" aria-label={t("agent_console_named", { name: agent.name })}>
       <div className="panelIntro">
@@ -517,16 +640,24 @@ function AgentConsole({ agent, lang }: { agent: AgentStatus; lang: string }) {
             <li key={item.id}>
               <div className="runHead">
                 <code>{item.command ?? item.task}</code>
-                <span className={`pill ${tone(item)}`}>
-                  {t(`agent_run_${item.state}`)}{item.exitCode !== null && item.state !== "succeeded" ? ` · ${item.exitCode}` : ""}
+                <span className="runState">
+                  <span className={`pill ${tone(item)}`}>
+                    {t(`agent_run_${item.state}`)}{item.exitCode !== null && item.state !== "succeeded" ? ` · ${item.exitCode}` : ""}
+                  </span>
+                  {(item.state === "queued" || item.state === "running") &&
+                    <button className="quiet danger" aria-label={t("agent_run_cancel_named", { command: item.command ?? item.task })}
+                      onClick={() => void cancel(item.id)}><Square size={12} /> {t("agent_run_cancel")}</button>}
                 </span>
               </div>
               <p className="agentMeta">
-                <span>{t(item.workflow ? "agent_run_from_workflow" : "agent_run_from_console")}</span>
+                <span>{item.requestedBy
+                  ? t("agent_run_by", { name: item.requestedBy })
+                  : t(item.workflow ? "agent_run_from_workflow" : "agent_run_from_console")}</span>
+                {item.label && <span>{t("agent_run_label", { label: item.label })}</span>}
                 <time dateTime={item.requestedAt} title={new Date(item.requestedAt).toLocaleString(lang)}>{ago(item.requestedAt, lang)}</time>
                 {item.startedAt && item.finishedAt && <span>{t("agent_run_duration", { seconds: Math.max(0, Math.round((Date.parse(item.finishedAt) - Date.parse(item.startedAt)) / 100) / 10) })}</span>}
               </p>
-              {item.output !== "" && <pre className="agentOutput">{item.output}</pre>}
+              {item.output !== "" && <pre className="agentOutput" aria-live={active(item) ? "polite" : undefined}>{item.output}</pre>}
             </li>
           ))}
         </ul>}

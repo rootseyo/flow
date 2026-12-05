@@ -207,3 +207,15 @@ func TestAdministratorOnlySteps(t *testing.T) {
 		t.Fatal("a shell command should require an administrator")
 	}
 }
+
+func TestPermanentFailureKeepsItsDetail(t *testing.T) {
+	detail := map[string]any{"exitCode": 2, "output": "missing file\n"}
+	outcome := classify(&ActionError{Code: "agent_task_failed", Permanent: true, Detail: detail}, 1)
+	if outcome.state != failed || outcome.errorCode != "agent_task_failed" || outcome.output == nil || outcome.retry != nil {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
+	// Retried failures carry no output.
+	if outcome := classify(&ActionError{Code: "busy", Detail: detail}, 1); outcome.output != nil {
+		t.Fatalf("retryable failure kept output: %+v", outcome)
+	}
+}

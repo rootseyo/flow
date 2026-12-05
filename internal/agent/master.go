@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -29,6 +30,7 @@ type identity struct {
 	Workspace string   `json:"workspace"`
 	TokenHash string   `json:"tokenSha256"`
 	Tasks     []string `json:"tasks"`
+	Labels    []string `json:"labels"`
 	digest    []byte
 }
 
@@ -62,9 +64,9 @@ func LoadMaster(pool *pgxpool.Pool, path string) (*Master, error) {
 			return nil, errors.New("agent registry tokens must be unique")
 		}
 		seen[[sha256.Size]byte(hash)] = true
-		for _, task := range entry.Tasks {
+		for _, task := range append(slices.Clone(entry.Tasks), entry.Labels...) {
 			if !protocol.ValidName(task) {
-				return nil, errors.New("invalid agent task name")
+				return nil, errors.New("invalid agent task or label name")
 			}
 		}
 		entry.Workspace = workspace.String()
@@ -95,13 +97,20 @@ func (m *Master) EnableEnrollment() error {
 func (m *Master) Extension() workflow.Extension {
 	return workflow.Extension{
 		Type: "agent.run",
-		// A step runs either a task named in the agent's local configuration
-		// or, on hosts that allow it, a fixed shell command.
-		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["agent"],"properties":{` +
+		// A step runs on one named agent or on any agent with a label, either
+		// a task named in the agent's local configuration or, on hosts that
+		// allow it, a fixed shell command.
+		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 			`"agent":{"type":"string","pattern":"` + protocol.NamePattern + `"},` +
+			`"label":{"type":"string","pattern":"` + protocol.NamePattern + `"},` +
 			`"task":{"type":"string","pattern":"` + protocol.NamePattern + `"},` +
 			`"command":{"type":"string","minLength":1,"maxLength":` + strconv.Itoa(protocol.MaxCommand) + `}}}`),
 		Validate: func(config map[string]any) error {
+			agent, _ := config["agent"].(string)
+			label, _ := config["label"].(string)
+			if (agent == "") == (label == "") {
+				return errors.New("agent step requires either an agent or a label")
+			}
 			task, hasTask := config["task"].(string)
 			command, hasCommand := config["command"].(string)
 			if hasTask == hasCommand || (hasTask && task == "") || (hasCommand && !protocol.ValidCommand(command)) {
@@ -131,19 +140,56 @@ func (m *Master) lookup(ctx context.Context, q *dbsql.Queries, workspace, name s
 	if err != nil {
 		return identity{}, nil, false, err
 	}
-	return identity{Workspace: workspace, Tasks: row.Tasks, digest: row.Digest}, row.Digest, true, nil
+	return identity{Workspace: workspace, Tasks: row.Tasks, Labels: row.Labels, digest: row.Digest}, row.Digest, true, nil
+}
+
+// labelled reports whether any agent of the workspace carries the label.
+func (m *Master) labelled(ctx context.Context, q *dbsql.Queries, workspace, label string) (bool, error) {
+	if !m.managed {
+		for _, entry := range m.agents {
+			if entry.Workspace == workspace && slices.Contains(entry.Labels, label) {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	count, err := q.CountAgentsWithLabel(ctx, dbsql.CountAgentsWithLabelParams{WorkspaceID: workspace, Label: label})
+	return count > 0, err
 }
 
 func (m *Master) Perform(ctx context.Context, call workflow.ActionCall) (any, error) {
 	name, _ := call.Params["agent"].(string)
+	label, _ := call.Params["label"].(string)
 	task, _ := call.Params["task"].(string)
 	command, _ := call.Params["command"].(string)
 	q := dbsql.New(m.pool)
+	if command != "" && !protocol.ValidCommand(command) {
+		return nil, actionFailure("agent_task_unavailable")
+	}
+	if label != "" {
+		// Any agent with the label that has the task, or allows commands,
+		// may claim the job within the usual claim window.
+		ok, err := m.labelled(ctx, q, call.Workspace, label)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || name != "" {
+			return nil, actionFailure("agent_label_unavailable")
+		}
+		if err := q.EnqueueAgentJob(ctx, dbsql.EnqueueAgentJobParams{
+			WorkspaceID: call.Workspace, ExecutionID: uuid(call.ExecutionID), NodeID: text(call.NodeID),
+			Label: text(label), Task: text(task), Command: text(command),
+		}); err != nil {
+			return nil, err
+		}
+		output, _, err := m.Reconcile(ctx, call)
+		return output, err
+	}
 	entry, digest, ok, err := m.lookup(ctx, q, call.Workspace, name)
 	if err != nil {
 		return nil, err
 	}
-	if !ok || (command == "" && !slices.Contains(entry.Tasks, task)) || (command != "" && !protocol.ValidCommand(command)) {
+	if !ok || entry.digest == nil && m.managed || (command == "" && !slices.Contains(entry.Tasks, task)) {
 		return nil, actionFailure("agent_task_unavailable")
 	}
 	if command != "" {
@@ -160,7 +206,7 @@ func (m *Master) Perform(ctx context.Context, call workflow.ActionCall) (any, er
 		}
 	}
 	err = q.EnqueueAgentJob(ctx, dbsql.EnqueueAgentJobParams{
-		WorkspaceID: call.Workspace, ExecutionID: uuid(call.ExecutionID), NodeID: text(call.NodeID), Agent: name,
+		WorkspaceID: call.Workspace, ExecutionID: uuid(call.ExecutionID), NodeID: text(call.NodeID), Agent: text(name),
 		Task: text(task), Command: text(command), CredentialDigest: digest,
 	})
 	if err != nil {
@@ -187,15 +233,26 @@ func (m *Master) Reconcile(ctx context.Context, call workflow.ActionCall) (any, 
 		return nil, false, err
 	}
 	if job.Result.Valid {
+		result := map[string]any{"output": job.Output.String}
+		if job.Result.Int32 >= 0 {
+			result["exitCode"] = int(job.Result.Int32)
+		}
+		// Failed steps keep the end of the output, so the execution history
+		// shows why without opening the Agents page.
+		fail := func(code string) error {
+			return &workflow.ActionError{Code: code, Permanent: true, Detail: result}
+		}
 		switch job.Result.Int32 {
 		case 0:
-			return map[string]any{"exitCode": 0, "output": job.Output.String}, true, nil
+			return result, true, nil
 		case -1:
-			return nil, false, actionFailure("agent_task_timed_out")
+			return nil, false, fail("agent_task_timed_out")
 		case -2:
 			return nil, false, actionFailure("agent_task_unavailable")
+		case -4:
+			return nil, false, fail("agent_task_cancelled")
 		default:
-			return nil, false, actionFailure("agent_task_failed")
+			return nil, false, fail("agent_task_failed")
 		}
 	}
 	if job.Expired {
@@ -210,6 +267,10 @@ func (m *Master) Reconcile(ctx context.Context, call workflow.ActionCall) (any, 
 func actionFailure(code string) error { return &workflow.ActionError{Code: code, Permanent: true} }
 
 func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == Prefix+"/enroll" {
+		m.enroll(w, r)
+		return
+	}
 	name := r.Header.Get("X-BrightFlow-Agent")
 	token, hasToken := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !protocol.ValidName(name) || !hasToken || len(token) != 64 {
@@ -223,13 +284,14 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var result protocol.Completion
-	if r.URL.Path == Prefix+"/complete" {
+	if r.URL.Path == Prefix+"/complete" || r.URL.Path == Prefix+"/progress" {
 		// Output is at most MaxOutput bytes, which JSON escaping may enlarge.
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*protocol.MaxOutput))
 		decoder.DisallowUnknownFields()
 		var id, lease pgtype.UUID
 		if decoder.Decode(&result) != nil || decoder.Decode(new(any)) != io.EOF ||
-			result.Result == nil || *result.Result < -3 || *result.Result > 255 ||
+			(result.Result == nil) != (r.URL.Path == Prefix+"/progress") ||
+			(result.Result != nil && (*result.Result < -4 || *result.Result > 255)) ||
 			id.Scan(result.ID) != nil || !id.Valid || lease.Scan(result.Lease) != nil || !lease.Valid ||
 			len(result.Output) > protocol.MaxOutput || protocol.CleanOutput([]byte(result.Output)) != result.Output {
 			w.WriteHeader(http.StatusBadRequest)
@@ -240,6 +302,7 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	status := http.StatusNoContent
 	var job dbsql.ClaimAgentJobRow
+	var cancel bool
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
 		var credentialDigest []byte
@@ -252,7 +315,7 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			entry = identity{Workspace: row.WorkspaceID, Tasks: row.Tasks}
+			entry = identity{Workspace: row.WorkspaceID, Tasks: row.Tasks, Labels: row.Labels}
 			credentialDigest = hash[:]
 		}
 		switch r.URL.Path {
@@ -275,8 +338,13 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			var err error
+			labels := entry.Labels
+			if labels == nil {
+				labels = []string{}
+			}
 			job, err = q.ClaimAgentJob(ctx, dbsql.ClaimAgentJobParams{
-				Agent: name, WorkspaceID: entry.Workspace, Tasks: entry.Tasks, Commands: commands, CredentialDigest: credentialDigest,
+				Agent: text(name), WorkspaceID: entry.Workspace, Tasks: entry.Tasks, Labels: labels,
+				Commands: commands, CredentialDigest: credentialDigest,
 			})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -289,13 +357,27 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			var lease pgtype.UUID
 			_ = lease.Scan(result.Lease)
 			count, err := q.CompleteAgentJob(ctx, dbsql.CompleteAgentJobParams{
-				ID: result.ID, Lease: lease, Agent: name, WorkspaceID: entry.Workspace, Tasks: entry.Tasks,
+				ID: result.ID, Lease: lease, Agent: text(name), WorkspaceID: entry.Workspace, Tasks: entry.Tasks,
 				CredentialDigest: credentialDigest, Result: pgtype.Int4{Int32: *result.Result, Valid: true},
 				Output: pgtype.Text{String: result.Output, Valid: true},
 			})
 			if count != 1 {
 				status = http.StatusConflict
 			}
+			return err
+		case Prefix + "/progress":
+			var lease pgtype.UUID
+			_ = lease.Scan(result.Lease)
+			var err error
+			cancel, err = q.ReportAgentProgress(ctx, dbsql.ReportAgentProgressParams{
+				ID: result.ID, Lease: lease, Agent: text(name), WorkspaceID: entry.Workspace,
+				CredentialDigest: credentialDigest, Output: result.Output,
+			})
+			if errors.Is(err, pgx.ErrNoRows) {
+				status = http.StatusConflict
+				return nil
+			}
+			status = http.StatusOK
 			return err
 		default:
 			status = http.StatusNotFound
@@ -311,7 +393,56 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if r.URL.Path == Prefix+"/progress" {
+		_ = json.NewEncoder(w).Encode(protocol.Progress{Cancel: cancel})
+		return
+	}
 	_ = json.NewEncoder(w).Encode(protocol.Assignment{ID: job.ID, Task: job.Task.String, Command: job.Command.String, Lease: job.Lease.String()})
+}
+
+// enroll exchanges a one-time enrollment code for the agent's credential. The
+// install scripts call it after verifying the downloaded binary.
+func (m *Master) enroll(w http.ResponseWriter, r *http.Request) {
+	name := r.Header.Get("X-BrightFlow-Agent")
+	code, hasCode := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !m.managed || !protocol.ValidName(name) || !hasCode || len(code) != 64 {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	codeHash := sha256.Sum256([]byte(code))
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	token := hex.EncodeToString(raw)
+	digest := sha256.Sum256([]byte(token))
+	ctx := r.Context()
+	enrolled := false
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		workspace, err := q.EnrollAgent(ctx, dbsql.EnrollAgentParams{Digest: digest[:], EnrollmentDigest: codeHash[:], Name: name})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		enrolled = true
+		// The previous credential, if any, stopped working.
+		return q.DeleteAgentPresence(ctx, dbsql.DeleteAgentPresenceParams{WorkspaceID: workspace, Name: name})
+	})
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	if !enrolled {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]string{"token": token})
 }
 
 // Authorized reports whether a request carries valid agent credentials. The
@@ -327,7 +458,13 @@ func (m *Master) Authorized(r *http.Request) (bool, error) {
 		entry, ok := m.agents[name]
 		return ok && subtle.ConstantTimeCompare(hash[:], entry.digest) == 1, nil
 	}
-	_, err := dbsql.New(m.pool).AuthenticateAgent(r.Context(), dbsql.AuthenticateAgentParams{Digest: hash[:], Name: name})
+	q := dbsql.New(m.pool)
+	_, err := q.AuthenticateAgent(r.Context(), dbsql.AuthenticateAgentParams{Digest: hash[:], Name: name})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// An unused enrollment code also allows the download, so the install
+		// script can verify the binary before exchanging the code.
+		_, err = q.EnrollmentPending(r.Context(), dbsql.EnrollmentPendingParams{EnrollmentDigest: hash[:], Name: name})
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

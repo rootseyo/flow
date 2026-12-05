@@ -19,17 +19,27 @@ type process struct {
 type tail struct {
 	mu  sync.Mutex
 	buf []byte
+	// written counts every byte, so progress reports skip unchanged output.
+	written int64
 }
 
 func (t *tail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.buf = append(t.buf, p...)
+	t.written += int64(len(p))
 	// Keep some slack so cutting at a character boundary stays possible.
 	if limit := 2 * protocol.MaxOutput; len(t.buf) > limit {
 		t.buf = append(t.buf[:0], t.buf[len(t.buf)-limit:]...)
 	}
 	return len(p), nil
+}
+
+// Written returns how many bytes were written so far.
+func (t *tail) Written() int64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.written
 }
 
 func (t *tail) String() string {

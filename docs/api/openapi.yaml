@@ -875,6 +875,66 @@ paths:
         '204': {description: Revoked}
         '403': {description: Administrator required or managed enrollment disabled}
         '404': {description: Agent not found}
+  /api/v1/agents/{name}/enrollment:
+    post:
+      operationId: reissueAgentEnrollment
+      description: >-
+        Open a new one-time enrollment code for a registered agent, valid for one hour, to reinstall
+        it or recover a lost credential. The current credential works until the code is used.
+        Administrators only.
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: name, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [codeHash]
+              properties:
+                codeHash: {type: string, pattern: '^[a-fA-F0-9]{64}$'}
+      responses:
+        '204': {description: Code opened}
+        '403': {description: Administrator required or managed enrollment disabled}
+        '404': {description: Agent not found}
+        '409': {description: Code hash already in use}
+        '422': {description: Invalid code hash}
+  /api/v1/agents/{name}/labels:
+    put:
+      operationId: setAgentLabels
+      description: Replace a managed agent's labels. Administrators only.
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: name, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [labels]
+              properties:
+                labels: {$ref: '#/components/schemas/AgentLabels'}
+      responses:
+        '204': {description: Saved}
+        '403': {description: Administrator required or managed enrollment disabled}
+        '404': {description: Agent not found}
+        '422': {description: Invalid labels}
+  /api/v1/agents/{name}/runs/{id}/cancel:
+    post:
+      operationId: cancelAgentRun
+      description: >-
+        Stop a run. A queued run ends at once; the agent stops a running one within a few seconds,
+        when it next reports progress. Administrators only.
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: name, required: true, schema: {type: string}}
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Cancelled or cancellation requested}
+        '403': {description: Administrator required}
+        '404': {description: No such unfinished run}
   /api/v1/agents/{name}/runs:
     get:
       operationId: listAgentRuns
@@ -1495,10 +1555,12 @@ components:
         checksums: {type: boolean}
     AgentStatus:
       type: object
-      required: [name, tasks, online, lastSeen, platform, architecture, version, commands]
+      required: [name, tasks, labels, online, lastSeen, platform, architecture, version, commands, enrolling]
       properties:
         name: {type: string}
         tasks: {type: array, items: {type: string}}
+        labels: {type: array, items: {type: string}}
+        enrolling: {type: boolean, description: An unused one-time enrollment code is open}
         online: {type: boolean}
         lastSeen: {type: [string, 'null'], format: date-time}
         platform: {type: string, enum: [windows, linux, darwin, '']}
@@ -1512,19 +1574,31 @@ components:
         id: {type: string, format: uuid}
         task: {type: string}
         command: {type: string}
+        label: {type: string, description: The label a workflow step targeted, if any}
         workflow: {type: boolean, description: Requested by a workflow step rather than the Agents page}
-        state: {type: string, enum: [queued, running, succeeded, failed, timed_out, rejected, not_claimed, unknown]}
+        requestedBy: {type: string, description: Name or email of the administrator who ran the command}
+        state: {type: string, enum: [queued, running, cancelling, succeeded, failed, timed_out, rejected, cancelled, not_claimed, unknown]}
         exitCode: {type: [integer, 'null']}
-        output: {type: string, description: End of the combined standard output and error, at most 16 KiB}
+        output: {type: string, description: 'End of the combined standard output and error, at most 16 KiB; updated every few seconds while running'}
         requestedAt: {type: string, format: date-time}
         startedAt: {type: [string, 'null'], format: date-time}
         finishedAt: {type: [string, 'null'], format: date-time}
+    AgentLabels:
+      type: array
+      maxItems: 16
+      uniqueItems: true
+      items: {type: string, pattern: '^[a-z][a-z0-9-]{0,62}$'}
     AgentRegistration:
       type: object
-      required: [name, tokenHash, tasks]
+      description: >-
+        Give codeHash for a one-time enrollment code the install script exchanges for a credential
+        within an hour, tokenHash for a credential in a connection file, or both.
+      required: [name, tasks]
       properties:
         name: {type: string, pattern: '^[a-z][a-z0-9-]{0,62}$'}
         tokenHash: {type: string, pattern: '^[a-fA-F0-9]{64}$'}
+        codeHash: {type: string, pattern: '^[a-fA-F0-9]{64}$'}
+        labels: {$ref: '#/components/schemas/AgentLabels'}
         tasks:
           type: array
           minItems: 1

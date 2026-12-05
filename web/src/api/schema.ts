@@ -851,6 +851,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/{name}/enrollment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Open a new one-time enrollment code for a registered agent, valid for one hour, to reinstall it or recover a lost credential. The current credential works until the code is used. Administrators only. */
+        post: operations["reissueAgentEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{name}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Replace a managed agent's labels. Administrators only. */
+        put: operations["setAgentLabels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{name}/runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Stop a run. A queued run ends at once; the agent stops a running one within a few seconds, when it next reports progress. Administrators only. */
+        post: operations["cancelAgentRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents/{name}/runs": {
         parameters: {
             query?: never;
@@ -1430,6 +1481,9 @@ export interface components {
         AgentStatus: {
             name: string;
             tasks: string[];
+            labels: string[];
+            /** @description An unused one-time enrollment code is open */
+            enrolling: boolean;
             online: boolean;
             /** Format: date-time */
             lastSeen: string | null;
@@ -1447,12 +1501,16 @@ export interface components {
             id: string;
             task?: string;
             command?: string;
+            /** @description The label a workflow step targeted */
+            label?: string;
             /** @description Requested by a workflow step rather than the Agents page */
             workflow: boolean;
+            /** @description Name or email of the administrator who ran the command */
+            requestedBy?: string;
             /** @enum {string} */
-            state: "queued" | "running" | "succeeded" | "failed" | "timed_out" | "rejected" | "not_claimed" | "unknown";
+            state: "queued" | "running" | "cancelling" | "succeeded" | "failed" | "timed_out" | "rejected" | "cancelled" | "not_claimed" | "unknown";
             exitCode: number | null;
-            /** @description End of the combined standard output and error */
+            /** @description End of the combined standard output and error, at most 16 KiB; updated every few seconds while running */
             output: string;
             /** Format: date-time */
             requestedAt: string;
@@ -1461,9 +1519,13 @@ export interface components {
             /** Format: date-time */
             finishedAt: string | null;
         };
+        AgentLabels: string[];
+        /** @description Give codeHash for a one-time enrollment code the install script exchanges for a credential within an hour, tokenHash for a credential in a connection file, or both. */
         AgentRegistration: {
             name: string;
-            tokenHash: string;
+            tokenHash?: string;
+            codeHash?: string;
+            labels?: components["schemas"]["AgentLabels"];
             tasks: string[];
         };
         SystemHealth: {
@@ -3404,6 +3466,142 @@ export interface operations {
                 content?: never;
             };
             /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reissueAgentEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    codeHash: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Code opened */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required or managed enrollment disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Code hash already in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid code hash */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setAgentLabels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    labels: components["schemas"]["AgentLabels"];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required or managed enrollment disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid labels */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancelAgentRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cancelled or cancellation requested */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such unfinished run */
             404: {
                 headers: {
                     [name: string]: unknown;

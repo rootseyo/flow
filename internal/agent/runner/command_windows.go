@@ -32,10 +32,8 @@ func shellProcess(command, dir string) process {
 	}
 }
 
-func runCommand(ctx context.Context, p process) (int32, string) {
-	var output tail
-	code := start(ctx, p, &output)
-	return code, output.String()
+func runCommand(ctx context.Context, p process, output *tail) int32 {
+	return start(ctx, p, output)
 }
 
 func start(ctx context.Context, p process, output *tail) int32 {

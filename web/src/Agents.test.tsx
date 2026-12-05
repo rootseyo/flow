@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://flow.example/"}
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Agents } from "./Agents";
 import i18n from "./locale";
 
@@ -12,7 +12,9 @@ afterEach(() => {
 
 const admin = { role: "Administrator", workspace: "Demo", workspaceId: "demo" } as never;
 
-function setUp(register: (body: { name: string; tokenHash: string }) => Response) {
+type Registration = { name: string; tokenHash: string; codeHash: string; tasks: string[]; labels: string[] };
+
+function setUp(register: (body: Registration) => Response) {
   let copied = "";
   vi.stubGlobal("navigator", {
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)",
@@ -26,9 +28,14 @@ function setUp(register: (body: { name: string; tokenHash: string }) => Response
   return () => copied;
 }
 
-test("the install command shows its token and register and copy copies exactly that", async () => {
+const hash = async (value: string) => {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
+test("the install command shows its one-time code and register and copy copies exactly that", async () => {
   await i18n.changeLanguage("en");
-  let registration: { name: string; tokenHash: string } | undefined;
+  let registration: Registration | undefined;
   const copied = setUp((body) => {
     registration = body;
     return new Response(null, { status: 204 });
@@ -37,18 +44,20 @@ test("the install command shows its token and register and copy copies exactly t
   // The browser's operating system is preselected.
   expect((await screen.findByRole("radio", { name: /macOS/ }) as HTMLInputElement).checked).toBe(true);
   fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "Mac Agent" } });
+  fireEvent.change(screen.getByLabelText("Labels"), { target: { value: "Mac, build" } });
   const preview = screen.getByLabelText("Install command preview").textContent ?? "";
-  const token = /--token ([0-9a-f]{64}) /.exec(preview)?.[1];
-  expect(preview).toBe(`curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-agent --token ${token} --allow-commands`);
+  const code = /--code ([0-9a-f]{64}) /.exec(preview)?.[1] ?? "";
+  expect(preview).toBe(`curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-agent --code ${code} --allow-commands`);
 
   fireEvent.click(screen.getByRole("button", { name: "Register and copy" }));
   await screen.findByRole("status");
   expect(copied()).toBe(preview);
   expect(screen.getByLabelText("Install command").textContent).toBe(preview);
-  // The server received only the hash of the token.
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
-  const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  expect(registration).toEqual({ name: "mac-agent", tokenHash: hash, tasks: ["version-check"] });
+  // The server received only hashes: of the code, and of a separate
+  // credential for a connection file.
+  expect(registration).toMatchObject({ name: "mac-agent", codeHash: await hash(code), tasks: ["version-check"], labels: ["mac", "build"] });
+  expect(registration?.tokenHash).toMatch(/^[0-9a-f]{64}$/);
+  expect(registration?.tokenHash).not.toBe(registration?.codeHash);
 });
 
 test("a failed registration is reported next to the button", async () => {
@@ -58,4 +67,34 @@ test("a failed registration is reported next to the button", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Register and copy" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/already in use.*not registered/);
   expect(screen.queryByLabelText("Install command")).toBeNull();
+});
+
+test("an administrator opens a new install command for a registered agent", async () => {
+  await i18n.changeLanguage("en");
+  const calls: [string, string, string][] = [];
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", clipboard: { writeText: vi.fn() } });
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method && init.method !== "GET") {
+      calls.push([init.method, url, String(init.body)]);
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ mode: "managed", checksums: true, downloads: [], items: [
+      { name: "win-01", online: false, commands: true, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "windows", architecture: "amd64", tasks: ["version-check"], labels: ["gpu"], enrolling: false },
+    ] });
+  }));
+  render(<Agents lang="en" identity={admin} back={() => {}} />);
+  expect(await screen.findByText("gpu")).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "New install command for win-01" }));
+  const command = (await screen.findByLabelText("Install command")).textContent ?? "";
+  const code = /-Code ([0-9a-f]{64}) /.exec(command)?.[1] ?? "";
+  expect(command).toBe(`& ([scriptblock]::Create((irm https://flow.example/api/agent/v1/install.ps1))) -Url https://flow.example -Name win-01 -Code ${code} -AllowCommands`);
+  expect(calls[0]).toEqual(["POST", "/api/v1/agents/win-01/enrollment", JSON.stringify({ codeHash: await hash(code) })]);
+  // No connection file: the browser holds no credential for this agent.
+  expect(screen.queryByRole("button", { name: /connection file/ })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit labels of win-01" }));
+  fireEvent.change(screen.getByLabelText("Labels"), { target: { value: "gpu, Windows" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls[1]).toEqual(["PUT", "/api/v1/agents/win-01/labels", JSON.stringify({ labels: ["gpu", "windows"] })]));
 });
