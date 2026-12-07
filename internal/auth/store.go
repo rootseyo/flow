@@ -71,30 +71,40 @@ const SessionLifetime = 12 * time.Hour
 
 func tokenDigest(token string) []byte { sum := sha256.Sum256([]byte(token)); return sum[:] }
 func (s *Store) Login(ctx context.Context, email, password string) (string, error) {
+	user, workspace, err := s.Authenticate(ctx, email, password)
+	if err != nil {
+		return "", err
+	}
+	return s.StartSession(ctx, dbsql.New(s.DB), user, workspace)
+}
+
+// Authenticate checks a password sign-in without starting a session and
+// returns the account and its workspace.
+func (s *Store) Authenticate(ctx context.Context, email, password string) (string, string, error) {
 	queries := dbsql.New(s.DB)
 	account, err := queries.FindLogin(ctx, strings.ToLower(email))
 	if errors.Is(err, pgx.ErrNoRows) {
 		Verify(password, s.dummyHash)
-		return "", ErrDenied
+		return "", "", ErrDenied
 	}
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if !Verify(password, account.PasswordHash) {
-		return "", ErrDenied
+		return "", "", ErrDenied
 	}
 	switch {
 	case account.Disabled:
-		return "", ErrDisabled
+		return "", "", ErrDisabled
 	case !account.Verified:
-		return "", ErrUnverified
+		return "", "", ErrUnverified
 	case account.WorkspaceID == "":
 		// A verified account that left or was removed from its last workspace.
-		return "", NoWorkspace{UserID: account.ID}
+		return "", "", NoWorkspace{UserID: account.ID}
 	case account.Suspended:
-		return "", ErrSuspended
+		return "", "", ErrSuspended
 	}
-	return s.StartSession(ctx, queries, account.ID, account.WorkspaceID)
+	return account.ID, account.WorkspaceID, nil
 }
 
 // StartSession issues a session token for a member of workspace.

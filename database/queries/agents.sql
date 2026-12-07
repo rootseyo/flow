@@ -1,12 +1,13 @@
 -- name: EnqueueAgentJob :exec
-INSERT INTO agent_jobs (workspace_id, execution_id, node_id, agent, label, task, command, credential_digest)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO agent_jobs (workspace_id, execution_id, node_id, agent, label, task, command, credential_digest, approval)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (execution_id, node_id) DO NOTHING;
 
--- name: EnqueueAgentCommand :one
-INSERT INTO agent_jobs (workspace_id, agent, command, credential_digest, requested_by)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id;
+-- name: EnqueueAgentCommand :execrows
+-- The ID comes from the signed approval, so a run can be approved only once.
+INSERT INTO agent_jobs (id, workspace_id, agent, command, credential_digest, requested_by, approval)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (id) DO NOTHING;
 
 -- name: PruneAgentCommands :exec
 DELETE FROM agent_jobs WHERE id IN (
@@ -73,7 +74,7 @@ WHERE id = (
       )
     ORDER BY job.requested_at, job.id LIMIT 1
     FOR UPDATE OF job SKIP LOCKED
-) AND expires_at > clock_timestamp() RETURNING id, task, command, lease;
+) AND expires_at > clock_timestamp() RETURNING id, task, command, lease, approval, label;
 
 -- name: CompleteAgentJob :execrows
 UPDATE agent_jobs job SET result = sqlc.arg(result), output = sqlc.narg(output),
@@ -102,8 +103,10 @@ WHERE workspace_id = $1 AND name = $2;
 UPDATE agent_registrations SET labels = $3 WHERE workspace_id = $1 AND name = $2;
 
 -- name: EnrollAgent :one
--- Exchanges an unexpired enrollment code, once, for a new credential.
-UPDATE agent_registrations a SET digest = sqlc.arg(digest), enrollment_digest = NULL, enrollment_expires_at = NULL
+-- Exchanges an unexpired enrollment code, once, for the agent's public key
+-- (digest is its SHA-256 key ID).
+UPDATE agent_registrations a SET digest = sqlc.arg(digest), public_key = sqlc.arg(public_key),
+    enrollment_digest = NULL, enrollment_expires_at = NULL
 FROM workspaces w
 WHERE w.id = a.workspace_id AND w.suspended_at IS NULL
   AND a.enrollment_digest = sqlc.arg(enrollment_digest) AND a.name = sqlc.arg(name)
@@ -128,7 +131,7 @@ DELETE FROM agent_registrations WHERE workspace_id = $1 AND name = $2;
 SELECT digest, tasks, labels FROM agent_registrations WHERE workspace_id = $1 AND name = $2;
 
 -- name: AuthenticateAgent :one
-SELECT a.workspace_id, a.tasks, a.labels FROM agent_registrations a
+SELECT a.workspace_id, a.tasks, a.labels, a.public_key FROM agent_registrations a
 JOIN workspaces w ON w.id = a.workspace_id
 WHERE a.digest = $1 AND a.name = $2 AND w.suspended_at IS NULL
 FOR SHARE OF a;
@@ -162,3 +165,25 @@ FROM agent_presence WHERE workspace_id = $1 AND name = $2 AND digest = $3;
 
 -- name: DeleteAgentPresence :exec
 DELETE FROM agent_presence WHERE workspace_id = $1 AND name = $2;
+
+-- name: UseAgentNonce :execrows
+INSERT INTO agent_nonces (digest, nonce, expires_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+
+-- name: PruneAgentNonces :exec
+DELETE FROM agent_nonces WHERE expires_at < clock_timestamp();
+
+-- name: ListAgentSigners :many
+SELECT s.id, s.name, s.credential_id, s.public_key, s.created_at, s.user_id,
+       COALESCE(NULLIF(u.name, ''), u.email, '')::text AS owner
+FROM agent_signers s LEFT JOIN users u ON u.id = s.user_id
+WHERE s.workspace_id = $1 ORDER BY s.created_at, s.id;
+
+-- name: AddAgentSigner :one
+INSERT INTO agent_signers (workspace_id, user_id, name, credential_id, public_key)
+SELECT sqlc.arg(workspace_id)::uuid, sqlc.arg(user_id), sqlc.arg(name), sqlc.arg(credential_id), sqlc.arg(public_key)
+WHERE (SELECT count(*) FROM agent_signers WHERE workspace_id = sqlc.arg(workspace_id)) < 20
+ON CONFLICT DO NOTHING
+RETURNING id;
+
+-- name: DeleteAgentSigner :execrows
+DELETE FROM agent_signers WHERE workspace_id = $1 AND id = $2;

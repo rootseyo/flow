@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent"
+	"github.com/BrightNetworks-kr/B-Flow/internal/agent/approval"
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent/install"
 	"github.com/go-chi/chi/v5"
 )
@@ -166,18 +167,57 @@ func (a *api) registerAgents(r chi.Router) {
 				return
 			}
 			var in struct {
-				Command string `json:"command"`
+				Approval approval.Approval `json:"approval"`
 			}
 			if !readBody(w, r, &in) {
 				return
 			}
 			who := actor(r)
-			id, err := master.RunCommand(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "name"), in.Command)
+			// The browser signed for the origin it is on; agents check the
+			// approval against their own master URL.
+			id, err := master.RunCommand(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "name"), "https://"+r.Host, in.Approval)
 			if err != nil {
 				a.agentMutation(w, r, err)
 				return
 			}
 			respond(w, 202, map[string]string{"id": id})
+		})
+		r.Get("/api/v1/agents/signers", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				respond(w, 200, map[string]any{"items": []agent.Signer{}})
+				return
+			}
+			who := actor(r)
+			items, err := master.Signers(r.Context(), who.WorkspaceID, who.UserID)
+			if err != nil {
+				internal(w, r, err)
+				return
+			}
+			respond(w, 200, map[string]any{"items": items})
+		})
+		r.Post("/api/v1/agents/signers", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 403, "agent_enrollment_disabled")
+				return
+			}
+			var in struct {
+				Name         string `json:"name"`
+				CredentialID string `json:"credentialId"`
+				PublicKey    string `json:"publicKey"`
+			}
+			if !readBody(w, r, &in) {
+				return
+			}
+			who := actor(r)
+			a.agentMutation(w, r, master.AddSigner(r.Context(), who.WorkspaceID, who.UserID, in.Name, in.CredentialID, in.PublicKey))
+		})
+		r.Delete("/api/v1/agents/signers/{id}", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 404, "agent_not_found")
+				return
+			}
+			who := actor(r)
+			a.agentMutation(w, r, master.RemoveSigner(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "id")))
 		})
 		r.Delete("/api/v1/agents/{name}", func(w http.ResponseWriter, r *http.Request) {
 			if master == nil {
@@ -251,6 +291,10 @@ func (a *api) agentMutation(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, 404, "agent_not_found")
 	case errors.Is(err, agent.ErrCommandsUnavailable):
 		problem(w, 409, "agent_commands_unavailable")
+	case errors.Is(err, agent.ErrApproval):
+		problem(w, 422, "agent_approval_invalid")
+	case errors.Is(err, agent.ErrApprovalUsed):
+		problem(w, 409, "agent_approval_used")
 	default:
 		internal(w, r, err)
 	}

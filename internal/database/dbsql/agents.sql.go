@@ -11,6 +11,35 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addAgentSigner = `-- name: AddAgentSigner :one
+INSERT INTO agent_signers (workspace_id, user_id, name, credential_id, public_key)
+SELECT $1::uuid, $2, $3, $4, $5
+WHERE (SELECT count(*) FROM agent_signers WHERE workspace_id = $1) < 20
+ON CONFLICT DO NOTHING
+RETURNING id
+`
+
+type AddAgentSignerParams struct {
+	WorkspaceID  string
+	UserID       pgtype.UUID
+	Name         string
+	CredentialID []byte
+	PublicKey    []byte
+}
+
+func (q *Queries) AddAgentSigner(ctx context.Context, arg AddAgentSignerParams) (string, error) {
+	row := q.db.QueryRow(ctx, addAgentSigner,
+		arg.WorkspaceID,
+		arg.UserID,
+		arg.Name,
+		arg.CredentialID,
+		arg.PublicKey,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const agentCommandPresence = `-- name: AgentCommandPresence :one
 SELECT commands, last_seen > clock_timestamp() - interval '45 seconds' AS online
 FROM agent_presence WHERE workspace_id = $1 AND name = $2 AND digest = $3
@@ -85,7 +114,7 @@ func (q *Queries) AuditAgent(ctx context.Context, arg AuditAgentParams) error {
 }
 
 const authenticateAgent = `-- name: AuthenticateAgent :one
-SELECT a.workspace_id, a.tasks, a.labels FROM agent_registrations a
+SELECT a.workspace_id, a.tasks, a.labels, a.public_key FROM agent_registrations a
 JOIN workspaces w ON w.id = a.workspace_id
 WHERE a.digest = $1 AND a.name = $2 AND w.suspended_at IS NULL
 FOR SHARE OF a
@@ -100,12 +129,18 @@ type AuthenticateAgentRow struct {
 	WorkspaceID string
 	Tasks       []string
 	Labels      []string
+	PublicKey   []byte
 }
 
 func (q *Queries) AuthenticateAgent(ctx context.Context, arg AuthenticateAgentParams) (AuthenticateAgentRow, error) {
 	row := q.db.QueryRow(ctx, authenticateAgent, arg.Digest, arg.Name)
 	var i AuthenticateAgentRow
-	err := row.Scan(&i.WorkspaceID, &i.Tasks, &i.Labels)
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.Tasks,
+		&i.Labels,
+		&i.PublicKey,
+	)
 	return i, err
 }
 
@@ -159,7 +194,7 @@ WHERE id = (
       )
     ORDER BY job.requested_at, job.id LIMIT 1
     FOR UPDATE OF job SKIP LOCKED
-) AND expires_at > clock_timestamp() RETURNING id, task, command, lease
+) AND expires_at > clock_timestamp() RETURNING id, task, command, lease, approval, label
 `
 
 type ClaimAgentJobParams struct {
@@ -172,10 +207,12 @@ type ClaimAgentJobParams struct {
 }
 
 type ClaimAgentJobRow struct {
-	ID      string
-	Task    pgtype.Text
-	Command pgtype.Text
-	Lease   pgtype.UUID
+	ID       string
+	Task     pgtype.Text
+	Command  pgtype.Text
+	Lease    pgtype.UUID
+	Approval []byte
+	Label    pgtype.Text
 }
 
 // A job names one agent, bound to its credential, or a label that any agent
@@ -195,6 +232,8 @@ func (q *Queries) ClaimAgentJob(ctx context.Context, arg ClaimAgentJobParams) (C
 		&i.Task,
 		&i.Command,
 		&i.Lease,
+		&i.Approval,
+		&i.Label,
 	)
 	return i, err
 }
@@ -267,36 +306,59 @@ func (q *Queries) DeleteAgentPresence(ctx context.Context, arg DeleteAgentPresen
 	return err
 }
 
-const enqueueAgentCommand = `-- name: EnqueueAgentCommand :one
-INSERT INTO agent_jobs (workspace_id, agent, command, credential_digest, requested_by)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id
+const deleteAgentSigner = `-- name: DeleteAgentSigner :execrows
+DELETE FROM agent_signers WHERE workspace_id = $1 AND id = $2
+`
+
+type DeleteAgentSignerParams struct {
+	WorkspaceID string
+	ID          string
+}
+
+func (q *Queries) DeleteAgentSigner(ctx context.Context, arg DeleteAgentSignerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAgentSigner, arg.WorkspaceID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const enqueueAgentCommand = `-- name: EnqueueAgentCommand :execrows
+INSERT INTO agent_jobs (id, workspace_id, agent, command, credential_digest, requested_by, approval)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (id) DO NOTHING
 `
 
 type EnqueueAgentCommandParams struct {
+	ID               string
 	WorkspaceID      string
 	Agent            pgtype.Text
 	Command          pgtype.Text
 	CredentialDigest []byte
 	RequestedBy      pgtype.UUID
+	Approval         []byte
 }
 
-func (q *Queries) EnqueueAgentCommand(ctx context.Context, arg EnqueueAgentCommandParams) (string, error) {
-	row := q.db.QueryRow(ctx, enqueueAgentCommand,
+// The ID comes from the signed approval, so a run can be approved only once.
+func (q *Queries) EnqueueAgentCommand(ctx context.Context, arg EnqueueAgentCommandParams) (int64, error) {
+	result, err := q.db.Exec(ctx, enqueueAgentCommand,
+		arg.ID,
 		arg.WorkspaceID,
 		arg.Agent,
 		arg.Command,
 		arg.CredentialDigest,
 		arg.RequestedBy,
+		arg.Approval,
 	)
-	var id string
-	err := row.Scan(&id)
-	return id, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const enqueueAgentJob = `-- name: EnqueueAgentJob :exec
-INSERT INTO agent_jobs (workspace_id, execution_id, node_id, agent, label, task, command, credential_digest)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO agent_jobs (workspace_id, execution_id, node_id, agent, label, task, command, credential_digest, approval)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (execution_id, node_id) DO NOTHING
 `
 
@@ -309,6 +371,7 @@ type EnqueueAgentJobParams struct {
 	Task             pgtype.Text
 	Command          pgtype.Text
 	CredentialDigest []byte
+	Approval         []byte
 }
 
 func (q *Queries) EnqueueAgentJob(ctx context.Context, arg EnqueueAgentJobParams) error {
@@ -321,28 +384,37 @@ func (q *Queries) EnqueueAgentJob(ctx context.Context, arg EnqueueAgentJobParams
 		arg.Task,
 		arg.Command,
 		arg.CredentialDigest,
+		arg.Approval,
 	)
 	return err
 }
 
 const enrollAgent = `-- name: EnrollAgent :one
-UPDATE agent_registrations a SET digest = $1, enrollment_digest = NULL, enrollment_expires_at = NULL
+UPDATE agent_registrations a SET digest = $1, public_key = $2,
+    enrollment_digest = NULL, enrollment_expires_at = NULL
 FROM workspaces w
 WHERE w.id = a.workspace_id AND w.suspended_at IS NULL
-  AND a.enrollment_digest = $2 AND a.name = $3
+  AND a.enrollment_digest = $3 AND a.name = $4
   AND a.enrollment_expires_at > clock_timestamp()
 RETURNING a.workspace_id
 `
 
 type EnrollAgentParams struct {
 	Digest           []byte
+	PublicKey        []byte
 	EnrollmentDigest []byte
 	Name             string
 }
 
-// Exchanges an unexpired enrollment code, once, for a new credential.
+// Exchanges an unexpired enrollment code, once, for the agent's public key
+// (digest is its SHA-256 key ID).
 func (q *Queries) EnrollAgent(ctx context.Context, arg EnrollAgentParams) (string, error) {
-	row := q.db.QueryRow(ctx, enrollAgent, arg.Digest, arg.EnrollmentDigest, arg.Name)
+	row := q.db.QueryRow(ctx, enrollAgent,
+		arg.Digest,
+		arg.PublicKey,
+		arg.EnrollmentDigest,
+		arg.Name,
+	)
 	var workspace_id string
 	err := row.Scan(&workspace_id)
 	return workspace_id, err
@@ -480,6 +552,51 @@ func (q *Queries) ListAgentRuns(ctx context.Context, arg ListAgentRunsParams) ([
 	return items, nil
 }
 
+const listAgentSigners = `-- name: ListAgentSigners :many
+SELECT s.id, s.name, s.credential_id, s.public_key, s.created_at, s.user_id,
+       COALESCE(NULLIF(u.name, ''), u.email, '')::text AS owner
+FROM agent_signers s LEFT JOIN users u ON u.id = s.user_id
+WHERE s.workspace_id = $1 ORDER BY s.created_at, s.id
+`
+
+type ListAgentSignersRow struct {
+	ID           string
+	Name         string
+	CredentialID []byte
+	PublicKey    []byte
+	CreatedAt    pgtype.Timestamptz
+	UserID       pgtype.UUID
+	Owner        string
+}
+
+func (q *Queries) ListAgentSigners(ctx context.Context, workspaceID string) ([]ListAgentSignersRow, error) {
+	rows, err := q.db.Query(ctx, listAgentSigners, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentSignersRow
+	for rows.Next() {
+		var i ListAgentSignersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CredentialID,
+			&i.PublicKey,
+			&i.CreatedAt,
+			&i.UserID,
+			&i.Owner,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRegisteredAgents = `-- name: ListRegisteredAgents :many
 SELECT name, digest, tasks, labels, created_at,
        COALESCE(enrollment_expires_at > clock_timestamp(), false)::boolean AS enrollment_open
@@ -546,6 +663,15 @@ type PruneAgentCommandsParams struct {
 
 func (q *Queries) PruneAgentCommands(ctx context.Context, arg PruneAgentCommandsParams) error {
 	_, err := q.db.Exec(ctx, pruneAgentCommands, arg.WorkspaceID, arg.Agent)
+	return err
+}
+
+const pruneAgentNonces = `-- name: PruneAgentNonces :exec
+DELETE FROM agent_nonces WHERE expires_at < clock_timestamp()
+`
+
+func (q *Queries) PruneAgentNonces(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, pruneAgentNonces)
 	return err
 }
 
@@ -728,4 +854,22 @@ func (q *Queries) TouchAgentPresence(ctx context.Context, arg TouchAgentPresence
 		arg.Version,
 	)
 	return err
+}
+
+const useAgentNonce = `-- name: UseAgentNonce :execrows
+INSERT INTO agent_nonces (digest, nonce, expires_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+`
+
+type UseAgentNonceParams struct {
+	Digest    []byte
+	Nonce     []byte
+	ExpiresAt pgtype.Timestamptz
+}
+
+func (q *Queries) UseAgentNonce(ctx context.Context, arg UseAgentNonceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useAgentNonce, arg.Digest, arg.Nonce, arg.ExpiresAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

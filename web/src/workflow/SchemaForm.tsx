@@ -6,6 +6,7 @@ export type JSONSchema = {
   type?: string;
   enum?: unknown[];
   properties?: Record<string, JSONSchema>;
+  "x-hidden"?: boolean;
   required?: string[];
   minimum?: number;
   maximum?: number;
@@ -92,6 +93,8 @@ export function SchemaForm({
     <>
       {properties.map(([name, raw]) => {
         const property = resolve(root, raw);
+        // Values the editor manages itself, such as a command approval.
+        if (property["x-hidden"]) return null;
         const id = `${prefix}-${name}`;
         const label = t(`field_${name}`, { defaultValue: name });
         const help = t(`field_${name}_help`, { defaultValue: "" });

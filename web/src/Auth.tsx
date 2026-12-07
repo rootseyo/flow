@@ -5,7 +5,7 @@ import { ApiError, request } from "./api/client";
 import type { components } from "./api/schema";
 
 type Options = components["schemas"]["AuthOptions"];
-type Mode = "signin" | "signup" | "forgot" | "reset" | "sent";
+type Mode = "signin" | "signup" | "forgot" | "reset" | "sent" | "code";
 
 function code(e: unknown) {
   const reason = e instanceof ApiError ? e.message : "failed";
@@ -33,6 +33,10 @@ export function Auth({
   const [notice, setNotice] = useState("");
   const [unverified, setUnverified] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The second sign-in step: the challenge from the server and the code the
+  // user received by email.
+  const [challenge, setChallenge] = useState("");
+  const [loginCode, setLoginCode] = useState("");
 
   useEffect(() => {
     // Links from emails and the Google callback carry one-time parameters;
@@ -82,8 +86,28 @@ export function Auth({
     e.preventDefault();
     void run(async () => {
       if (mode === "signin") {
-        await request("auth/login", "POST", { email, password });
+        const started = await request<{ challenge?: string } | undefined>("auth/login", "POST", { email, password });
+        if (started?.challenge) {
+          setChallenge(started.challenge);
+          setLoginCode("");
+          setMode("code");
+          setNotice("login_code_sent");
+          return;
+        }
         setPassword("");
+        await onSignedIn();
+      } else if (mode === "code") {
+        try {
+          await request("auth/login/code", "POST", { challenge, code: loginCode });
+        } catch (e) {
+          if (e instanceof ApiError && e.message === "login_code_expired") {
+            setChallenge("");
+            setMode("signin");
+          }
+          throw e;
+        }
+        setPassword("");
+        setChallenge("");
         await onSignedIn();
       } else if (mode === "signup") {
         await request("auth/signup", "POST", {
@@ -124,6 +148,7 @@ export function Auth({
     forgot: "forgot_title",
     reset: "reset_title",
     sent: "sent_title",
+    code: "login_code_title",
   }[mode];
   const policies = (
     <span>
@@ -180,6 +205,48 @@ export function Auth({
           <button className="secondary" onClick={() => go("signin")}>
             {t("back_to_signin")}
           </button>
+        ) : mode === "code" ? (
+          <form onSubmit={submit}>
+            <label>
+              {t("login_code")}
+              <input
+                className="loginCode"
+                required
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                autoFocus
+                value={loginCode}
+                onChange={(e) => setLoginCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              />
+            </label>
+            <small className="hint">{t("login_code_help", { email })}</small>
+            <div className="actions">
+              <button className="primary" disabled={busy || loginCode.length !== 6}>
+                {t(busy ? "working" : "login_code_verify")}
+                {busy ? <LoaderCircle size={16} /> : <ArrowRight size={16} />}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const started = await request<{ challenge?: string }>("auth/login", "POST", { email, password });
+                    if (started?.challenge) setChallenge(started.challenge);
+                    setLoginCode("");
+                    setNotice("login_code_resent");
+                  })
+                }
+              >
+                {t("login_code_resend")}
+              </button>
+              <button type="button" className="quiet" onClick={() => go("signin")}>
+                {t("back_to_signin")}
+              </button>
+            </div>
+          </form>
         ) : (
           <form onSubmit={submit}>
             {mode === "signup" && (

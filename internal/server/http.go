@@ -17,6 +17,7 @@ import (
 
 	"github.com/BrightNetworks-kr/B-Flow/internal/accounts"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
+	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
@@ -101,6 +102,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	r := Health(store.DB)
 	a.registerAgents(r)
 	r.Post("/api/v1/auth/login", a.login)
+	r.Post("/api/v1/auth/login/code", a.loginCode)
 	r.Get("/api/v1/auth/me", a.me)
 	r.Post("/api/v1/auth/logout", a.logout)
 	a.registerAccounts(r)
@@ -230,6 +232,37 @@ const cookieName = "brightflow_session"
 func (a *api) cookie(value string, age int) *http.Cookie {
 	return &http.Cookie{Name: cookieName, Value: value, Path: "/", HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode, MaxAge: age}
 }
+// loginCode finishes a password sign-in with the emailed code.
+func (a *api) loginCode(w http.ResponseWriter, r *http.Request) {
+	var input struct{ Challenge, Code string }
+	if !readBody(w, r, &input) {
+		return
+	}
+	if a.accounts == nil || len(input.Challenge) > 128 {
+		problem(w, 401, "login_code_expired")
+		return
+	}
+	// No per-client limit: the challenge cannot be guessed and allows only
+	// five wrong codes.
+	token, err := a.accounts.VerifyLoginCode(r.Context(), input.Challenge, strings.TrimSpace(input.Code))
+	switch {
+	case errors.Is(err, accounts.ErrLoginCode):
+		problem(w, 401, "login_code_invalid")
+		return
+	case errors.Is(err, accounts.ErrLoginCodeExpired):
+		problem(w, 401, "login_code_expired")
+		return
+	case errors.Is(err, accounts.ErrSuspended):
+		problem(w, 403, "workspace_suspended")
+		return
+	case err != nil:
+		internal(w, r, err)
+		return
+	}
+	http.SetCookie(w, a.cookie(token, int(auth.SessionLifetime.Seconds())))
+	w.WriteHeader(204)
+}
+
 func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	var input struct{ Email, Password string }
 	if !readBody(w, r, &input) {
@@ -243,10 +276,12 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-a.hashes }()
-	token, err := a.store.Login(r.Context(), strings.TrimSpace(input.Email), input.Password)
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	user, workspace, err := a.store.Authenticate(r.Context(), email, input.Password)
 	var homeless auth.NoWorkspace
 	if errors.As(err, &homeless) && a.accounts != nil {
-		token, err = a.accounts.StartWithoutWorkspace(r.Context(), homeless.UserID)
+		// A verified account without a workspace gets one after signing in.
+		user, err = homeless.UserID, nil
 	}
 	switch {
 	case errors.Is(err, auth.ErrDenied):
@@ -258,11 +293,41 @@ func (a *api) login(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &homeless):
 		problem(w, 401, "invalid_credentials")
 		return
-	case errors.Is(err, auth.ErrSuspended), errors.Is(err, accounts.ErrSuspended):
+	case errors.Is(err, auth.ErrSuspended):
 		problem(w, 403, "workspace_suspended")
 		return
 	case errors.Is(err, auth.ErrUnverified):
 		problem(w, 403, "email_not_verified")
+		return
+	case err != nil:
+		internal(w, r, err)
+		return
+	}
+	if a.accounts != nil && a.accounts.LoginCodeRequired() {
+		// Second step: a code emailed to the account.
+		challenge, err := a.accounts.StartLoginCode(r.Context(), user, workspace, email)
+		switch {
+		case errors.Is(err, accounts.ErrLoginCodeLimit):
+			w.Header().Set("Retry-After", "900")
+			problem(w, 429, "login_code_limit")
+		case errors.Is(err, accounts.ErrMailUnavailable):
+			problem(w, 503, "mail_unavailable")
+		case err != nil:
+			internal(w, r, err)
+		default:
+			respond(w, 202, map[string]string{"verification": "email", "challenge": challenge})
+		}
+		return
+	}
+	var token string
+	if workspace == "" {
+		token, err = a.accounts.StartWithoutWorkspace(r.Context(), user)
+	} else {
+		token, err = a.store.StartSession(r.Context(), dbsql.New(a.store.DB), user, workspace)
+	}
+	switch {
+	case errors.Is(err, accounts.ErrSuspended):
+		problem(w, 403, "workspace_suspended")
 		return
 	case err != nil:
 		internal(w, r, err)

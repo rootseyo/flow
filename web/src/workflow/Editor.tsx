@@ -50,11 +50,13 @@ import {
   toLayout,
   uniqueId,
   type Branch,
+  type Definition,
   type Execution,
   type NodeType,
   type StepNode,
 } from "./model";
 import { ExecutionDetail } from "./ExecutionDetail";
+import { approve, workflowPayload } from "../passkey";
 import {
   SchemaForm,
   defaults,
@@ -340,12 +342,42 @@ export function Editor({
     });
   }
 
+  /**
+   * Agents run a workflow's fixed commands only with the publishing
+   * administrator's passkey approval, which covers every command step.
+   */
+  async function approveCommands(current: Definition): Promise<Definition> {
+    const commands = current.nodes.filter(
+      (n) => n.type === "agent.run" && typeof n.config.command === "string" && n.config.command !== "",
+    );
+    if (commands.length === 0) return current;
+    const signers = (await request<{ items: { credentialId: string; mine: boolean }[] }>("agents/signers")).items
+      .filter((signer) => signer.mine)
+      .map((signer) => signer.credentialId);
+    if (signers.length === 0) throw new ApiError("agent_signer_mine_required");
+    const steps = commands.map((n) => {
+      const agent = typeof n.config.agent === "string" ? n.config.agent : "";
+      const label = typeof n.config.label === "string" ? n.config.label : "";
+      return { ...(agent ? { agent } : { label }), command: n.config.command as string };
+    });
+    let signed;
+    try {
+      signed = await approve(workflowPayload(steps), signers);
+    } catch {
+      throw new ApiError("agent_approval_cancelled");
+    }
+    return {
+      ...current,
+      nodes: current.nodes.map((n) => (commands.includes(n) ? { ...n, config: { ...n.config, approval: signed } } : n)),
+    };
+  }
+
   function publish() {
     if (!draft) return;
     void run(async () => {
       const version = await request<Version>(base + "/versions", "POST", {
         baseVersion: draft.baseVersion,
-        definition: definition(),
+        definition: await approveCommands(definition()),
         layout: toLayout(nodes),
         draftRevision: draft.revision,
       });

@@ -27,6 +27,13 @@ type AgentJob struct {
 	FinishedAt        pgtype.Timestamptz
 	Label             pgtype.Text
 	CancelRequestedAt pgtype.Timestamptz
+	Approval          []byte
+}
+
+type AgentNonce struct {
+	Digest    []byte
+	Nonce     []byte
+	ExpiresAt pgtype.Timestamptz
 }
 
 type AgentPresence struct {
@@ -49,6 +56,17 @@ type AgentRegistration struct {
 	EnrollmentExpiresAt pgtype.Timestamptz
 	Labels              []string
 	CreatedAt           pgtype.Timestamptz
+	PublicKey           []byte
+}
+
+type AgentSigner struct {
+	ID           string
+	WorkspaceID  string
+	UserID       pgtype.UUID
+	Name         string
+	CredentialID []byte
+	PublicKey    []byte
+	CreatedAt    pgtype.Timestamptz
 }
 
 type ApiRequestMetric struct {
@@ -143,6 +161,16 @@ type EventDelivery struct {
 	ExecutionID pgtype.UUID
 	Suppressed  string
 	CreatedAt   pgtype.Timestamptz
+}
+
+type LoginCode struct {
+	ChallengeHash []byte
+	UserID        string
+	WorkspaceID   pgtype.UUID
+	CodeHash      []byte
+	Attempts      int32
+	CreatedAt     pgtype.Timestamptz
+	ExpiresAt     pgtype.Timestamptz
 }
 
 type NormalizedEvent struct {

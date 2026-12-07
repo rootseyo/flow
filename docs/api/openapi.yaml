@@ -29,10 +29,44 @@ paths:
                 email: {type: string, format: email}
                 password: {type: string, format: password}
       responses:
-        '204': {description: Session cookie issued}
+        '202':
+          description: >-
+            Password correct and email delivery configured: a six-digit code was
+            emailed. Finish with POST /api/v1/auth/login/code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verification, challenge]
+                properties:
+                  verification: {type: string, enum: [email]}
+                  challenge: {type: string, description: Identifies this sign-in attempt; not secret on its own}
+        '204': {description: Session cookie issued (no email delivery configured)}
         '401': {description: Invalid credentials}
         '403': {description: email_not_verified, account_disabled or workspace_suspended (after a correct password)}
-        '429': {description: Rate or concurrency limit (per client and per address)}
+        '429': {description: "Rate or concurrency limit (per client and per address), or login_code_limit: ten codes per account in 15 minutes"}
+        '503': {description: mail_unavailable}
+  /api/v1/auth/login/code:
+    post:
+      operationId: loginCode
+      description: >-
+        Second sign-in step. The code works for 10 minutes; five wrong codes end
+        the attempt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge, code]
+              properties:
+                challenge: {type: string, maxLength: 128}
+                code: {type: string, pattern: '^[0-9]{6}$'}
+      responses:
+        '204': {description: Session cookie issued}
+        '401': {description: login_code_invalid (try again) or login_code_expired (sign in again)}
+        '403': {description: workspace_suspended}
   /api/v1/auth/logout:
     post:
       operationId: logout
@@ -875,6 +909,51 @@ paths:
         '204': {description: Revoked}
         '403': {description: Administrator required or managed enrollment disabled}
         '404': {description: Agent not found}
+  /api/v1/agents/signers:
+    get:
+      operationId: listAgentSigners
+      description: Passkeys that may approve remote commands; install commands pin them on agents. Administrators only.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Signers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AgentSigner'}}
+    post:
+      operationId: addAgentSigner
+      description: Register the caller's passkey as a command signer. Administrators only.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, credentialId, publicKey]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 100}
+                credentialId: {type: string, description: Base64url WebAuthn credential ID}
+                publicKey: {type: string, description: 'Base64 SubjectPublicKeyInfo: P-256, Ed25519 or RSA'}
+      responses:
+        '204': {description: Added}
+        '409': {description: Already registered, or 20 signers reached}
+        '422': {description: Invalid key}
+  /api/v1/agents/signers/{id}:
+    delete:
+      operationId: removeAgentSigner
+      description: >-
+        Remove a signer from new install commands. Agents installed with it keep trusting it until reinstalled.
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Removed}
+        '404': {description: Not found}
   /api/v1/agents/{name}/enrollment:
     post:
       operationId: reissueAgentEnrollment
@@ -957,9 +1036,11 @@ paths:
     post:
       operationId: runAgentCommand
       description: >-
-        Queue a shell command for an online agent whose host operator allowed remote commands.
-        Linux and macOS agents run it with /bin/sh, Windows agents with Windows PowerShell.
-        Administrators only. Poll listAgentRuns for the result.
+        Queue a shell command an administrator approved with a passkey for an online agent whose host
+        operator allowed remote commands. The approval's payload names the run ID, the agent, the command
+        and an expiry of at most 15 minutes; the master and the agent both verify it, the agent against
+        the passkeys pinned at installation. Linux and macOS agents run it with /bin/sh, Windows agents
+        with Windows PowerShell. Administrators only. Poll listAgentRuns for the result.
       security: [{session: []}]
       parameters:
         - {in: path, name: name, required: true, schema: {type: string}}
@@ -969,9 +1050,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [command]
+              required: [approval]
               properties:
-                command: {type: string, minLength: 1, maxLength: 4096}
+                approval: {$ref: '#/components/schemas/AgentApproval'}
       responses:
         '202':
           description: Queued
@@ -984,8 +1065,8 @@ paths:
                   id: {type: string, format: uuid}
         '403': {description: Administrator required}
         '404': {description: Agent not found}
-        '409': {description: Agent offline or its host does not allow remote commands (agent_commands_unavailable)}
-        '422': {description: Invalid command}
+        '409': {description: Agent offline or its host does not allow remote commands (agent_commands_unavailable), or the approval was already used (agent_approval_used)}
+        '422': {description: Missing or invalid approval (agent_approval_invalid)}
   /api/v1/agents/downloads/{file}:
     get:
       operationId: downloadAgent
@@ -1583,6 +1664,27 @@ components:
         requestedAt: {type: string, format: date-time}
         startedAt: {type: [string, 'null'], format: date-time}
         finishedAt: {type: [string, 'null'], format: date-time}
+    AgentSigner:
+      type: object
+      required: [id, name, owner, mine, credentialId, publicKey, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        owner: {type: string}
+        mine: {type: boolean, description: The caller registered this passkey}
+        credentialId: {type: string}
+        publicKey: {type: string}
+        createdAt: {type: string, format: date-time}
+    AgentApproval:
+      type: object
+      description: A WebAuthn assertion whose challenge is the SHA-256 of payload.
+      required: [payload, credentialId, authenticatorData, clientDataJSON, signature]
+      properties:
+        payload: {type: string, description: 'JSON: {v: 1, type: run, id, expires, steps: [{agent, command}]}'}
+        credentialId: {type: string}
+        authenticatorData: {type: string}
+        clientDataJSON: {type: string}
+        signature: {type: string}
     AgentLabels:
       type: array
       maxItems: 16

@@ -91,6 +91,7 @@ test("Agents navigation shows workspace presence and the selected native install
       return Response.json({ role: "Administrator", workspace: "Demo", workspaceId: "demo" });
     }
     if (url.endsWith("account/workspaces")) return Response.json({ items: [] });
+    if (url.endsWith("agents/signers")) return Response.json({ items: [{ id: "s1", name: "Mac", owner: "", mine: true, credentialId: "Y3JlZA", publicKey: "PUBKEY", createdAt: "2026-12-06T00:00:00Z" }] });
     return Response.json({
       mode: "managed", checksums: true,
       items: [{ name: "runner-01", online: true, lastSeen: "2026-12-04T03:00:00Z", platform: "linux", architecture: "amd64", tasks: ["version-check"], labels: [], enrolling: false }],
@@ -104,11 +105,11 @@ test("Agents navigation shows workspace presence and the selected native install
   await screen.findByText("Online");
   // The install command is visible before registration, with placeholders.
   expect(screen.getByLabelText("Install command preview").textContent)
-    .toContain("install.sh | sudo sh -s -- --url http://localhost:3000 --name <name> --code <code> --allow-commands");
+    .toContain("install.sh | sudo sh -s -- --url http://localhost:3000 --name <name> --code <code> --allow-commands --signer PUBKEY");
   fireEvent.change(screen.getByLabelText("Agent name"), { target: { value: "build-01" } });
   fireEvent.click(screen.getByRole("radio", { name: /Windows/ }));
   expect(screen.getByLabelText("Install command preview").textContent)
-    .toContain("install.ps1))) -Url http://localhost:3000 -Name build-01 -Code <code> -AllowCommands");
+    .toContain("install.ps1))) -Url http://localhost:3000 -Name build-01 -Code <code> -AllowCommands -Signer PUBKEY");
   fireEvent.click(screen.getByRole("radio", { name: /macOS/ }));
   fireEvent.click(screen.getByRole("radio", { name: /ARM64/ }));
   expect(screen.getByRole("link", { name: /Download x64|Download ARM64/ }).getAttribute("href"))
@@ -141,12 +142,19 @@ test("install commands carry the host's consent to remote commands", () => {
 });
 
 test("an administrator runs a command on an agent and sees its output", async () => {
+  const bytes = (text: string) => new TextEncoder().encode(text).buffer;
+  const get = vi.fn(async () => ({
+    rawId: bytes("cred"),
+    response: { authenticatorData: bytes("auth"), clientDataJSON: bytes("{}"), signature: bytes("sig") },
+  }));
+  Object.defineProperty(navigator, "credentials", { value: { get }, configurable: true });
   const runs: unknown[] = [];
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith("auth/me")) {
       return Response.json({ role: "Administrator", workspace: "Demo", workspaceId: "demo" });
     }
     if (url.endsWith("account/workspaces")) return Response.json({ items: [] });
+    if (url.endsWith("agents/signers")) return Response.json({ items: [{ id: "s1", name: "Mac", owner: "", mine: true, credentialId: "Y3JlZA", publicKey: "PUBKEY", createdAt: "2026-12-06T00:00:00Z" }] });
     if (url.endsWith("agents/build-01/runs/2/cancel")) {
       expect(init?.method).toBe("POST");
       Object.assign(runs[0] as object, { state: "cancelled", finishedAt: "2026-12-04T03:00:09Z" });
@@ -154,7 +162,11 @@ test("an administrator runs a command on an agent and sees its output", async ()
     }
     if (url.endsWith("agents/build-01/runs")) {
       if (init?.method === "POST") {
-        expect(JSON.parse(String(init.body))).toEqual({ command: "uname -a" });
+        // The command travels inside the passkey-signed payload.
+        const { approval } = JSON.parse(String(init.body));
+        const payload = JSON.parse(approval.payload);
+        expect(payload).toMatchObject({ v: 1, type: "run", steps: [{ agent: "build-01", command: "uname -a" }] });
+        expect(approval.signature).toBe("c2ln");
         if (runs.length === 0) runs.unshift({
           id: "1", command: "uname -a", workflow: false, requestedBy: "Sean", state: "succeeded", exitCode: 0,
           output: "Linux build-01\n", requestedAt: "2026-12-04T03:00:00Z",
@@ -202,4 +214,45 @@ test("an administrator runs a command on an agent and sees its output", async ()
   fireEvent.click(screen.getByRole("button", { name: "Stop sleep 600" }));
   await screen.findByText("Stopped");
   expect(screen.queryByRole("button", { name: "Stop sleep 600" })).toBeNull();
+});
+
+test("password sign-in finishes with the six-digit code sent by email", async () => {
+  let signedIn = false;
+  const posts: { url: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") posts.push({ url, body: JSON.parse(String(init.body)) });
+    if (url.endsWith("auth/me")) {
+      return signedIn
+        ? Response.json({ role: "Administrator", workspace: "Demo", workspaceId: "demo" })
+        : Response.json({ error: "sign_in_required" }, { status: 401 });
+    }
+    if (url.endsWith("auth/options")) return Response.json({ signup: true, email: true, google: false, passwordReset: true, termsUrl: "", privacyUrl: "", termsVersion: "1", privacyVersion: "1" });
+    if (url.endsWith("auth/login")) return Response.json({ verification: "email", challenge: "ch-1" }, { status: 202 });
+    if (url.endsWith("auth/login/code")) {
+      const { code } = JSON.parse(String(init?.body));
+      if (code !== "123456") return Response.json({ error: "login_code_invalid" }, { status: 401 });
+      signedIn = true;
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ items: [] });
+  }));
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), { target: { value: "en" } });
+  await screen.findByRole("heading", { name: "Sign in to BrightFlow" });
+  fireEvent.change(await screen.findByLabelText("Email address"), { target: { value: "a@example.test" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByRole("heading", { name: "Check your email" });
+  const input = screen.getByLabelText("Verification code");
+  expect(input.getAttribute("autocomplete")).toBe("one-time-code");
+  fireEvent.change(input, { target: { value: "12-34-50" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }));
+  await screen.findByText(/code is not correct/);
+  fireEvent.change(input, { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Verify and sign in" }));
+  await vi.waitFor(() => expect(signedIn).toBe(true));
+  expect(posts.filter((p) => p.url.endsWith("auth/login/code")).map((p) => p.body)).toEqual([
+    { challenge: "ch-1", code: "123450" },
+    { challenge: "ch-1", code: "123456" },
+  ]);
 });

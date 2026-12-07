@@ -12,12 +12,14 @@ import (
 )
 
 // fakeSMTP accepts mail on loopback without TLS and serves the newest link per
-// recipient at GET /last?to=<address>, for browser tests.
+// recipient at GET /last?to=<address> and the newest sign-in code at
+// GET /code?to=<address>, for browser tests.
 type fakeSMTP struct {
 	addr  string
 	inbox *httptest.Server
 	mu    sync.Mutex
 	links map[string]string
+	codes map[string]string
 }
 
 func startFakeSMTP(t *testing.T) *fakeSMTP {
@@ -26,7 +28,7 @@ func startFakeSMTP(t *testing.T) *fakeSMTP {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeSMTP{addr: l.Addr().String(), links: map[string]string{}}
+	f := &fakeSMTP{addr: l.Addr().String(), links: map[string]string{}, codes: map[string]string{}}
 	t.Cleanup(func() { l.Close() })
 	go func() {
 		for {
@@ -40,6 +42,10 @@ func startFakeSMTP(t *testing.T) *fakeSMTP {
 	f.inbox = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if r.URL.Path == "/code" {
+			w.Write([]byte(f.codes[r.URL.Query().Get("to")]))
+			return
+		}
 		w.Write([]byte(f.links[r.URL.Query().Get("to")]))
 	}))
 	t.Cleanup(f.inbox.Close)
@@ -86,7 +92,11 @@ func (f *fakeSMTP) serve(conn net.Conn) {
 			}
 			text, _ := base64.StdEncoding.DecodeString(body.String())
 			f.mu.Lock()
-			f.links[strings.ToLower(to)] = linkPattern.FindString(string(text))
+			if link := linkPattern.FindString(string(text)); link != "" {
+				f.links[strings.ToLower(to)] = link
+			} else if code := codePattern.FindString(string(text)); code != "" {
+				f.codes[strings.ToLower(to)] = code
+			}
 			f.mu.Unlock()
 			say("250 queued")
 		case cmd == "QUIT":

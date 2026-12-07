@@ -2,6 +2,7 @@
 package protocol
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -47,6 +48,10 @@ type Assignment struct {
 	Task    string `json:"task,omitempty"`
 	Command string `json:"command,omitempty"`
 	Lease   string `json:"lease"`
+	// Label is the label a workflow step targeted, if any.
+	Label string `json:"label,omitempty"`
+	// Approval is the administrator's signed approval of a command.
+	Approval json.RawMessage `json:"approval,omitempty"`
 }
 
 // Progress answers an agent's progress report.

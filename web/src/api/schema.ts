@@ -52,6 +52,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/login/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Second sign-in step. The code works for 10 minutes; five wrong codes end the attempt. */
+        post: operations["loginCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/logout": {
         parameters: {
             query?: never;
@@ -851,6 +868,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents/signers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Passkeys that may approve remote commands; install commands pin them on agents. Administrators only. */
+        get: operations["listAgentSigners"];
+        put?: never;
+        /** @description Register the caller's passkey as a command signer. Administrators only. */
+        post: operations["addAgentSigner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/signers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Remove a signer from new install commands. Agents installed with it keep trusting it until reinstalled. */
+        delete: operations["removeAgentSigner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents/{name}/enrollment": {
         parameters: {
             query?: never;
@@ -912,7 +964,7 @@ export interface paths {
         /** @description The agent's 20 most recent tasks and commands, from workflows and the Agents page. Administrators only. */
         get: operations["listAgentRuns"];
         put?: never;
-        /** @description Queue a shell command for an online agent whose host operator allowed remote commands. Linux and macOS agents run it with /bin/sh, Windows agents with Windows PowerShell. Administrators only. Poll listAgentRuns for the result. */
+        /** @description Queue a shell command an administrator approved with a passkey for an online agent whose host operator allowed remote commands. The approval's payload names the run ID, the agent, the command and an expiry of at most 15 minutes; the master and the agent both verify it, the agent against the passkeys pinned at installation. Linux and macOS agents run it with /bin/sh, Windows agents with Windows PowerShell. Administrators only. Poll listAgentRuns for the result. */
         post: operations["runAgentCommand"];
         delete?: never;
         options?: never;
@@ -1519,6 +1571,27 @@ export interface components {
             /** Format: date-time */
             finishedAt: string | null;
         };
+        AgentSigner: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            owner: string;
+            /** @description The caller registered this passkey */
+            mine: boolean;
+            credentialId: string;
+            publicKey: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @description A WebAuthn assertion whose challenge is the SHA-256 of payload. */
+        AgentApproval: {
+            /** @description JSON: {v: 1, type: run, id, expires, steps: [{agent, command}]} */
+            payload: string;
+            credentialId: string;
+            authenticatorData: string;
+            clientDataJSON: string;
+            signature: string;
+        };
         AgentLabels: string[];
         /** @description Give codeHash for a one-time enrollment code the install script exchanges for a credential within an hour, tokenHash for a credential in a connection file, or both. */
         AgentRegistration: {
@@ -1776,7 +1849,21 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Session cookie issued */
+            /** @description Password correct and email delivery configured: a six-digit code was emailed. Finish with POST /api/v1/auth/login/code. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        verification: "email";
+                        /** @description Identifies this sign-in attempt; not secret on its own */
+                        challenge: string;
+                    };
+                };
+            };
+            /** @description Session cookie issued (no email delivery configured) */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1797,8 +1884,54 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Rate or concurrency limit (per client and per address) */
+            /** @description Rate or concurrency limit (per client and per address), or login_code_limit: ten codes per account in 15 minutes */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description mail_unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    loginCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    challenge: string;
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Session cookie issued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description login_code_invalid (try again) or login_code_expired (sign in again) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description workspace_suspended */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3474,6 +3607,97 @@ export interface operations {
             };
         };
     };
+    listAgentSigners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AgentSigner"][];
+                    };
+                };
+            };
+        };
+    };
+    addAgentSigner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** @description Base64url WebAuthn credential ID */
+                    credentialId: string;
+                    /** @description Base64 SubjectPublicKeyInfo: P-256, Ed25519 or RSA */
+                    publicKey: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Added */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Already registered */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid key */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeAgentSigner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     reissueAgentEnrollment: {
         parameters: {
             query?: never;
@@ -3660,7 +3884,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    command: string;
+                    approval: components["schemas"]["AgentApproval"];
                 };
             };
         };
@@ -3698,7 +3922,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Invalid command */
+            /** @description Missing or invalid approval (agent_approval_invalid) */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -2,9 +2,11 @@ package agent
 
 import (
 	"context"
-	"crypto/rand"
+	"bytes"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -104,7 +106,10 @@ func (m *Master) Extension() workflow.Extension {
 			`"agent":{"type":"string","pattern":"` + protocol.NamePattern + `"},` +
 			`"label":{"type":"string","pattern":"` + protocol.NamePattern + `"},` +
 			`"task":{"type":"string","pattern":"` + protocol.NamePattern + `"},` +
-			`"command":{"type":"string","minLength":1,"maxLength":` + strconv.Itoa(protocol.MaxCommand) + `}}}`),
+			`"command":{"type":"string","minLength":1,"maxLength":` + strconv.Itoa(protocol.MaxCommand) + `},` +
+			// The editor adds the administrator's passkey approval of the
+			// workflow's commands when publishing; agents check it.
+			`"approval":{"type":"object","x-hidden":true}}}`),
 		Validate: func(config map[string]any) error {
 			agent, _ := config["agent"].(string)
 			label, _ := config["label"].(string)
@@ -178,7 +183,7 @@ func (m *Master) Perform(ctx context.Context, call workflow.ActionCall) (any, er
 		}
 		if err := q.EnqueueAgentJob(ctx, dbsql.EnqueueAgentJobParams{
 			WorkspaceID: call.Workspace, ExecutionID: uuid(call.ExecutionID), NodeID: text(call.NodeID),
-			Label: text(label), Task: text(task), Command: text(command),
+			Label: text(label), Task: text(task), Command: text(command), Approval: approvalOf(call, command),
 		}); err != nil {
 			return nil, err
 		}
@@ -207,13 +212,23 @@ func (m *Master) Perform(ctx context.Context, call workflow.ActionCall) (any, er
 	}
 	err = q.EnqueueAgentJob(ctx, dbsql.EnqueueAgentJobParams{
 		WorkspaceID: call.Workspace, ExecutionID: uuid(call.ExecutionID), NodeID: text(call.NodeID), Agent: text(name),
-		Task: text(task), Command: text(command), CredentialDigest: digest,
+		Task: text(task), Command: text(command), CredentialDigest: digest, Approval: approvalOf(call, command),
 	})
 	if err != nil {
 		return nil, err
 	}
 	output, _, err := m.Reconcile(ctx, call)
 	return output, err
+}
+
+// approvalOf returns a command step's stored approval as JSON.
+func approvalOf(call workflow.ActionCall, command string) []byte {
+	value, ok := call.Params["approval"].(map[string]any)
+	if command == "" || !ok {
+		return nil
+	}
+	data, _ := json.Marshal(value)
+	return data
 }
 
 func uuid(value string) pgtype.UUID {
@@ -248,7 +263,9 @@ func (m *Master) Reconcile(ctx context.Context, call workflow.ActionCall) (any, 
 		case -1:
 			return nil, false, fail("agent_task_timed_out")
 		case -2:
-			return nil, false, actionFailure("agent_task_unavailable")
+			// The agent refused: an unknown task, or a command without consent
+			// or without a valid approval. Its output says which.
+			return nil, false, fail("agent_task_rejected")
 		case -4:
 			return nil, false, fail("agent_task_cancelled")
 		default:
@@ -272,21 +289,22 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.Header.Get("X-BrightFlow-Agent")
-	token, hasToken := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !protocol.ValidName(name) || !hasToken || len(token) != 64 {
+	// Output is at most MaxOutput bytes, which JSON escaping may enlarge. The
+	// whole body is read first because a request signature covers it.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 8*protocol.MaxOutput))
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	credential, ok := m.credential(r, name, body)
+	if !ok {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	hash := sha256.Sum256([]byte(token))
-	entry, ok := m.agents[name]
-	if !m.managed && (!ok || subtle.ConstantTimeCompare(hash[:], entry.digest) != 1) {
-		w.WriteHeader(http.StatusUnauthorized)
-		return
-	}
+	entry := m.agents[name]
 	var result protocol.Completion
 	if r.URL.Path == Prefix+"/complete" || r.URL.Path == Prefix+"/progress" {
-		// Output is at most MaxOutput bytes, which JSON escaping may enlarge.
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*protocol.MaxOutput))
+		decoder := json.NewDecoder(bytes.NewReader(body))
 		decoder.DisallowUnknownFields()
 		var id, lease pgtype.UUID
 		if decoder.Decode(&result) != nil || decoder.Decode(new(any)) != io.EOF ||
@@ -303,20 +321,22 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusNoContent
 	var job dbsql.ClaimAgentJobRow
 	var cancel bool
-	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+	hash := credential.digest
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
 		var credentialDigest []byte
 		if m.managed {
-			row, err := q.AuthenticateAgent(ctx, dbsql.AuthenticateAgentParams{Digest: hash[:], Name: name})
-			if errors.Is(err, pgx.ErrNoRows) {
-				status = http.StatusUnauthorized
-				return nil
-			}
+			var authenticated bool
+			var err error
+			entry, authenticated, err = m.authenticate(ctx, q, name, credential)
 			if err != nil {
 				return err
 			}
-			entry = identity{Workspace: row.WorkspaceID, Tasks: row.Tasks, Labels: row.Labels}
-			credentialDigest = hash[:]
+			if !authenticated {
+				status = http.StatusUnauthorized
+				return nil
+			}
+			credentialDigest = hash
 		}
 		switch r.URL.Path {
 		case Prefix + "/claim", Prefix + "/heartbeat":
@@ -325,7 +345,7 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			commands := r.Header.Get(protocol.CommandsHeader) == "enabled"
 			if heartbeat || os == "" {
 				if err := q.TouchAgentPresence(ctx, dbsql.TouchAgentPresenceParams{
-					WorkspaceID: entry.Workspace, Name: name, Digest: hash[:], Platform: os, Architecture: arch,
+					WorkspaceID: entry.Workspace, Name: name, Digest: hash, Platform: os, Architecture: arch,
 					Commands: commands, Version: protocol.Version(r.Header.Get(protocol.VersionHeader)),
 				}); err != nil {
 					return err
@@ -397,7 +417,7 @@ func (m *Master) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(protocol.Progress{Cancel: cancel})
 		return
 	}
-	_ = json.NewEncoder(w).Encode(protocol.Assignment{ID: job.ID, Task: job.Task.String, Command: job.Command.String, Lease: job.Lease.String()})
+	_ = json.NewEncoder(w).Encode(protocol.Assignment{ID: job.ID, Task: job.Task.String, Command: job.Command.String, Lease: job.Lease.String(), Approval: job.Approval, Label: job.Label.String})
 }
 
 // enroll exchanges a one-time enrollment code for the agent's credential. The
@@ -409,19 +429,28 @@ func (m *Master) enroll(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	codeHash := sha256.Sum256([]byte(code))
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		w.WriteHeader(http.StatusServiceUnavailable)
+	var in struct {
+		PublicKey string `json:"publicKey"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	decoder.DisallowUnknownFields()
+	var public []byte
+	var err error
+	if decoder.Decode(&in) != nil {
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	token := hex.EncodeToString(raw)
-	digest := sha256.Sum256([]byte(token))
+	if public, err = base64.StdEncoding.DecodeString(in.PublicKey); err != nil || len(public) != ed25519.PublicKeySize {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	codeHash := sha256.Sum256([]byte(code))
+	digest := sha256.Sum256(public)
 	ctx := r.Context()
 	enrolled := false
-	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
-		workspace, err := q.EnrollAgent(ctx, dbsql.EnrollAgentParams{Digest: digest[:], EnrollmentDigest: codeHash[:], Name: name})
+		workspace, err := q.EnrollAgent(ctx, dbsql.EnrollAgentParams{Digest: digest[:], PublicKey: public, EnrollmentDigest: codeHash[:], Name: name})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -441,34 +470,104 @@ func (m *Master) enroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(map[string]string{"token": token})
+	_ = json.NewEncoder(w).Encode(map[string]string{"keyId": hex.EncodeToString(digest[:])})
 }
 
-// Authorized reports whether a request carries valid agent credentials. The
-// install scripts use it to download the agent binary.
-func (m *Master) Authorized(r *http.Request) (bool, error) {
-	name := r.Header.Get("X-BrightFlow-Agent")
-	token, hasToken := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !protocol.ValidName(name) || !hasToken || len(token) != 64 {
-		return false, nil
+// credentials is what a request presents: a signature made with the agent's
+// enrolled Ed25519 key, or a bearer token (static registries and connection
+// files). digest is the key ID or the token's hash.
+type credentials struct {
+	digest    []byte
+	signature *protocol.Signature
+	method    string
+	path      string
+	body      []byte
+}
+
+// credential reads a request's credentials and, for static registries,
+// checks them. Managed credentials are checked by authenticate.
+func (m *Master) credential(r *http.Request, name string, body []byte) (credentials, bool) {
+	if !protocol.ValidName(name) {
+		return credentials{}, false
+	}
+	header := r.Header.Get("Authorization")
+	if signature, ok := protocol.ParseSignature(header); ok {
+		digest, _ := hex.DecodeString(signature.KeyID)
+		return credentials{digest: digest, signature: &signature, method: r.Method, path: r.URL.Path, body: body}, m.managed
+	}
+	token, hasToken := strings.CutPrefix(header, "Bearer ")
+	if !hasToken || len(token) != 64 {
+		return credentials{}, false
 	}
 	hash := sha256.Sum256([]byte(token))
 	if !m.managed {
 		entry, ok := m.agents[name]
-		return ok && subtle.ConstantTimeCompare(hash[:], entry.digest) == 1, nil
+		return credentials{digest: hash[:]}, ok && subtle.ConstantTimeCompare(hash[:], entry.digest) == 1
 	}
-	q := dbsql.New(m.pool)
-	_, err := q.AuthenticateAgent(r.Context(), dbsql.AuthenticateAgentParams{Digest: hash[:], Name: name})
+	return credentials{digest: hash[:]}, true
+}
+
+// authenticate checks managed credentials: a signature must verify with the
+// enrolled key and use a fresh nonce; a token must match a registration that
+// has no enrolled key.
+func (m *Master) authenticate(ctx context.Context, q *dbsql.Queries, name string, c credentials) (identity, bool, error) {
+	row, err := q.AuthenticateAgent(ctx, dbsql.AuthenticateAgentParams{Digest: c.digest, Name: name})
 	if errors.Is(err, pgx.ErrNoRows) {
-		// An unused enrollment code also allows the download, so the install
-		// script can verify the binary before exchanging the code.
-		_, err = q.EnrollmentPending(r.Context(), dbsql.EnrollmentPendingParams{EnrollmentDigest: hash[:], Name: name})
+		return identity{}, false, nil
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+	if err != nil {
+		return identity{}, false, err
 	}
-	return err == nil, err
+	if c.signature == nil {
+		if row.PublicKey != nil {
+			return identity{}, false, nil
+		}
+	} else {
+		now := time.Now()
+		if row.PublicKey == nil || !c.signature.Verify(row.PublicKey, c.method, c.path, name, c.body, now) {
+			return identity{}, false, nil
+		}
+		if c.signature.Nonce[0] == 0 {
+			// Prune now and then; expired nonces are useless to an attacker.
+			if err := q.PruneAgentNonces(ctx); err != nil {
+				return identity{}, false, err
+			}
+		}
+		fresh, err := q.UseAgentNonce(ctx, dbsql.UseAgentNonceParams{
+			Digest: c.digest, Nonce: c.signature.Nonce,
+			ExpiresAt: pgtype.Timestamptz{Time: c.signature.Timestamp.Add(protocol.SignatureWindow), Valid: true},
+		})
+		if err != nil || fresh != 1 {
+			return identity{}, false, err
+		}
+	}
+	return identity{Workspace: row.WorkspaceID, Tasks: row.Tasks, Labels: row.Labels}, true, nil
+}
+
+// Authorized reports whether a request carries valid agent credentials or an
+// unused enrollment code. The install scripts use it to download the agent
+// binary, before they exchange the code.
+func (m *Master) Authorized(r *http.Request) (bool, error) {
+	name := r.Header.Get("X-BrightFlow-Agent")
+	c, ok := m.credential(r, name, nil)
+	if !ok || !m.managed {
+		return ok, nil
+	}
+	var authorized bool
+	err := pgx.BeginFunc(r.Context(), m.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		var err error
+		if _, authorized, err = m.authenticate(r.Context(), q, name, c); err != nil || authorized || c.signature != nil {
+			return err
+		}
+		_, err = q.EnrollmentPending(r.Context(), dbsql.EnrollmentPendingParams{EnrollmentDigest: c.digest, Name: name})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		authorized = err == nil
+		return err
+	})
+	return authorized, err
 }
 
 func platform(r *http.Request) (string, string) {

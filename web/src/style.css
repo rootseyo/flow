@@ -1513,3 +1513,33 @@ a.buttonLink {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.agentsPage .signers {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  justify-items: start;
+}
+.agentsPage .signerList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  width: 100%;
+}
+.agentsPage .signerList li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agentsPage .signerList li span {
+  flex: 1;
+}
+
+input.loginCode {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 1.4rem;
+  letter-spacing: 0.4em;
+  text-align: center;
+}

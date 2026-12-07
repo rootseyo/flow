@@ -10,7 +10,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const admin = { role: "Administrator", workspace: "Demo", workspaceId: "demo" } as never;
+const admin = { role: "Administrator", workspace: "Demo", workspaceId: "demo", email: "admin@example.test" } as never;
+const signer = { id: "s1", name: "Mac", owner: "admin@example.test", mine: true, credentialId: "Y3JlZA", publicKey: "MFkwEwYHKoZIzj0CAQ", createdAt: "2026-12-06T00:00:00Z" };
 
 type Registration = { name: string; tokenHash: string; codeHash: string; tasks: string[]; labels: string[] };
 
@@ -22,6 +23,7 @@ function setUp(register: (body: Registration) => Response) {
   });
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === "POST") return register(JSON.parse(String(init.body)));
+    if (_url.endsWith("agents/signers")) return Response.json({ items: [signer] });
     return Response.json({ mode: "managed", checksums: true, downloads: [], items: [] });
   }));
   render(<Agents lang="en" identity={admin} back={() => {}} />);
@@ -47,17 +49,14 @@ test("the install command shows its one-time code and register and copy copies e
   fireEvent.change(screen.getByLabelText("Labels"), { target: { value: "Mac, build" } });
   const preview = screen.getByLabelText("Install command preview").textContent ?? "";
   const code = /--code ([0-9a-f]{64}) /.exec(preview)?.[1] ?? "";
-  expect(preview).toBe(`curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-agent --code ${code} --allow-commands`);
+  expect(preview).toBe(`curl -fsSL https://flow.example/api/agent/v1/install.sh | sh -s -- --url https://flow.example --name mac-agent --code ${code} --allow-commands --signer ${signer.publicKey}`);
 
   fireEvent.click(screen.getByRole("button", { name: "Register and copy" }));
   await screen.findByRole("status");
   expect(copied()).toBe(preview);
   expect(screen.getByLabelText("Install command").textContent).toBe(preview);
-  // The server received only hashes: of the code, and of a separate
-  // credential for a connection file.
-  expect(registration).toMatchObject({ name: "mac-agent", codeHash: await hash(code), tasks: ["version-check"], labels: ["mac", "build"] });
-  expect(registration?.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-  expect(registration?.tokenHash).not.toBe(registration?.codeHash);
+  // The server received only the code's hash; the agent makes its own key.
+  expect(registration).toEqual({ name: "mac-agent", codeHash: await hash(code), tasks: ["version-check"], labels: ["mac", "build"] });
 });
 
 test("a failed registration is reported next to the button", async () => {
@@ -74,6 +73,7 @@ test("an administrator opens a new install command for a registered agent", asyn
   const calls: [string, string, string][] = [];
   vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", clipboard: { writeText: vi.fn() } });
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("agents/signers")) return Response.json({ items: [signer] });
     if (init?.method && init.method !== "GET") {
       calls.push([init.method, url, String(init.body)]);
       return new Response(null, { status: 204 });
@@ -88,7 +88,7 @@ test("an administrator opens a new install command for a registered agent", asyn
   fireEvent.click(screen.getByRole("button", { name: "New install command for win-01" }));
   const command = (await screen.findByLabelText("Install command")).textContent ?? "";
   const code = /-Code ([0-9a-f]{64}) /.exec(command)?.[1] ?? "";
-  expect(command).toBe(`& ([scriptblock]::Create((irm https://flow.example/api/agent/v1/install.ps1))) -Url https://flow.example -Name win-01 -Code ${code} -AllowCommands`);
+  expect(command).toBe(`& ([scriptblock]::Create((irm https://flow.example/api/agent/v1/install.ps1))) -Url https://flow.example -Name win-01 -Code ${code} -AllowCommands -Signer ${signer.publicKey}`);
   expect(calls[0]).toEqual(["POST", "/api/v1/agents/win-01/enrollment", JSON.stringify({ codeHash: await hash(code) })]);
   // No connection file: the browser holds no credential for this agent.
   expect(screen.queryByRole("button", { name: /connection file/ })).toBeNull();
@@ -97,4 +97,18 @@ test("an administrator opens a new install command for a registered agent", asyn
   fireEvent.change(screen.getByLabelText("Labels"), { target: { value: "gpu, Windows" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(calls[1]).toEqual(["PUT", "/api/v1/agents/win-01/labels", JSON.stringify({ labels: ["gpu", "windows"] })]));
+});
+
+test("remote commands need a registered passkey before registering", async () => {
+  await i18n.changeLanguage("en");
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", clipboard: { writeText: vi.fn() } });
+  vi.stubGlobal("fetch", vi.fn(async (url: string) =>
+    url.endsWith("agents/signers") ? Response.json({ items: [] }) : Response.json({ mode: "managed", checksums: true, downloads: [], items: [] })));
+  render(<Agents lang="en" identity={admin} back={() => {}} />);
+  fireEvent.change(await screen.findByLabelText("Agent name"), { target: { value: "build-01" } });
+  expect(screen.getByText("Register a passkey before allowing remote commands.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Register and copy" }) as HTMLButtonElement).disabled).toBe(true);
+  // Without remote commands no passkey is needed.
+  fireEvent.click(screen.getByRole("checkbox", { name: /Allow remote commands/ }));
+  expect((screen.getByRole("button", { name: "Register and copy" }) as HTMLButtonElement).disabled).toBe(false);
 });

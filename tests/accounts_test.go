@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -52,6 +53,22 @@ func (b *inbox) Send(_ context.Context, to, subject, body string) error {
 func (b *inbox) count() int { b.mu.Lock(); defer b.mu.Unlock(); return len(b.mail) }
 
 var linkPattern = regexp.MustCompile(`https?://\S+`)
+
+var codePattern = regexp.MustCompile(`\b[0-9]{6}\b`)
+
+// code returns the sign-in code in the newest message to the address.
+func (b *inbox) code(t *testing.T, to string) string {
+	t.Helper()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := len(b.mail) - 1; i >= 0; i-- {
+		if b.mail[i].to == to && strings.Contains(b.mail[i].subject, "Sign-in code") {
+			return codePattern.FindString(b.mail[i].body)
+		}
+	}
+	t.Fatalf("no sign-in code to %s", to)
+	return ""
+}
 
 // last returns the link in the newest message to the address.
 func (b *inbox) last(t *testing.T, to string) string {
@@ -231,7 +248,22 @@ func TestAccountsAndOperator(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res.Body.Close()
+		defer res.Body.Close()
+		if want == 204 {
+			// Password sign-ins finish with the code emailed to the account.
+			var started struct{ Challenge string }
+			if res.StatusCode != 202 || json.NewDecoder(res.Body).Decode(&started) != nil || started.Challenge == "" {
+				t.Fatalf("login %s: got %d, want a code challenge", email, res.StatusCode)
+			}
+			body, _ := json.Marshal(map[string]string{"challenge": started.Challenge, "code": mail.code(t, email)})
+			req, _ = http.NewRequestWithContext(ctx, "POST", app.URL+"/api/v1/auth/login/code", bytes.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			client(req)
+			if res, err = http.DefaultClient.Do(req); err != nil {
+				t.Fatal(err)
+			}
+			defer res.Body.Close()
+		}
 		if res.StatusCode != want {
 			t.Fatalf("login %s: got %d want %d", email, res.StatusCode, want)
 		}
@@ -311,6 +343,7 @@ func TestAccountsAndOperator(t *testing.T) {
 		t.Fatal("signing up twice must not send mail or create accounts")
 	}
 	login("alice@example.test", signup["password"], 204)
+	before = mail.count() // the sign-in code
 
 	// Password reset ends every session; unknown addresses get the same answer and no mail.
 	api("POST", "/api/v1/auth/password-reset", "", map[string]string{"email": "nobody@example.test"}, 202, nil)
@@ -517,6 +550,65 @@ func TestAccountsAndOperator(t *testing.T) {
 	}
 	login("dave@example.test", squat["password"], 401)
 	login("dave@example.test", owner["password"], 204)
+
+	// The sign-in code: five wrong codes end the attempt, a code belongs to
+	// its own attempt, and expired codes do not work.
+	startCode := func() string {
+		t.Helper()
+		var started struct{ Challenge, Verification string }
+		api("POST", "/api/v1/auth/login", "", map[string]string{"email": "dave@example.test", "password": owner["password"]}, 202, &started)
+		if started.Verification != "email" || started.Challenge == "" {
+			t.Fatalf("no code challenge: %+v", started)
+		}
+		return started.Challenge
+	}
+	codeTry := func(challenge, code string, want int, reason string) {
+		t.Helper()
+		if body := api("POST", "/api/v1/auth/login/code", "", map[string]string{"challenge": challenge, "code": code}, want, nil); !strings.Contains(body, reason) {
+			t.Fatalf("code %s: %s, want %s", code, body, reason)
+		}
+	}
+	attempt := startCode()
+	firstCode := mail.code(t, "dave@example.test")
+	wrong := "000000"
+	if firstCode == wrong {
+		wrong = "111111"
+	}
+	for range 4 {
+		codeTry(attempt, wrong, 401, "login_code_invalid")
+	}
+	codeTry(attempt, wrong, 401, "login_code_invalid")
+	codeTry(attempt, firstCode, 401, "login_code_expired")
+	second := startCode()
+	secondCode := mail.code(t, "dave@example.test")
+	if secondCode != firstCode {
+		codeTry(second, firstCode, 401, "login_code_invalid")
+	}
+	codeTry("not-a-challenge", secondCode, 401, "login_code_expired")
+	if _, err := p.Exec(ctx, `UPDATE login_codes SET expires_at = now() - interval '1 second'`); err != nil {
+		t.Fatal(err)
+	}
+	codeTry(second, secondCode, 401, "login_code_expired")
+	if scalar(`SELECT count(*) FROM login_codes WHERE code_hash = $1`, []byte(secondCode)) != 0 {
+		t.Fatal("a sign-in code was stored in plain text")
+	}
+	// An account can request a limited number of codes.
+	var dave string
+	if err := p.QueryRow(ctx, `SELECT id FROM users WHERE email = 'dave@example.test'`).Scan(&dave); err != nil {
+		t.Fatal(err)
+	}
+	limited := false
+	for range 12 {
+		if _, err := service.StartLoginCode(ctx, dave, "", "dave@example.test"); errors.Is(err, accounts.ErrLoginCodeLimit) {
+			limited = true
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !limited || scalar(`SELECT count(*) FROM login_codes l JOIN users u ON u.id = l.user_id WHERE u.email = 'dave@example.test' AND l.created_at > now() - interval '15 minutes'`) != 10 {
+		t.Fatal("sign-in codes were not limited to ten per 15 minutes")
+	}
 	if loc, _ := open(mallorysLink); loc != "/?auth_error=link_invalid" {
 		t.Fatalf("squatter's link after verification: %s", loc)
 	}
@@ -546,7 +638,6 @@ func TestAccountsAndOperator(t *testing.T) {
 	if loc, _ := open(erinsSquatLink); loc != "/?auth_error=link_invalid" {
 		t.Fatalf("link of the replaced account: %s", loc)
 	}
-
 
 	// Sign-up is closed until the policies are configured.
 	closed := httptest.NewServer(server.New(store, web.Assets(), false, nil, nil, nil,

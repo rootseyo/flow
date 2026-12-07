@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BrightNetworks-kr/B-Flow/internal/agent/approval"
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent/protocol"
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/jackc/pgx/v5"
@@ -24,6 +26,10 @@ var (
 	// ErrCommandsUnavailable means the agent is offline or its host does not
 	// allow remote commands.
 	ErrCommandsUnavailable = errors.New("agent_commands_unavailable")
+	// ErrApproval means a command lacks a valid passkey approval from a
+	// workspace signer; ErrApprovalUsed that its run was already queued.
+	ErrApproval     = errors.New("agent_approval_invalid")
+	ErrApprovalUsed = errors.New("agent_approval_used")
 )
 
 type Status struct {
@@ -259,15 +265,29 @@ type Run struct {
 	FinishedAt  *time.Time `json:"finishedAt"`
 }
 
-// RunCommand queues a shell command for an online agent whose host allows
-// remote commands, and returns the run ID.
-func (m *Master) RunCommand(ctx context.Context, workspace, user, name, command string) (string, error) {
-	if !protocol.ValidCommand(command) {
-		return "", ErrInvalid
-	}
+// RunCommand queues a command an administrator approved with a passkey for
+// an online agent whose host allows remote commands, and returns the run ID,
+// which the approval names. origin is the master's HTTPS origin the browser
+// signed for. The agent verifies the approval again with its pinned signers.
+func (m *Master) RunCommand(ctx context.Context, workspace, user, name, origin string, signed approval.Approval) (string, error) {
 	var id string
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
+		signers, err := m.signers(ctx, q, workspace)
+		if err != nil {
+			return err
+		}
+		payload, _, err := approval.Verify(signed, origin, signers)
+		if err != nil || payload.Type != approval.TypeRun || len(payload.Steps) != 1 {
+			return ErrApproval
+		}
+		command := payload.Steps[0].Command
+		var run pgtype.UUID
+		if run.Scan(payload.ID) != nil || !run.Valid || !protocol.ValidCommand(command) ||
+			!payload.Covers(payload.ID, name, nil, command, time.Now()) {
+			return ErrApproval
+		}
+		id = run.String()
 		entry, digest, ok, err := m.lookup(ctx, q, workspace, name)
 		if err != nil {
 			return err
@@ -285,10 +305,19 @@ func (m *Master) RunCommand(ctx context.Context, workspace, user, name, command 
 		if err != nil {
 			return err
 		}
-		if id, err = q.EnqueueAgentCommand(ctx, dbsql.EnqueueAgentCommandParams{
-			WorkspaceID: workspace, Agent: text(name), Command: text(command), CredentialDigest: digest, RequestedBy: uuid(user),
-		}); err != nil {
+		data, err := json.Marshal(signed)
+		if err != nil {
 			return err
+		}
+		count, err := q.EnqueueAgentCommand(ctx, dbsql.EnqueueAgentCommandParams{
+			ID: id, WorkspaceID: workspace, Agent: text(name), Command: text(command), CredentialDigest: digest,
+			RequestedBy: uuid(user), Approval: data,
+		})
+		if err != nil {
+			return err
+		}
+		if count != 1 {
+			return ErrApprovalUsed
 		}
 		if err := q.PruneAgentCommands(ctx, dbsql.PruneAgentCommandsParams{WorkspaceID: workspace, Agent: text(name)}); err != nil {
 			return err
@@ -296,6 +325,87 @@ func (m *Master) RunCommand(ctx context.Context, workspace, user, name, command 
 		return audit(ctx, q, workspace, user, "agent.command_run", map[string]any{"agent": name, "run": id, "command": command})
 	})
 	return id, err
+}
+
+func (m *Master) signers(ctx context.Context, q *dbsql.Queries, workspace string) ([]approval.Signer, error) {
+	rows, err := q.ListAgentSigners(ctx, workspace)
+	if err != nil {
+		return nil, err
+	}
+	signers := make([]approval.Signer, len(rows))
+	for i, row := range rows {
+		signers[i] = row.PublicKey
+	}
+	return signers, nil
+}
+
+// Signer is a passkey administrators sign commands with.
+type Signer struct {
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Owner        string    `json:"owner"`
+	Mine         bool      `json:"mine"`
+	CredentialID string    `json:"credentialId"`
+	PublicKey    string    `json:"publicKey"`
+	CreatedAt    time.Time `json:"createdAt"`
+}
+
+// Signers lists the workspace's command signers.
+func (m *Master) Signers(ctx context.Context, workspace, user string) ([]Signer, error) {
+	rows, err := dbsql.New(m.pool).ListAgentSigners(ctx, workspace)
+	if err != nil {
+		return nil, err
+	}
+	signers := make([]Signer, 0, len(rows))
+	for _, row := range rows {
+		signers = append(signers, Signer{
+			ID: row.ID, Name: row.Name, Owner: row.Owner, Mine: row.UserID.Valid && row.UserID.String() == user,
+			CredentialID: base64.RawURLEncoding.EncodeToString(row.CredentialID),
+			PublicKey:    base64.StdEncoding.EncodeToString(row.PublicKey), CreatedAt: row.CreatedAt.Time,
+		})
+	}
+	return signers, nil
+}
+
+// AddSigner registers the caller's passkey as a command signer.
+func (m *Master) AddSigner(ctx context.Context, workspace, user, name, credentialID, publicKey string) error {
+	key, err := approval.ParseSigner(publicKey)
+	credential, credentialErr := base64.RawURLEncoding.DecodeString(credentialID)
+	name = strings.TrimSpace(name)
+	if err != nil || credentialErr != nil || len(credential) == 0 || len(credential) > 1023 || name == "" || len(name) > 100 || len(key) > 1024 {
+		return ErrInvalid
+	}
+	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		if _, err := q.AddAgentSigner(ctx, dbsql.AddAgentSignerParams{
+			WorkspaceID: workspace, UserID: uuid(user), Name: name, CredentialID: credential, PublicKey: key,
+		}); errors.Is(err, pgx.ErrNoRows) {
+			return ErrConflict
+		} else if err != nil {
+			return err
+		}
+		return audit(ctx, q, workspace, user, "agent.signer_added", map[string]any{"name": name})
+	})
+}
+
+// RemoveSigner removes a signer from the list used for new install commands.
+// Agents installed with it keep trusting it until they are reinstalled.
+func (m *Master) RemoveSigner(ctx context.Context, workspace, user, id string) error {
+	var signer pgtype.UUID
+	if signer.Scan(id) != nil || !signer.Valid {
+		return ErrNotFound
+	}
+	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		count, err := q.DeleteAgentSigner(ctx, dbsql.DeleteAgentSignerParams{WorkspaceID: workspace, ID: id})
+		if err != nil {
+			return err
+		}
+		if count != 1 {
+			return ErrNotFound
+		}
+		return audit(ctx, q, workspace, user, "agent.signer_removed", map[string]any{"signer": id})
+	})
 }
 
 // Cancel ends a queued run, or asks the agent to stop a running one.

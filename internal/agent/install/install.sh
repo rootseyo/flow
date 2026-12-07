@@ -3,16 +3,18 @@
 #   Linux: a systemd service running as the brightflow-agent system user (run with sudo).
 #   macOS: a launchd agent running as the current user. Run without sudo; with
 #          sudo it installs for the user who ran sudo.
-# Usage: install.sh --url https://master --name NAME --code CODE [--allow-commands] [--dir DIR]
+# Usage: install.sh --url https://master --name NAME --code CODE [--allow-commands] [--signer KEY]... [--dir DIR]
 #        install.sh --uninstall [--dir DIR]
-# --code is the one-time enrollment code from the Agents page; the script
-# exchanges it for the agent's credential. --token TOKEN installs with a
-# credential made earlier instead.
+# --code is the one-time install code from the Agents page. The agent creates
+# an Ed25519 key on this host and registers its public key with the code; the
+# private key never leaves the host. --signer pins a passkey that may approve
+# remote commands. --token TOKEN installs with a credential made earlier
+# (static registries) instead.
 # --dir puts the binary, configuration, working directory and (on macOS) the log
 # in one absolute directory instead of the platform defaults.
 set -eu
 
-url="" name="" token="" code="" dir="" allow=false uninstall=false
+url="" name="" token="" code="" dir="" signers="" allow=false uninstall=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --url) url=${2:-}; shift 2 ;;
@@ -20,6 +22,9 @@ while [ $# -gt 0 ]; do
         --token) token=${2:-}; shift 2 ;;
         --code) code=${2:-}; shift 2 ;;
         --dir) dir=${2:-}; shift 2 ;;
+        --signer)
+            printf '%s' "${2:-}" | grep -Eq '^[A-Za-z0-9+/_=-]{40,2000}$' || { echo "Invalid --signer" >&2; exit 2; }
+            signers="$signers --signer ${2}"; shift 2 ;;
         --allow-commands) allow=true; shift ;;
         --uninstall) uninstall=true; shift ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
@@ -93,12 +98,12 @@ stop_service() {
 if [ "$uninstall" = true ]; then
     stop_service
     if [ "$os" = linux ]; then
-        rm -f "$unit" "$binary" "$config"
+        rm -f "$unit" "$binary" "$config" "$config_dir/agent.key"
         [ -n "$dir" ] || rm -rf "$config_dir"
         systemctl daemon-reload
         echo "Removed the BrightFlow agent. The $work_dir directory and the brightflow-agent user were kept."
     else
-        rm -f "$plist" "$binary" "$config"
+        rm -f "$plist" "$binary" "$config" "$config_dir/agent.key"
         echo "Removed the BrightFlow agent. The $work_dir directory was kept."
     fi
     exit 0
@@ -136,16 +141,21 @@ else
     actual=$(shasum -a 256 "$tmp/$file" | awk '{ print $1 }')
 fi
 [ -n "$expected" ] && [ "$expected" = "$actual" ] || fail "checksum verification failed"
-if [ -n "$code" ]; then
-    curl -fsS --proto '=https' --tlsv1.2 -X POST -H "@$tmp/headers" -o "$tmp/enroll" "$url/api/agent/v1/enroll" ||
-        fail "the enrollment code was not accepted; it is used once and expires after an hour. Create a new install command on the Agents page"
-    token=$(grep -oE '[0-9a-f]{64}' "$tmp/enroll" | head -n 1)
-    [ -n "$token" ] || fail "the master returned no credential"
-fi
+chmod 0755 "$tmp/$file"
 
-stop_service
-mkdir -p "$config_dir" "$(dirname "$binary")"
-cat > "$tmp/agent.json" <<JSON
+if [ -n "$code" ]; then
+    # The agent makes its key here and registers the public key with the code.
+    printf '%s' "$code" > "$tmp/code"
+    allow_flag=""
+    [ "$allow" = true ] && allow_flag="--allow-commands"
+    # shellcheck disable=SC2086 # signers holds validated --signer pairs.
+    "$tmp/$file" enroll --url "$url" --name "$name" --code-file "$tmp/code" \
+        --config-out "$tmp/agent.json" --key-out "$tmp/agent.key" --key-path "$config_dir/agent.key" \
+        --work-dir "$work_dir" $allow_flag $signers || fail "enrollment failed"
+    [ "$allow" = false ] || [ -n "$signers" ] ||
+        echo "No command signers were given: the agent will refuse remote commands until reinstalled with a passkey signer."
+else
+    cat > "$tmp/agent.json" <<JSON
 {
   "name": "$name",
   "masterUrl": "$url",
@@ -154,6 +164,10 @@ cat > "$tmp/agent.json" <<JSON
   "workDir": "$work_dir"
 }
 JSON
+fi
+
+stop_service
+mkdir -p "$config_dir" "$(dirname "$binary")"
 
 if [ "$os" = linux ]; then
     if ! id brightflow-agent >/dev/null 2>&1; then
@@ -163,6 +177,7 @@ if [ "$os" = linux ]; then
     install -m 0755 "$tmp/$file" "$binary"
     install -d -m 0750 -o root -g brightflow-agent "$config_dir"
     install -m 0640 -o root -g brightflow-agent "$tmp/agent.json" "$config"
+    [ ! -f "$tmp/agent.key" ] || install -m 0640 -o root -g brightflow-agent "$tmp/agent.key" "$config_dir/agent.key"
     cat > "$unit" <<UNIT
 [Unit]
 Description=BrightFlow Agent
@@ -192,6 +207,7 @@ else
     chmod 700 "$config_dir"
     install -m 0755 "$tmp/$file" "$binary"
     install -m 0600 "$tmp/agent.json" "$config"
+    [ ! -f "$tmp/agent.key" ] || install -m 0600 "$tmp/agent.key" "$config_dir/agent.key"
     cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -220,7 +236,7 @@ PLIST
     echo "Logs: $log"
 fi
 if [ "$allow" = true ]; then
-    echo "Remote commands are allowed: workspace administrators can run shell commands on this host."
+    echo "Remote commands are allowed when a pinned passkey approved them."
 else
     echo "Remote commands are not allowed. Reinstall with --allow-commands to permit them."
 fi

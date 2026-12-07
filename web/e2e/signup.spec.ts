@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext } from "@playwright/test";
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 const inbox = process.env.BRIGHTFLOW_TEST_INBOX;
@@ -12,6 +12,18 @@ async function link(request: APIRequestContext, to: string, previous = "") {
     await new Promise((r) => setTimeout(r, 200));
   }
   throw new Error("no email for " + to);
+}
+
+/** Enters the sign-in code emailed after a correct password. */
+async function enterCode(page: Page, request: APIRequestContext, to: string) {
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  let code = "";
+  for (let i = 0; i < 50 && !code; i++) {
+    code = await (await request.get(`${inbox}/code?to=${encodeURIComponent(to)}`)).text();
+    if (!code) await new Promise((r) => setTimeout(r, 200));
+  }
+  await page.getByLabel("Verification code").fill(code);
+  await page.getByRole("button", { name: "Verify and sign in" }).click();
 }
 
 test("sign up by email, confirm, reset the password, change the email and delete the account", async ({
@@ -74,6 +86,7 @@ test("sign up by email, confirm, reset the password, change the email and delete
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(next);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await enterCode(page, request, email);
   await expect(
     page.getByRole("heading", { name: "Test User's workspace" }),
   ).toBeVisible();

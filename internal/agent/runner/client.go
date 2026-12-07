@@ -3,6 +3,8 @@ package runner
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
@@ -19,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BrightNetworks-kr/B-Flow/internal/agent/approval"
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent/protocol"
 )
 
@@ -33,11 +36,17 @@ var ErrRejected = errors.New("agent credentials rejected by master")
 
 type client struct {
 	name, token, base string
-	tasks             map[string][]string
+	// key signs requests for agents enrolled with an install code; token is
+	// used by static registries and connection files instead.
+	key   ed25519.PrivateKey
+	tasks map[string][]string
 	// commands is the host operator's consent to run remote shell commands.
 	commands bool
-	workDir  string
-	http     *http.Client
+	// signers are the passkeys whose approval a command needs.
+	signers []approval.Signer
+	workDir string
+	http    *http.Client
+	runs    *seenRuns
 }
 
 func Run(ctx context.Context, configPath string) error {
@@ -101,6 +110,12 @@ func loadClient(path string) (*client, error) {
 		// this host. Only the host operator can turn it on.
 		AllowCommands bool   `json:"allowCommands"`
 		WorkDir       string `json:"workDir"`
+		// KeyFile is the agent's Ed25519 private key (PKCS #8 PEM), written
+		// by "brightflow-agent enroll".
+		KeyFile string `json:"keyFile"`
+		// Signers are base64 SubjectPublicKeyInfo passkey keys; commands run
+		// only with an approval from one of them.
+		Signers []string `json:"signers"`
 	}
 	if path != "" {
 		data, err := os.ReadFile(path)
@@ -134,8 +149,24 @@ func loadClient(path string) (*client, error) {
 	if !protocol.ValidName(name) {
 		return nil, errors.New("invalid agent name")
 	}
-	if raw, err := hex.DecodeString(token); err != nil || len(raw) != 32 {
+	var key ed25519.PrivateKey
+	if config.KeyFile != "" {
+		if token != "" {
+			return nil, errors.New("agent configuration must have a key file or a token, not both")
+		}
+		if key, err = readKey(config.KeyFile); err != nil {
+			return nil, err
+		}
+	} else if raw, err := hex.DecodeString(token); err != nil || len(raw) != 32 {
 		return nil, errors.New("agent token must be 32 random bytes encoded as hex")
+	}
+	var signers []approval.Signer
+	for _, value := range config.Signers {
+		signer, err := approval.ParseSigner(value)
+		if err != nil {
+			return nil, errors.New("invalid command signer in agent configuration")
+		}
+		signers = append(signers, signer)
 	}
 	if len(tasks) == 0 {
 		executable, err := os.Executable()
@@ -172,8 +203,8 @@ func loadClient(path string) (*client, error) {
 		}
 		transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
 	}
-	return &client{name: name, token: token, base: strings.TrimSuffix(base.String(), "/"), tasks: tasks,
-		commands: config.AllowCommands, workDir: workDir,
+	return &client{name: name, token: token, key: key, base: strings.TrimSuffix(base.String(), "/"), tasks: tasks,
+		commands: config.AllowCommands, signers: signers, workDir: workDir, runs: loadSeenRuns(workDir),
 		http: &http.Client{
 			Timeout:       5 * time.Second,
 			Transport:     transport,
@@ -186,7 +217,13 @@ func (c *client) request(ctx context.Context, path string, body []byte, dst any)
 	if err != nil {
 		return 0, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	if c.key != nil {
+		nonce := make([]byte, 16)
+		_, _ = rand.Read(nonce)
+		req.Header.Set("Authorization", protocol.Sign(c.key, http.MethodPost, protocol.Prefix+path, c.name, time.Now(), hex.EncodeToString(nonce), body))
+	} else {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	req.Header.Set("X-BrightFlow-Agent", c.name)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-BrightFlow-Agent-OS", runtime.GOOS)
@@ -201,7 +238,7 @@ func (c *client) request(ctx context.Context, path string, body []byte, dst any)
 	}
 	defer resp.Body.Close()
 	if dst != nil && resp.StatusCode == http.StatusOK {
-		err = json.NewDecoder(io.LimitReader(resp.Body, 2048)).Decode(dst)
+		err = json.NewDecoder(io.LimitReader(resp.Body, 2*approval.MaxPayload+protocol.MaxCommand+4096)).Decode(dst)
 	}
 	return resp.StatusCode, err
 }
@@ -235,7 +272,11 @@ func (c *client) execute(ctx context.Context, job protocol.Assignment) (int32, s
 	switch {
 	case job.Command != "":
 		if !c.commands {
-			return -2, ""
+			return -2, "Remote commands are not allowed on this host."
+		}
+		if reason := c.approved(job); reason != "" {
+			slog.Warn("Agent refused a command", "reason", reason)
+			return -2, reason
 		}
 		p = shellProcess(job.Command, c.workDir)
 	case len(c.tasks[job.Task]) != 0:
@@ -292,6 +333,33 @@ func (c *client) progress(ctx context.Context, job protocol.Assignment, output *
 	body, _ := json.Marshal(report)
 	status, err := c.request(ctx, "/progress", body, answer)
 	return err == nil && status == http.StatusOK
+}
+
+// approved checks a command's passkey approval with the pinned signers and
+// returns why it was refused, or "".
+func (c *client) approved(job protocol.Assignment) string {
+	if len(c.signers) == 0 {
+		return "This agent has no command signers. Reinstall it with a command from the Agents page after registering a passkey."
+	}
+	var signed approval.Approval
+	if len(job.Approval) == 0 || json.Unmarshal(job.Approval, &signed) != nil {
+		return "The command has no passkey approval."
+	}
+	payload, _, err := approval.Verify(signed, c.base, c.signers)
+	if err != nil {
+		return "The command approval is not signed by a passkey this agent trusts."
+	}
+	var labels []string
+	if job.Label != "" {
+		labels = []string{job.Label}
+	}
+	if !payload.Covers(job.ID, c.name, labels, job.Command, time.Now()) {
+		return "The approval does not cover this command on this agent, or it expired."
+	}
+	if payload.Type == approval.TypeRun && !c.runs.first(payload.ID, payload.Expires) {
+		return "The approval was already used."
+	}
+	return ""
 }
 
 func wait(ctx context.Context, delay time.Duration) {

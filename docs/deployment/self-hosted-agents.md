@@ -17,7 +17,7 @@ flowchart LR
     ag -->|"Outbound HTTPS: claim task and submit result"| proxy
 ```
 
-Allow TCP 443 outbound from the agent to the master HTTPS origin and allow DNS resolution. Open HTTPS on the master's reverse proxy for the approved clients. The agent listens on no ports and needs no access to the master's database. Tasks may have their own network requirements. The reverse proxy must forward `POST /api/agent/v1/claim`, `POST /api/agent/v1/complete`, `POST /api/agent/v1/heartbeat`, `POST /api/agent/v1/progress`, `POST /api/agent/v1/enroll`, `GET /api/agent/v1/install.sh`, `GET /api/agent/v1/install.ps1` and `GET /api/agent/v1/download/*` with their authorization headers. Exclude these requests' headers and bodies from proxy logs; completion and progress bodies contain command output, and enrollment responses contain the agent's credential.
+Allow TCP 443 outbound from the agent to the master HTTPS origin and allow DNS resolution. Open HTTPS on the master's reverse proxy for the approved clients. The agent listens on no ports and needs no access to the master's database. Tasks may have their own network requirements. The reverse proxy must forward `POST /api/agent/v1/claim`, `POST /api/agent/v1/complete`, `POST /api/agent/v1/heartbeat`, `POST /api/agent/v1/progress`, `POST /api/agent/v1/enroll`, `GET /api/agent/v1/install.sh`, `GET /api/agent/v1/install.ps1` and `GET /api/agent/v1/download/*` with their authorization headers. Exclude these requests' headers and bodies from proxy logs; completion and progress bodies contain command output.
 
 ## Install an agent with one command
 
@@ -32,20 +32,35 @@ In **Agents → Add an agent**, enter a name, choose the operating system and de
 For example, on Linux:
 
 ```sh
-curl -fsSL https://flow.example.com/api/agent/v1/install.sh | sudo sh -s -- --url https://flow.example.com --name build-01 --code <code> --allow-commands
+curl -fsSL https://flow.example.com/api/agent/v1/install.sh | sudo sh -s -- --url https://flow.example.com --name build-01 --code <code> --allow-commands --signer <public key>
 ```
 
 On Windows:
 
 ```powershell
-& ([scriptblock]::Create((irm https://flow.example.com/api/agent/v1/install.ps1))) -Url https://flow.example.com -Name build-01 -Code <code> -AllowCommands
+& ([scriptblock]::Create((irm https://flow.example.com/api/agent/v1/install.ps1))) -Url https://flow.example.com -Name build-01 -Code <code> -AllowCommands -Signer <public key>
 ```
 
-On Linux and macOS, `--dir /absolute/path` (set as **Install folder** under **Advanced** on the page) puts the binary, connection file, working directory and, on macOS, the log in one folder instead of the defaults; pass the same `--dir` to `--uninstall`. Windows always uses the default folders. The script detects the processor, downloads the matching binary with the agent's own credential, verifies it against `SHA256SUMS`, writes the connection file readable only by the service account and administrators, and starts the service. Running it again replaces the binary and configuration. The command carries a one-time enrollment code generated in the browser; the master stores only its SHA-256 hash. The code works for one hour after registration and only once: the script downloads the binary with it, then exchanges it at `POST /api/agent/v1/enroll` for a new credential that the master generates, returns once and stores as a hash, and writes that credential to the connection file. A used or expired code left in shell history is useless. On Linux and macOS the script passes secrets to `curl` through a private file rather than the command line. To reinstall an agent or recover a lost credential, use **New install command** (the key button) on the agent's row: it opens a new code, and the agent's current credential keeps working until the new code is used. A revoked agent exits with status 3, which systemd does not restart. To remove an agent, run the uninstall command shown on the page (`--uninstall` or `-Uninstall`), then revoke it.
+On Linux and macOS, `--dir /absolute/path` (set as **Install folder** under **Advanced** on the page) puts the binary, connection file, working directory and, on macOS, the log in one folder instead of the defaults; pass the same `--dir` to `--uninstall`. Windows always uses the default folders. The script detects the processor, downloads the matching binary, verifies it against `SHA256SUMS`, runs `brightflow-agent enroll`, writes the connection file and the agent's private key readable only by the service account and administrators, and starts the service. Running it again replaces the binary, key and configuration. The command carries a one-time enrollment code generated in the browser; the master stores only its SHA-256 hash. The code works for one hour after registration and only once: the script downloads the binary with it, then `enroll` generates an Ed25519 key pair on the host and registers the public key at `POST /api/agent/v1/enroll`. The private key never leaves the host. A used or expired code left in shell history is useless.
+
+### How agents authenticate
+
+An agent enrolled this way signs every request with its private key: the `Authorization` header is `BrightFlow-Signature keyId=…,ts=…,nonce=…,sig=…`, an Ed25519 signature over the method, path, agent name, Unix time, a random nonce and the SHA-256 of the body. The master checks the signature against the registered public key, accepts a time within five minutes of its own clock and accepts each nonce once, so a captured request cannot be replayed or changed and the database holds nothing that lets anyone act as the agent. Keep the agent host's clock synchronized. Agents registered before key enrollment, and static registries, keep using a bearer token whose hash the master stores; reinstall them with **New install command** to switch to a key. On Linux and macOS the script passes secrets to `curl` through a private file rather than the command line. To reinstall an agent or recover a lost key, use **New install command** (the key button) on the agent's row: it opens a new code, and the agent's current key keeps working until the new code is used. A revoked agent exits with status 3, which systemd does not restart. To remove an agent, run the uninstall command shown on the page (`--uninstall` or `-Uninstall`), then revoke it.
 
 ## Run commands on an agent
 
 Remote commands are off unless the host operator turns them on: `--allow-commands` / `-AllowCommands` in the install command, or `"allowCommands": true` in the connection file. The agent reports this with each request, and the master sends commands only to agents that report it. The agent also refuses commands itself when the setting is off, so a compromised master account cannot enable them.
+
+### Passkey approval of commands
+
+Every command must also be approved with a passkey of a workspace administrator, and the agent itself verifies the approval, so neither a stolen BrightFlow session, a stolen password nor a compromised master can run a command the administrator did not approve.
+
+1. Each administrator who runs commands registers a passkey (Touch ID, Windows Hello, a security key or a phone) under **Command signing passkeys** on the Agents page. The master stores the passkey's public key; the private key stays in the authenticator.
+2. The install command lists the public keys of the workspace's passkeys (`--signer` / `-Signer`). The agent keeps them in its connection file as `signers` and trusts only those keys; the master cannot add keys to an installed agent. When a passkey is added or removed, reinstall agents with a new install command to update their list. Registering an agent that allows commands needs at least one passkey.
+3. Running a command from the Agents page asks for the passkey. The browser signs a payload naming the run ID, the agent, the exact command and an expiry of at most 15 minutes. Publishing a workflow with command steps asks for the passkey once and signs every command step with its agent or label; the signature stays valid while the workflow is unchanged.
+4. The agent checks that the signature comes from one of its signers, that the passkey verified the user, that the origin is the master URL it was installed with, and that the approval covers this agent (or one of its labels) and this exact command. A console run ID is accepted once, even across restarts (`.brightflow-agent-runs.json` in the working directory). An agent with commands allowed but no signers refuses every command.
+
+A refused command fails with exit code -2 and the agent's reason. Named tasks are fixed by the host operator and need no approval.
 
 - **Agents page:** a workspace administrator opens **Commands** on an online agent, enters a command and runs it. Recent runs (the last 50 per agent are kept, 20 are listed) show who ran them, the state, exit code, duration and output. A running command shows its output as it arrives (the agent reports it every two seconds), and **Stop** ends it: a queued run at once, a running one within a few seconds. Registrations, label changes, new install codes, revocations, commands and stops are recorded in the workspace audit log.
 - **Workflow step:** **Run on agent** takes an agent name or an agent label, and either a named task or a fixed command. With a label, any agent of the workspace that carries it (and has the task, or allows commands) runs the step. Set labels when adding an agent (under **Advanced**) or with the label button on its row. Only workspace administrators can publish a workflow that contains a command, and the command is not an expression, so event data cannot change it. A successful step outputs `{"exitCode":0,"output":"..."}`; a non-zero exit code fails the step and keeps the exit code and output as the step's result in the execution history.
@@ -60,9 +75,20 @@ BrightFlow SaaS and self-hosted masters use the same native agents. Build and Do
 
 On SaaS, a workspace administrator registers or revokes agents in the **Agents** page. To use the same controls on a self-hosted master, configure `BRIGHTFLOW_AGENT_ENROLLMENT=managed` on the server and any separate workflow workers. The base Compose file takes this setting from `.env` or the shell. A master configured with a static registry instead uses the registry instructions below. Configure only one enrollment mode.
 
-The registration form generates the enrollment code, and a separate credential for a connection file, in the browser and sends only their SHA-256 hashes to the master. Download `brightflow-agent.json` during registration if you install by hand; running the install command replaces that credential. Keep the file private and make it readable only by the agent's operator. If it is lost, use **New install command** on the agent's row. A revoked credential cannot claim work or submit results. Revocation does not stop a command already running on the agent host.
+The registration form generates the enrollment code in the browser and sends only its SHA-256 hash to the master. Keep `agent.key` private and make it readable only by the agent's operator. If it is lost, use **New install command** on the agent's row. A revoked agent cannot claim work or submit results. Revocation does not stop a command already running on the agent host.
 
-To install by hand, for example on a host without systemd or with a master behind a private certificate authority, use **Install manually** on the Agents page: put the connection file beside the binary and use the command shown for your platform on the Agents page. For example, on Windows x64 with PowerShell:
+To install by hand, for example on a host without systemd or with a master behind a private certificate authority, use **Install manually** on the Agents page: download the binary, enroll it with the one-time code, then start it with the connection file `enroll` wrote. For example, on Linux x64:
+
+```sh
+printf '%s' '<code>' > code.txt
+chmod +x ./brightflow-agent-linux-amd64
+./brightflow-agent-linux-amd64 enroll --url https://flow.example.com --name build-01 --code-file code.txt \
+  --config-out agent.json --key-out agent.key --key-path "$PWD/agent.key" --work-dir "$PWD" \
+  --allow-commands --signer <public key>
+./brightflow-agent-linux-amd64 agent.json
+```
+
+`enroll` also takes `--ca-file` for a private certificate authority. On a master with a static registry, put a token connection file beside the binary and start it as below. For example, on Windows x64 with PowerShell:
 
 ```powershell
 .\brightflow-agent-windows-amd64.exe .\brightflow-agent.json

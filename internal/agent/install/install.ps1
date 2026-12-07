@@ -1,15 +1,18 @@
 # Installs the BrightFlow agent as the Windows service BrightFlowAgent, running
 # as NT AUTHORITY\LocalService. Run from an elevated PowerShell:
-#   & ([scriptblock]::Create((irm https://master/api/agent/v1/install.ps1))) -Url https://master -Name NAME -Code CODE [-AllowCommands]
-# -Code is the one-time enrollment code from the Agents page; the script
-# exchanges it for the agent's credential. -Token TOKEN installs with a
-# credential made earlier instead.
+#   & ([scriptblock]::Create((irm https://master/api/agent/v1/install.ps1))) -Url https://master -Name NAME -Code CODE [-AllowCommands] [-Signer KEY,KEY]
+# -Code is the one-time install code from the Agents page. The agent creates
+# an Ed25519 key on this host and registers its public key with the code; the
+# private key never leaves the host. -Signer pins passkeys that may approve
+# remote commands. -Token TOKEN installs with a credential made earlier
+# (static registries) instead.
 #   & ([scriptblock]::Create((irm https://master/api/agent/v1/install.ps1))) -Uninstall
 param(
     [string]$Url,
     [string]$Name,
     [string]$Token,
     [string]$Code,
+    [string[]]$Signer,
     [switch]$AllowCommands,
     [switch]$Uninstall
 )
@@ -38,7 +41,7 @@ if ($existing -and $existing.Status -ne 'Stopped') {
 
 if ($Uninstall) {
     if ($existing) { & sc.exe delete $service | Out-Null }
-    Remove-Item -Force -ErrorAction SilentlyContinue $binary, $config
+    Remove-Item -Force -ErrorAction SilentlyContinue $binary, $config, (Join-Path $dataDir 'agent.key')
     Write-Host "Removed the BrightFlow agent. $workDir was kept."
     return
 }
@@ -78,25 +81,42 @@ try {
     }
     $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $staging $file)).Hash.ToLowerInvariant()
     if (-not $expected -or $expected -ne $actual) { Fail 'checksum verification failed' }
+    $key = Join-Path $dataDir 'agent.key'
     if ($Code) {
-        try {
-            $Token = (Invoke-RestMethod -Method Post -Headers $headers -Uri "$Url/api/agent/v1/enroll").token
-        } catch {
-            Fail 'the enrollment code was not accepted; it is used once and expires after an hour. Create a new install command on the Agents page'
+        # The agent makes its key here and registers the public key with the code.
+        $codeFile = Join-Path $staging 'code'
+        [IO.File]::WriteAllText($codeFile, $Code)
+        $enroll = @('enroll', '--url', $Url, '--name', $Name, '--code-file', $codeFile,
+            '--config-out', (Join-Path $staging 'agent.json'), '--key-out', (Join-Path $staging 'agent.key'),
+            '--key-path', $key, '--work-dir', $workDir)
+        if ($AllowCommands) { $enroll += '--allow-commands' }
+        foreach ($value in $Signer) {
+            if ($value -notmatch '^[A-Za-z0-9+/_=-]{40,2000}$') { Fail 'invalid -Signer' }
+            $enroll += @('--signer', $value)
         }
-        if ($Token -cnotmatch '^[0-9a-f]{64}$') { Fail 'the master returned no credential' }
+        & (Join-Path $staging $file) @enroll
+        if ($LASTEXITCODE -ne 0) { Fail 'enrollment failed' }
+        if ($AllowCommands -and -not $Signer) {
+            Write-Host 'No command signers were given: the agent will refuse remote commands until reinstalled with a passkey signer.'
+        }
     }
 
     New-Item -ItemType Directory -Force -Path $programDir, $dataDir, $workDir | Out-Null
     Copy-Item -Force (Join-Path $staging $file) $binary
 
-    $settings = [ordered]@{
-        name = $Name; masterUrl = $Url; token = $Token
-        allowCommands = [bool]$AllowCommands; workDir = $workDir
+    if ($Code) {
+        Copy-Item -Force (Join-Path $staging 'agent.json') $config
+        Copy-Item -Force (Join-Path $staging 'agent.key') $key
+        # SYSTEM, Administrators and the LocalService account the agent runs as.
+        & icacls.exe $key /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' '*S-1-5-19:R' | Out-Null
+    } else {
+        $settings = [ordered]@{
+            name = $Name; masterUrl = $Url; token = $Token
+            allowCommands = [bool]$AllowCommands; workDir = $workDir
+        }
+        # Windows PowerShell writes a byte order mark with -Encoding UTF8; the agent expects none.
+        [IO.File]::WriteAllText($config, ($settings | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
     }
-    # Windows PowerShell writes a byte order mark with -Encoding UTF8; the agent expects none.
-    [IO.File]::WriteAllText($config, ($settings | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
-    # SYSTEM, Administrators and the LocalService account the agent runs as.
     & icacls.exe $config /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' '*S-1-5-19:R' | Out-Null
     & icacls.exe $workDir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-19:(OI)(CI)M' | Out-Null
 

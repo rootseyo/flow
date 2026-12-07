@@ -113,7 +113,10 @@ func TestAccountLinkingAndEmailChange(t *testing.T) {
 	}
 	login := func(email string) string {
 		t.Helper()
-		return expect(send("POST", "auth/login", "", map[string]string{"email": email, "password": password}), 204, "").cookie
+		started := expect(send("POST", "auth/login", "", map[string]string{"email": email, "password": password}), 202, "challenge")
+		var challenge struct{ Challenge string }
+		_ = json.Unmarshal([]byte(started.body), &challenge)
+		return expect(send("POST", "auth/login/code", "", map[string]string{"challenge": challenge.Challenge, "code": mail.code(t, email)}), 204, "").cookie
 	}
 	account := func(cookie string) accounts.Account {
 		t.Helper()

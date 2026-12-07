@@ -3,18 +3,19 @@ import { ArrowLeft, Copy, Download, KeyRound, Play, RefreshCw, SquareTerminal, S
 import { ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
 import i18n from "./locale";
+import { approve, createPasskey, passkeysSupported, runPayload } from "./passkey";
 
 type Inventory = components["schemas"]["AgentInventory"];
 type AgentStatus = components["schemas"]["AgentStatus"];
 type AgentRun = components["schemas"]["AgentRun"];
+type Signer = components["schemas"]["AgentSigner"];
 type Platform = "windows" | "linux" | "darwin";
 type Setup = {
   name: string;
   dir: string;
-  /** The one-time enrollment code in the install command. */
+  /** The one-time install code, or for a static registry the agent's token. */
   code: string;
-  /** A credential for a connection file, made only with a new registration. */
-  token?: string;
+  credential: "code" | "token";
   tokenHash?: string;
   tasks: string[];
   platform: Platform;
@@ -69,12 +70,17 @@ export function installCommand(
   code: string,
   commands: boolean,
   dir = "",
+  signers: string[] = [],
+  credential: "code" | "token" = "code",
 ) {
+  // Agents run only commands approved by one of these passkeys.
+  const pinned = commands ? signers : [];
   if (platform === "windows") {
-    return `& ([scriptblock]::Create((irm ${origin}/api/agent/v1/install.ps1))) -Url ${origin} -Name ${name} -Code ${code}${commands ? " -AllowCommands" : ""}`;
+    const flag = credential === "code" ? "-Code" : "-Token";
+    return `& ([scriptblock]::Create((irm ${origin}/api/agent/v1/install.ps1))) -Url ${origin} -Name ${name} ${flag} ${code}${commands ? " -AllowCommands" : ""}${pinned.length ? ` -Signer ${pinned.join(",")}` : ""}`;
   }
   const sudo = platform === "linux" ? "sudo " : "";
-  return `curl -fsSL ${origin}/api/agent/v1/install.sh | ${sudo}sh -s -- --url ${origin} --name ${name} --code ${code}${commands ? " --allow-commands" : ""}${dir ? ` --dir ${dir}` : ""}`;
+  return `curl -fsSL ${origin}/api/agent/v1/install.sh | ${sudo}sh -s -- --url ${origin} --name ${name} --${credential} ${code}${commands ? " --allow-commands" : ""}${pinned.map((key) => ` --signer ${key}`).join("")}${dir ? ` --dir ${dir}` : ""}`;
 }
 
 export function uninstallCommand(platform: Platform, origin: string, dir = "") {
@@ -113,6 +119,7 @@ export function Agents({
   const [manualArch, setManualArch] = useState<"amd64" | "arm64">("amd64");
   const [selected, setSelected] = useState<string>();
   const [editing, setEditing] = useState<string>();
+  const [signers, setSigners] = useState<Signer[]>([]);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -130,11 +137,12 @@ export function Agents({
   const load = useCallback(async () => {
     try {
       setInventory(await request<Inventory>("agents"));
+      if (admin) setSigners((await request<{ items: Signer[] }>("agents/signers")).items);
       setLoadError("");
     } catch (e) {
       setLoadError(errorCode(e));
     }
-  }, []);
+  }, [admin]);
 
   useEffect(() => {
     void load();
@@ -179,21 +187,25 @@ export function Agents({
       setFormError("agent_invalid_dir");
       return;
     }
-    const text = installCommand(platform, origin, agentName, code, allowCommands, dir);
+    if (allowCommands && inventory?.mode === "managed" && signers.length === 0) {
+      setFormError("agent_signer_required");
+      return;
+    }
+    // A static registry takes a token the agent keeps; managed agents get a
+    // one-time install code and make their own key.
+    const credential = inventory?.mode === "managed" ? "code" : "token";
+    const text = installCommand(platform, origin, agentName, code, allowCommands, dir, signerKeys, credential);
     // Copy the command shown on screen right away, while the click still
     // counts as a user gesture, then register its code.
     const copied = navigator.clipboard?.writeText(text).then(() => true, () => false) ?? Promise.resolve(false);
     setBusy(true);
     try {
-      // A credential for a connection file is registered too, for installing
-      // by hand; using the code replaces it.
-      const token = newToken();
-      const tokenHash = await sha256(token);
+      const hash = await sha256(code);
       if (inventory?.mode === "managed") {
-        await request("agents", "POST", { name: agentName, codeHash: await sha256(code), tokenHash, tasks, labels });
+        await request("agents", "POST", { name: agentName, codeHash: hash, tasks, labels });
       }
       void load();
-      setSetup({ name: agentName, dir, code, token, tokenHash, tasks, platform, commands: allowCommands });
+      setSetup({ name: agentName, dir, code, credential, tokenHash: credential === "token" ? hash : undefined, tasks, platform, commands: allowCommands });
       setName("");
       setLabelText("");
       setCode(newToken());
@@ -220,7 +232,7 @@ export function Agents({
       const fresh = newToken();
       await request(`agents/${encodeURIComponent(item.name)}/enrollment`, "POST", { codeHash: await sha256(fresh) });
       const target = (item.platform || platform) as Platform;
-      setSetup({ name: item.name, dir: "", code: fresh, tasks: item.tasks, platform: target, commands: item.lastSeen ? item.commands : allowCommands, reissued: true });
+      setSetup({ name: item.name, dir: "", code: fresh, credential: "code", tasks: item.tasks, platform: target, commands: item.lastSeen ? item.commands : allowCommands, reissued: true });
       await load();
       window.setTimeout(() => document.getElementById("agent-setup")?.scrollIntoView?.({ behavior: "smooth", block: "start" }), 0);
     } catch (e) {
@@ -247,9 +259,35 @@ export function Agents({
     }
   }
 
+  async function addSigner() {
+    setError("");
+    setBusy(true);
+    try {
+      const key = await createPasskey({ id: "", email: identity.email });
+      const name = t("agent_signer_default_name", { email: identity.email, date: new Date().toLocaleDateString(lang) });
+      await request("agents/signers", "POST", { name, ...key });
+      await load();
+    } catch (e) {
+      setError(e instanceof ApiError ? errorCode(e) : e instanceof Error && i18n.exists(e.message) ? e.message : "agent_passkey_failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeSigner(signer: Signer) {
+    if (!window.confirm(t("agent_signer_remove_confirm", { name: signer.name }))) return;
+    setError("");
+    try {
+      await request(`agents/signers/${signer.id}`, "DELETE");
+      await load();
+    } catch (e) {
+      setError(errorCode(e));
+    }
+  }
+
   function downloadConfig() {
-    if (!setup?.token) return;
-    const config = { name: setup.name, masterUrl: origin, token: setup.token, allowCommands: setup.commands };
+    if (setup?.credential !== "token") return;
+    const config = { name: setup.name, masterUrl: origin, token: setup.code, allowCommands: setup.commands };
     const url = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
@@ -275,10 +313,35 @@ export function Agents({
   }
 
   const selectedAgent = inventory?.items.find((item) => item.name === selected);
-  const command = setup && installCommand(setup.platform, origin, setup.name, setup.code, setup.commands, setup.dir);
+  const signerKeys = signers.map((signer) => signer.publicKey);
+  const mySigners = signers.filter((signer) => signer.mine).map((signer) => signer.credentialId);
+  const command = setup && installCommand(setup.platform, origin, setup.name, setup.code, setup.commands, setup.dir, signerKeys, setup.credential);
   const online = inventory?.items.filter((item) => item.online).length ?? 0;
   const canRegister = admin && inventory?.mode !== "disabled";
   const platformOptions = platforms.map(([value, label]) => ({ value, label, detail: t(`agent_os_detail_${value}`) }));
+
+  const signerPanel = (
+    <div className="signers">
+      <p className="hint">{t("agent_signers_help")}</p>
+      {signers.length === 0
+        ? <p className="notice muted">{t("agent_signer_required")}</p>
+        : <ul className="signerList">
+          {signers.map((signer) => (
+            <li key={signer.id}>
+              <KeyRound size={14} aria-hidden="true" />
+              <span>{signer.name}{signer.owner && signer.owner !== identity.email ? ` · ${signer.owner}` : ""}</span>
+              <button type="button" className="quiet danger" aria-label={t("agent_signer_remove_named", { name: signer.name })}
+                onClick={() => void removeSigner(signer)}>{t("agent_signer_remove")}</button>
+            </li>
+          ))}
+        </ul>}
+      {passkeysSupported()
+        ? <button type="button" className="secondary" disabled={busy || !secure} onClick={() => void addSigner()}>
+          <KeyRound size={14} /> {t("agent_signer_add")}
+        </button>
+        : <p className="hint">{t("agent_passkey_unsupported")}</p>}
+    </div>
+  );
 
   const addPanel = inventory && (
     <section className="panel">
@@ -302,7 +365,7 @@ export function Agents({
             <button type="button" className="primary" onClick={() => void copy(command, "install")}>
               <Copy size={14} /> {t(copied === "install" ? "agent_copied" : "agent_copy")}
             </button>
-            {setup.token && <button type="button" className="secondary" onClick={downloadConfig}><Download size={15} /> {t("agent_download_config")}</button>}
+            {setup.credential === "token" && <button type="button" className="secondary" onClick={downloadConfig}><Download size={15} /> {t("agent_download_config")}</button>}
             <button type="button" className="secondary" onClick={() => setSetup(undefined)}>{t("agent_done")}</button>
           </div>
           <p className="hint">{t("agent_install_secret")}</p>
@@ -338,6 +401,7 @@ export function Agents({
                   <span className="hint">{t("agent_allow_commands_help")}</span>
                 </span>
               </label>
+              {allowCommands && inventory.mode === "managed" && admin && signerPanel}
               <details className="disclosure">
                 <summary>{t("agent_advanced")}</summary>
                 <label htmlFor="agent-tasks">{t("agent_tasks")}</label>
@@ -362,10 +426,11 @@ export function Agents({
               <h3>{t("agent_step_install")}</h3>
               <p className="hint">{t(`agent_install_where_${platform}`)}</p>
               <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agent_install_preview")}
-                text={installCommand(platform, origin, name.trim() || "<name>", canRegister && secure ? code : "<code>", allowCommands, dir)} />
+                text={installCommand(platform, origin, name.trim() || "<name>", canRegister && secure ? code : inventory.mode === "managed" ? "<code>" : "<token>",
+                  allowCommands, dir, signerKeys, inventory.mode === "managed" ? "code" : "token")} />
               {formError && <p role="alert" className="error">{t(formError)}{formError !== "agent_https_required" && formError !== "invalid_agent" ? ` ${t("agent_copied_unregistered")}` : ""}</p>}
               {canRegister && <div className="connectionActions">
-                <button className="primary" disabled={busy || !secure || name.trim() === ""}>
+                <button className="primary" disabled={busy || !secure || name.trim() === "" || (allowCommands && inventory.mode === "managed" && signers.length === 0)}>
                   <Copy size={14} /> {t(inventory.mode === "managed" ? "agent_register_copy" : "agent_prepare_copy")}
                 </button>
               </div>}
@@ -395,9 +460,13 @@ export function Agents({
           {inventory.checksums && <a className="secondary buttonLink" href="/api/v1/agents/downloads/SHA256SUMS" download>SHA256SUMS</a>}
         </div>
         <p className="hint">{t("agent_put_files")}</p>
-        <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agent_manual")} text={platform === "windows"
-          ? `.\\${manualFile} .\\brightflow-agent.json`
-          : `chmod 600 ./brightflow-agent.json\nchmod +x ./${manualFile}\n./${manualFile} ./brightflow-agent.json`} />
+        <Terminal prompt={platform === "windows" ? "PS>" : "$"} label={t("agent_manual")} text={inventory.mode !== "managed"
+          ? platform === "windows"
+            ? `.\\${manualFile} .\\brightflow-agent.json`
+            : `chmod 600 ./brightflow-agent.json\nchmod +x ./${manualFile}\n./${manualFile} ./brightflow-agent.json`
+          : platform === "windows"
+            ? `Set-Content -NoNewline code.txt '<code>'\n.\\${manualFile} enroll --url ${origin} --name <name> --code-file code.txt --config-out agent.json --key-out agent.key --key-path "$PWD\\agent.key" --work-dir "$PWD"${allowCommands ? ` --allow-commands${signerKeys.map((key) => ` --signer ${key}`).join("")}` : ""}\n.\\${manualFile} agent.json`
+            : `printf '%s' '<code>' > code.txt\nchmod +x ./${manualFile}\n./${manualFile} enroll --url ${origin} --name <name> --code-file code.txt --config-out agent.json --key-out agent.key --key-path "$PWD/agent.key" --work-dir "$PWD"${allowCommands ? ` --allow-commands${signerKeys.map((key) => ` --signer ${key}`).join("")}` : ""}\n./${manualFile} agent.json`} />
       </details>
     </section>
   );
@@ -482,7 +551,7 @@ export function Agents({
             </ul>}
       </section>
 
-      {admin && selectedAgent && <AgentConsole key={selectedAgent.name} agent={selectedAgent} lang={lang} />}
+      {admin && selectedAgent && <AgentConsole key={selectedAgent.name} agent={selectedAgent} lang={lang} signers={mySigners} />}
 
       {inventory?.items.length !== 0 && addPanel}
     </div>
@@ -557,7 +626,7 @@ function LabelEditor({ lang, initial, onSave, onCancel }: {
   );
 }
 
-function AgentConsole({ agent, lang }: { agent: AgentStatus; lang: string }) {
+function AgentConsole({ agent, lang, signers }: { agent: AgentStatus; lang: string; signers: string[] }) {
   const t = i18n.getFixedT(lang);
   const [runs, setRuns] = useState<AgentRun[]>();
   const [command, setCommand] = useState("");
@@ -586,11 +655,14 @@ function AgentConsole({ agent, lang }: { agent: AgentStatus; lang: string }) {
     setBusy(true);
     setError("");
     try {
-      await request(path, "POST", { command });
+      if (signers.length === 0) throw new Error("agent_signer_mine_required");
+      // The agent runs the command only with this passkey approval.
+      const approval = await approve(runPayload(agent.name, command), signers);
+      await request(path, "POST", { approval });
       await load();
     } catch (e) {
-      const code = e instanceof ApiError ? e.message : "failed";
-      setError(i18n.exists(code) ? code : "failed");
+      const code = e instanceof Error ? e.message : "failed";
+      setError(i18n.exists(code) ? code : e instanceof DOMException ? "agent_approval_cancelled" : "failed");
     } finally {
       setBusy(false);
     }
