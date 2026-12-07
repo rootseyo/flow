@@ -1,6 +1,7 @@
 package oauth
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -68,11 +69,28 @@ var ErrNotAuthorized = &EndpointError{Status: 401}
 // Exchange posts a form to a token endpoint. Parameters travel in the form
 // body, never in the URL, so that secrets do not reach access logs.
 func Exchange(ctx context.Context, client *http.Client, endpoint string, form url.Values) (Grant, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+	return exchange(ctx, client, endpoint, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
+}
+
+// ExchangeJSON posts the JSON token request required by Atlassian Cloud.
+func ExchangeJSON(ctx context.Context, client *http.Client, endpoint string, params url.Values) (Grant, error) {
+	fields := make(map[string]string, len(params))
+	for name := range params {
+		fields[name] = params.Get(name)
+	}
+	data, err := json.Marshal(fields)
 	if err != nil {
 		return Grant{}, err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return exchange(ctx, client, endpoint, "application/json", bytes.NewReader(data))
+}
+
+func exchange(ctx context.Context, client *http.Client, endpoint, contentType string, payload io.Reader) (Grant, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, payload)
+	if err != nil {
+		return Grant{}, err
+	}
+	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Accept", "application/json")
 	issued := time.Now()
 	resp, err := client.Do(req)

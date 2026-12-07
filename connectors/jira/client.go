@@ -50,7 +50,20 @@ var siteName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.atlass
 var cloudID = regexp.MustCompile(`^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$`)
 
 // DataCenter reports whether the connection targets a Jira Data Center site.
-func (c Config) DataCenter() bool { return c.AuthType == OAuthAuthorizationCode }
+func (c Config) DataCenter() bool { return c.AuthType == OAuthAuthorizationCode && c.ClientID != "" }
+
+// CloudGrant identifies a connection authorized through BrightFlow's Jira Cloud app.
+func (c Config) CloudGrant() bool { return c.AuthType == OAuthAuthorizationCode && c.ClientID == "" }
+
+// CloudSite validates the Jira Cloud site selected for authorization.
+func CloudSite(site string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(site))
+	if err != nil || u.Scheme != "https" || !siteName.MatchString(u.Host) || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || (u.EscapedPath() != "" && u.EscapedPath() != "/") {
+		return "", ErrInput("invalid_jira_site")
+	}
+	return "https://" + u.Host, nil
+}
 
 // OAuth reports whether requests carry an OAuth access token that can be renewed.
 func (c Config) OAuth() bool {
@@ -83,6 +96,15 @@ func (c Config) OAuthURL() string { return c.Site + "/rest/oauth2/latest" }
 func (c Config) BaseURL() (string, error) {
 	switch c.AuthType {
 	case OAuthAuthorizationCode:
+		if c.CloudGrant() {
+			if _, err := CloudSite(c.Site); err != nil {
+				return "", err
+			}
+			if !cloudID.MatchString(c.CloudID) {
+				return "", ErrInput("invalid_jira_cloud_id")
+			}
+			return "https://api.atlassian.com/ex/jira/" + strings.ToLower(c.CloudID) + "/rest/api/3", nil
+		}
 		site, err := DataCenterSite(c.Site)
 		if err != nil || site != c.Site {
 			return "", ErrInput("invalid_jira_site")

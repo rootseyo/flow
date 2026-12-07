@@ -37,6 +37,8 @@ type Service struct {
 	// Google is BrightFlow's Google OAuth client, used for Gmail connections.
 	// Gmail is unavailable without it.
 	Google *GoogleApp
+	// Atlassian is the server-owned OAuth app used for Jira Cloud.
+	Atlassian *AtlassianApp
 	// PublicURL is the origin the OAuth callback is served from.
 	PublicURL string
 	// RefuseInternalAuth rejects internal-use-only authentication methods (API
@@ -84,7 +86,7 @@ func (s *Service) Connectors() []Descriptor {
 		jiraDescriptor.AuthMethods = methods
 	}
 	return []Descriptor{
-		{Descriptor: jiraDescriptor, Available: true},
+		{Descriptor: jiraDescriptor, Available: true, JiraCloudAppAvailable: s.Atlassian != nil},
 		{Descriptor: confluence.Descriptor(), Available: true},
 		{Descriptor: gmail.Descriptor(), Available: s.Google != nil},
 		{Descriptor: httprequest.Descriptor(), Available: true},
@@ -94,7 +96,8 @@ func (s *Service) Connectors() []Descriptor {
 // Descriptor is a connector descriptor and its availability on this instance.
 type Descriptor struct {
 	connector.Descriptor
-	Available bool `json:"available"`
+	Available             bool `json:"available"`
+	JiraCloudAppAvailable bool `json:"jiraCloudAppAvailable,omitempty"`
 }
 
 // Jira returns the connector client shared by the connection manager and the poller.
@@ -129,11 +132,12 @@ type Input struct {
 
 // Option is the non-secret summary workflow editors use to pick a connection.
 type Option struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Connector string `json:"connector"`
-	AuthType  string `json:"authType"`
-	Status    string `json:"status"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Connector  string `json:"connector"`
+	AuthType   string `json:"authType"`
+	Status     string `json:"status"`
+	DataCenter bool   `json:"dataCenter,omitempty"`
 }
 
 // Runtime is everything the engine needs to call a connection.
@@ -236,6 +240,7 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		return Connection{}, err
 	}
 	create := id == ""
+	cloudGrant := input.Connector == "jira" && input.Config.CloudGrant()
 	if create && s.refusesDataCenter(input) {
 		return Connection{}, jira.ErrInput("data_center_not_available")
 	}
@@ -243,7 +248,7 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		if (create || secret != "") && !httprequest.ValidSecret(secret) {
 			return Connection{}, jira.ErrInput(secretCode)
 		}
-	} else if (create || secret != "") && input.Connector != gmail.Type &&
+	} else if (create || secret != "") && input.Connector != gmail.Type && !cloudGrant &&
 		(len(secret) < 8 || len(secret) > 4096 || !tokenPattern.MatchString(secret)) {
 		return Connection{}, jira.ErrInput(secretCode)
 	}
@@ -279,6 +284,9 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 			if s.refusesDataCenter(input) && !config(old).DataCenter() {
 				// Turning a Cloud connection into a Data Center one is a new Data Center connection.
 				return jira.ErrInput("data_center_not_available")
+			}
+			if cloudGrant && config(old).CloudGrant() && old.Site == input.Site {
+				input.CloudID = old.CloudID
 			}
 			if input.Connector == gmail.Type {
 				// The account address is set by authorization, not by the form.
@@ -332,6 +340,19 @@ func (s *Service) refusesDataCenter(input Input) bool {
 func (s *Service) checkInput(input *Input) (secret, code string, err error) {
 	switch input.Connector {
 	case "jira":
+		if input.Config.CloudGrant() {
+			if s.Atlassian == nil {
+				return "", "", jira.ErrInput("jira_cloud_not_configured")
+			}
+			if input.Token != "" || input.ClientSecret != "" || input.Email != "" {
+				return "", "", jira.ErrInput("invalid_connection_auth")
+			}
+			var err error
+			input.Site, err = jira.CloudSite(input.Site)
+			// The Cloud ID is only accepted from Atlassian's accessible resources.
+			input.CloudID = ""
+			return "", "", err
+		}
 		if _, err := input.Config.BaseURL(); err != nil {
 			return "", "", err
 		}
@@ -492,7 +513,7 @@ func (s *Service) Options(ctx context.Context, workspace string) ([]Option, erro
 	rows, err := dbsql.New(s.pool).ListConnectionOptions(ctx, workspace)
 	options := make([]Option, 0, len(rows))
 	for _, row := range rows {
-		options = append(options, Option{ID: row.ID, Name: row.Name, Connector: row.Connector, AuthType: row.AuthType, Status: row.Status})
+		options = append(options, Option{ID: row.ID, Name: row.Name, Connector: row.Connector, AuthType: row.AuthType, Status: row.Status, DataCenter: row.DataCenter.Bool})
 	}
 	return options, err
 }

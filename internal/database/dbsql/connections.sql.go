@@ -411,15 +411,18 @@ func (q *Queries) GetCredential(ctx context.Context, connectionID string) (GetCr
 }
 
 const listConnectionOptions = `-- name: ListConnectionOptions :many
-SELECT id, name, connector, auth_type, status FROM connections WHERE workspace_id = $1 ORDER BY name LIMIT 200
+SELECT id, name, connector, auth_type, status,
+    (connector = 'jira' AND auth_type = 'oauth_authorization_code' AND client_id <> '') AS data_center
+FROM connections WHERE workspace_id = $1 ORDER BY name LIMIT 200
 `
 
 type ListConnectionOptionsRow struct {
-	ID        string
-	Name      string
-	Connector string
-	AuthType  string
-	Status    string
+	ID         string
+	Name       string
+	Connector  string
+	AuthType   string
+	Status     string
+	DataCenter pgtype.Bool
 }
 
 func (q *Queries) ListConnectionOptions(ctx context.Context, workspaceID string) ([]ListConnectionOptionsRow, error) {
@@ -437,6 +440,7 @@ func (q *Queries) ListConnectionOptions(ctx context.Context, workspaceID string)
 			&i.Connector,
 			&i.AuthType,
 			&i.Status,
+			&i.DataCenter,
 		); err != nil {
 			return nil, err
 		}

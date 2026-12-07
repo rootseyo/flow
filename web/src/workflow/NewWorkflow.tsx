@@ -26,8 +26,9 @@ type ConnectionOption = {
   id: string;
   name: string;
   connector: string;
-  authType: string;
   status: string;
+  authType: string;
+  dataCenter?: boolean;
 };
 /**
  * Where a workflow starts. Jira Cloud and Data Center share the Jira nodes.
@@ -45,11 +46,28 @@ const starts: { id: Start; icon: typeof Plus }[] = [
   { id: "manual", icon: Hand },
 ];
 const BLANK = "blank";
+const AGENT_TASK = "agent_task";
+
+/** Each blank starter has one trigger. Preserve its configuration and connector slots. */
+export function withAgentTask(base: Template, agent: string, task: string): Template {
+  const trigger = base.definition.nodes[0].id;
+  const position = base.layout.nodes[trigger];
+  return {
+    ...base,
+    id: AGENT_TASK,
+    definition: {
+      ...base.definition,
+      nodes: [...base.definition.nodes, { id: "runTask", type: "agent.run", config: { agent, task } }],
+      edges: [{ from: trigger, to: "runTask" }],
+    },
+    layout: { nodes: { ...base.layout.nodes, runTask: { x: position.x + 280, y: position.y } } },
+  };
+}
 
 /** Starting points offered; Data Center only with an existing Data Center connection. */
 export function startsFor(connections: ConnectionOption[]) {
   const dataCenter = connections.some(
-    (c) => c.connector === "jira" && c.authType === "oauth_authorization_code",
+    (c) => c.dataCenter === true,
   );
   return starts.filter((s) => s.id !== "jira_dc" || dataCenter);
 }
@@ -57,7 +75,7 @@ export function startsFor(connections: ConnectionOption[]) {
 /** Templates offered for a starting point, those starting there first. */
 export function templatesFor(start: Start, all: Template[]): Template[] {
   const app: App | null =
-    start === "jira_cloud" || start === "jira_dc"
+    (start === "jira_cloud" || start === "jira_dc")
       ? "jira"
       : start === "confluence" || start === "gmail"
         ? start
@@ -129,13 +147,8 @@ function blank(start: Start): Template | null {
   }
 }
 
-/** Whether a connection can serve an app slot when starting from `start`. */
-function fits(c: ConnectionOption, app: App, start: Start): boolean {
-  if (c.connector !== app) return false;
-  if (app !== "jira") return true;
-  if (start === "jira_dc") return c.authType === "oauth_authorization_code";
-  if (start === "jira_cloud") return c.authType !== "oauth_authorization_code";
-  return true;
+function fits(c: ConnectionOption, app: App): boolean {
+  return c.connector === app;
 }
 
 /**
@@ -174,8 +187,10 @@ export function NewWorkflow({
   const [templates, setTemplates] = useState<Template[]>([]);
   const [connections, setConnections] = useState<ConnectionOption[]>([]);
   const [start, setStart] = useState<Start | null>(null);
-  const [choice, setChoice] = useState<Template | null>(null);
+  const [choiceId, setChoiceId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Partial<Record<App, string>>>({});
+  const [agent, setAgent] = useState("");
+  const [task, setTask] = useState("");
   const [name, setName] = useState("");
   useEffect(() => {
     void Promise.all([
@@ -189,16 +204,18 @@ export function NewWorkflow({
       .catch(() => undefined);
   }, []);
   const visibleStarts = startsFor(connections);
+  const base = start && blank(start);
   const options = start
-    ? [blank(start), ...templatesFor(start, templates)].filter(
+    ? [base, ...(base ? [withAgentTask(base, agent, task)] : []), ...templatesFor(start, templates)].filter(
         (tpl): tpl is Template => tpl !== null,
       )
     : [];
+  const choice = options.find((tpl) => tpl.id === choiceId);
   function choose(tpl: Template) {
-    setChoice(tpl);
+    setChoiceId(tpl.id);
     const next: Partial<Record<App, string>> = {};
     for (const app of tpl.apps) {
-      const first = connections.find((c) => start && fits(c, app, start));
+      const first = connections.find((c) => fits(c, app));
       if (first) next[app] = first.id;
     }
     setPicked(next);
@@ -236,7 +253,7 @@ export function NewWorkflow({
               className={"kindOption" + (start === id ? " active" : "")}
               onClick={() => {
                 setStart(id);
-                setChoice(null);
+                setChoiceId(null);
               }}
             >
               <Icon size={16} />
@@ -279,9 +296,19 @@ export function NewWorkflow({
         )}
         {choice && (
           <>
+            {choice.id === AGENT_TASK && (
+              <>
+                <label>{t("field_agent")}
+                  <input required pattern="[a-z][a-z0-9\-]{0,62}" maxLength={63} value={agent} onChange={(e) => setAgent(e.target.value)} />
+                </label>
+                <label>{t("field_task")}
+                  <input required pattern="[a-z][a-z0-9\-]{0,62}" maxLength={63} value={task} onChange={(e) => setTask(e.target.value)} />
+                </label>
+              </>
+            )}
             {choice.apps.map((app) => {
               const usable = connections.filter(
-                (c) => start && fits(c, app, start),
+                (c) => fits(c, app),
               );
               return (
                 <label key={app}>

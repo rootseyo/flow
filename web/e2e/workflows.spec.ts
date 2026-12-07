@@ -161,5 +161,36 @@ test("build, validate, publish and run a workflow visually", async ({
   await expect(page.getByTestId("workspace-usage")).toContainText(
     /Executions this month\s*[1-9]\d* \(no limit\)/,
   );
+  await nav.getByRole("button", { name: "Workflows" }).click();
+  await page.getByRole("radio", { name: "Manual run" }).click();
+  await page.getByRole("radio", { name: /^Run an agent task/ }).click();
+  await page.getByLabel("Agent name").fill("build-host");
+  await page.getByLabel("Task name").fill("check");
+  await page.getByLabel("Workflow name").fill("Agent task flow");
+  await page.getByRole("button", { name: "Create workflow" }).click();
+  await expect(page.getByRole("heading", { name: "Agent task flow" })).toBeVisible();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+  await node("runTask").click();
+  await expect(page.getByLabel("Agent name")).toHaveValue("build-host");
+  await expect(page.getByLabel("Task name")).toHaveValue("check");
+  await page
+    .locator(".editorTop")
+    .getByRole("button", { name: "Workflows" })
+    .click();
+  await page.getByRole("radio", { name: "Schedule", exact: true }).click();
+  await page.getByRole("radio", { name: /^Run an agent task/ }).click();
+  await page.getByLabel("Agent name").fill("build-host");
+  await page.getByLabel("Task name").fill("check");
+  await page.getByLabel("Workflow name").fill("Scheduled agent task");
+  await page.getByRole("button", { name: "Create workflow" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Scheduled agent task" }),
+  ).toBeVisible();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+  await node("schedule").click();
+  await expect(page.getByLabel("Trigger type")).toHaveValue("core.schedule");
+  await expect(node("schedule").locator(".react-flow__handle.target")).toHaveCount(0);
+  await page.getByRole("button", { name: "Validate" }).click();
+  await expect(page.getByRole("status")).toHaveText("The workflow is valid.");
   expect(policyErrors).toEqual([]);
 });

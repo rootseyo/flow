@@ -137,7 +137,9 @@ func TestJiraIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(server.New(store, web.Assets(), false, connection.New(p, key, client), nil, nil))
+	connections := connection.New(p, key, client)
+	connections.Atlassian = &connection.AtlassianApp{ClientID: cloudClientID, ClientSecret: cloudClientSecret}
+	srv := httptest.NewServer(server.New(store, web.Assets(), false, connections, nil, nil))
 	defer srv.Close()
 	base := "/api/v1/connections"
 	request := func(method, path string, body any, cookie string, want int) ([]byte, http.Header) {

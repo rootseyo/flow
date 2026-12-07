@@ -150,6 +150,10 @@ func Run(ctx context.Context, args []string) error {
 		// connections are refused unless explicitly allowed (ADR 0022).
 		connections.AllowDataCenter = os.Getenv("BRIGHTFLOW_JIRA_DATA_CENTER") == "allow"
 		connections.Limits = limits
+		connections.Atlassian, err = connection.AtlassianFromEnvironment()
+		if err != nil {
+			return err
+		}
 		// Gmail connections use BrightFlow's Google OAuth client; every role
 		// that runs actions needs it to refresh tokens. The web role reports
 		// configuration errors when it reads the same settings below.

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/BrightNetworks-kr/B-Flow/database"
+	"github.com/BrightNetworks-kr/B-Flow/internal/agent"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
 	"github.com/BrightNetworks-kr/B-Flow/internal/server"
@@ -26,6 +27,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 )
+
+// The editor fixture validates agent nodes. Dispatch is exercised with a
+// database-backed master in agent_test.go.
+func init() {
+	workflow.Register((&agent.Master{}).Extension())
+}
 
 const routingWorkflow = `{
   "schemaVersion": 1,

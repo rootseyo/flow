@@ -33,14 +33,16 @@ import (
 )
 
 const (
-	dcHost         = "jira.example.test"
-	dcClientID     = "0123456789abcdef0123456789abcdef"
-	dcClientSecret = "dc-secret-value-123456"
-	googleClientID = "test-client.apps.googleusercontent.com"
-	googleSecret   = "google-secret-value"
-	confluenceID   = "8f2b2a5e-6a3e-4c55-9d62-5c0a2a0d1e77"
-	hookHost       = "api.hooks.example.test"
-	hookToken      = "hook-token-value/123"
+	cloudClientID     = "fixture-jira-cloud-app"
+	cloudClientSecret = "fixture-jira-cloud-secret"
+	dcHost            = "jira.example.test"
+	dcClientID        = "0123456789abcdef0123456789abcdef"
+	dcClientSecret    = "dc-secret-value-123456"
+	googleClientID    = "test-client.apps.googleusercontent.com"
+	googleSecret      = "google-secret-value"
+	confluenceID      = "8f2b2a5e-6a3e-4c55-9d62-5c0a2a0d1e77"
+	hookHost          = "api.hooks.example.test"
+	hookToken         = "hook-token-value/123"
 )
 
 // hook plays a customer's HTTPS API reached through an http connection.
@@ -121,12 +123,40 @@ func (m *mockServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case host == dcHost:
 		m.dataCenter(w, r, body)
 	case host == "auth.atlassian.com" && r.URL.Path == "/oauth/token":
+		if r.Header.Get("Content-Type") == "application/json" {
+			var grant map[string]string
+			_ = json.Unmarshal(body, &grant)
+			validGrant := grant["grant_type"] == "authorization_code" && grant["code"] == "jira-cloud-code" &&
+				grant["redirect_uri"] == "http://localhost:8080/api/connections/oauth/callback"
+			validRefresh := grant["grant_type"] == "refresh_token" && grant["refresh_token"] == "jira-cloud-refresh"
+			if grant["client_id"] != cloudClientID || grant["client_secret"] != cloudClientSecret || (!validGrant && !validRefresh) {
+				m.json(w, 401, nil)
+				return
+			}
+			m.json(w, 200, map[string]any{"access_token": "jira-cloud-access", "refresh_token": "jira-cloud-refresh", "token_type": "Bearer", "expires_in": 3600})
+			return
+		}
 		form, _ := url.ParseQuery(string(body))
 		if form.Get("client_id") != "conf-client-id" || form.Get("client_secret") != "conf-secret-123456" {
 			m.json(w, 401, map[string]string{"error": "invalid_client"})
 			return
 		}
 		m.json(w, 200, map[string]any{"access_token": "conf-access", "token_type": "Bearer", "expires_in": 3600})
+	case host == "api.atlassian.com" && r.URL.Path == "/oauth/token/accessible-resources":
+		if !m.bearer(r, "jira-cloud-access") {
+			m.json(w, 401, nil)
+			return
+		}
+		m.json(w, 200, []map[string]any{
+			{"id": confluenceID, "url": "https://confluence.atlassian.net", "scopes": []string{"read:confluence-content.all"}},
+			{"id": mockCloud, "url": "https://acme.atlassian.net", "scopes": []string{"read:jira-work"}},
+		})
+	case host == "api.atlassian.com" && r.URL.Path == "/ex/jira/"+mockCloud+"/rest/api/3/myself":
+		if !m.bearer(r, "jira-cloud-access") {
+			m.json(w, 401, nil)
+			return
+		}
+		m.json(w, 200, map[string]string{"accountId": "cloud-user", "displayName": "Cloud User", "timeZone": "UTC"})
 	case host == "api.atlassian.com":
 		m.confluence(w, r, body)
 	case host == hookHost:
@@ -311,6 +341,7 @@ func TestConnectors(t *testing.T) {
 	rand.Read(rawKey[:])
 	key, _ := credential.New(base64.StdEncoding.EncodeToString(rawKey[:]))
 	connections := connection.New(p, key, client)
+	connections.Atlassian = &connection.AtlassianApp{ClientID: cloudClientID, ClientSecret: cloudClientSecret}
 	connections.Google = &connection.GoogleApp{ClientID: googleClientID, ClientSecret: googleSecret}
 	integrations.Configure(p, connections)
 	defer integrations.Configure(nil, nil)
@@ -402,7 +433,15 @@ func TestConnectors(t *testing.T) {
 		}
 		u, _ := url.Parse(started.URL)
 		q := u.Query()
-		if q.Get("code_challenge_method") != "S256" || q.Get("redirect_uri") != "http://localhost:8080/api/connections/oauth/callback" || binding == nil {
+		if provider != "jira-cloud" && q.Get("code_challenge_method") != "S256" {
+			t.Fatal("authorization URL is missing PKCE")
+		}
+		if provider == "jira-cloud" && (u.Host != "auth.atlassian.com" || u.Path != "/authorize" ||
+			q.Get("audience") != "api.atlassian.com" || q.Get("prompt") != "consent" ||
+			q.Get("client_id") != cloudClientID || !strings.Contains(q.Get("scope"), "offline_access")) {
+			t.Fatal("unexpected Jira Cloud consent request")
+		}
+		if q.Get("redirect_uri") != "http://localhost:8080/api/connections/oauth/callback" || binding == nil {
 			t.Fatalf("authorization URL lacks PKCE or redirect: %s", started.URL)
 		}
 		mock.mu.Lock()
@@ -473,6 +512,44 @@ func TestConnectors(t *testing.T) {
 	if len(catalogue.Items) != 4 || !catalogue.Items[2].Available || catalogue.Items[2].Type != "gmail" || catalogue.Items[3].Type != "http" {
 		t.Fatalf("connectors: %+v", catalogue)
 	}
+
+	t.Run("jira cloud app", func(t *testing.T) {
+		var cloud, other conn
+		body := map[string]any{"name": "Jira Cloud", "connector": "jira", "authType": "oauth_authorization_code", "site": "https://acme.atlassian.net"}
+		call("POST", "/api/v1/connections", body, 201, &cloud)
+		if cloud.Status != "CONFIGURATION_REQUIRED" {
+			t.Fatalf("new Jira Cloud status: %s", cloud.Status)
+		}
+		body["name"] = "Different Jira Cloud site"
+		body["site"] = "https://different.atlassian.net"
+		call("POST", "/api/v1/connections", body, 201, &other)
+		if got := authorize(other.ID, "jira-cloud", "jira-cloud-code", false); !strings.HasSuffix(got, "connection_error=jira_cloud_site_not_granted") {
+			t.Fatal("callback accepted a site missing from the grant")
+		}
+		if got := authorize(cloud.ID, "jira-cloud", "jira-cloud-code", true); !strings.HasSuffix(got, "connection_error=authorization_failed") {
+			t.Fatal("callback accepted a different browser")
+		}
+		if got := authorize(cloud.ID, "jira-cloud", "jira-cloud-code", false); !strings.HasSuffix(got, "/?connection="+cloud.ID) {
+			t.Fatal("callback did not complete the Jira Cloud connection")
+		}
+		call("GET", "/api/v1/connections/"+cloud.ID, nil, 200, &cloud)
+		if cloud.Status != "CONNECTED" {
+			t.Fatalf("authorized Jira Cloud status: %s", cloud.Status)
+		}
+		// Force the stored token to expire and test with a new process.
+		if _, err := p.Exec(ctx, "UPDATE oauth_tokens SET expires_at = now() - interval '1 minute', obtained_at = now() - interval '3 hours' WHERE connection_id = $1", cloud.ID); err != nil {
+			t.Fatal(err)
+		}
+		fresh := connection.New(p, key, client)
+		fresh.Atlassian = connections.Atlassian
+		actor, err := store.Me(ctx, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fresh.Test(ctx, connection.Ref{ID: cloud.ID, Workspace: actor.WorkspaceID}); err != nil {
+			t.Fatal(err)
+		}
+	})
 
 	t.Run("jira data center", func(t *testing.T) {
 		dcInput := map[string]any{"name": "DC", "connector": "jira", "authType": "oauth_authorization_code",

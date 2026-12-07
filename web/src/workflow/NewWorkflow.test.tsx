@@ -3,6 +3,7 @@ import {
   instantiate,
   startsFor,
   templatesFor,
+  withAgentTask,
   type Template,
 } from "./NewWorkflow";
 
@@ -50,7 +51,7 @@ test("a starting point offers templates that use its app, its own trigger first"
     tpl("urgent", "jira", ["jira"]),
     tpl("page", "manual", ["confluence"]),
   ];
-  expect(templatesFor("jira_dc", all).map((t) => t.id)).toEqual([
+  expect(templatesFor("jira_cloud", all).map((t) => t.id)).toEqual([
     "urgent",
     "digest",
   ]);
@@ -80,8 +81,23 @@ test("Jira Data Center is a starting point only with an existing Data Center con
         name: "DC",
         connector: "jira",
         authType: "oauth_authorization_code",
+        dataCenter: true,
         status: "CONNECTED",
       },
     ]),
   ).toContain("jira_dc");
+});
+
+test("an agent starter preserves the Jira trigger and runs the chosen task", () => {
+  const base: Template = {
+    id: "blank", start: "jira", apps: ["jira"],
+    definition: { schemaVersion: 1, nodes: [{ id: "trigger", type: "jira.trigger", config: { connectionId: "$jira" } }], edges: [] },
+    layout: { nodes: { trigger: { x: 0, y: 0 } } },
+  };
+  const result = withAgentTask(base, "build-host", "check");
+  const flow = instantiate(result, { jira: "connection" }, () => "");
+  expect(flow.nodes[0].config.connectionId).toBe("connection");
+  expect(flow.nodes[1]).toEqual({ id: "runTask", type: "agent.run", config: { agent: "build-host", task: "check" } });
+  expect(flow.edges).toEqual([{ from: "trigger", to: "runTask" }]);
+  expect(base.definition.nodes).toHaveLength(1);
 });

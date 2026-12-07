@@ -51,6 +51,10 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 3. One transaction: verify lease → load snapshots → normalize each issue → insert events (`ON CONFLICT DO NOTHING`) → for each new event and matching subscription insert a River job, an execution and a delivery row → upsert snapshots → advance checkpoint → record the run.
 4. Workflow workers execute the version-pinned execution node by node. Action nodes record an attempt, call the connector outside the transaction, then store the result; retries reconcile first (ADR 0012). Writes are recorded so their polled-back changes are marked `origin = brightflow` and not delivered by default.
 
+## Agent steps in a flow
+
+The server registers the `agent.run` extension at startup. The workflow core uses the same node registry and versioned execution model as connector actions. The editor can create a flow with a manual, schedule or Jira trigger connected to an agent task. Target names and task names are stored in the workflow version. Agent enrollment and host management live on the Agents page. See [ADR 0023](docs/adr/0023-agent-steps-in-flows.md).
+
 ## Process roles
 
 | Role | HTTP | Workflow queue | Polling queue |

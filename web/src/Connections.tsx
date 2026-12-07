@@ -22,6 +22,7 @@ type Catalogue = {
   items: {
     type: string;
     available?: boolean;
+    jiraCloudAppAvailable?: boolean;
     authMethods?: { type: string }[];
   }[];
 };
@@ -38,16 +39,16 @@ export function creatableKinds(catalogue: Catalogue): Kind[] {
   return kinds.filter((k) => k !== "jira_dc" || dataCenter);
 }
 export const callbackPath = "/api/connections/oauth/callback";
-function kindOf(connection: { connector: string; authType: string }): Kind {
+function kindOf(connection: { connector: string; authType: string; clientId?: string }): Kind {
   if (connection.connector === "confluence") return "confluence";
   if (connection.connector === "gmail") return "gmail";
   if (connection.connector === "http") return "http";
-  return connection.authType === "oauth_authorization_code"
+  return connection.authType === "oauth_authorization_code" && connection.clientId
     ? "jira_dc"
     : "jira_cloud";
 }
 const kindDefaults: Record<Kind, Pick<Input, "connector" | "authType">> = {
-  jira_cloud: { connector: "jira", authType: "oauth_client_credentials" },
+  jira_cloud: { connector: "jira", authType: "oauth_authorization_code" },
   jira_dc: { connector: "jira", authType: "oauth_authorization_code" },
   confluence: { connector: "confluence", authType: "oauth_client_credentials" },
   gmail: { connector: "gmail", authType: "oauth_authorization_code" },
@@ -109,9 +110,10 @@ export function Connections({
   const [offered, setOffered] = useState<Kind[]>(
     kinds.filter((k) => k !== "jira_dc"),
   );
-  const kind = input
-    ? kindOf({ connector: input.connector ?? "jira", authType: input.authType })
-    : "jira_cloud";
+  const [jiraAvailable, setJiraAvailable] = useState(false);
+  const [newKind, setNewKind] = useState<Kind>("jira_cloud");
+  const kind = selected ? kindOf(selected) : newKind;
+  const jiraApp = kind === "jira_cloud" && input?.authType === "oauth_authorization_code";
   async function load(next?: string) {
     const data = await request<Page>(
       "connections" + (next ? "?after=" + encodeURIComponent(next) : ""),
@@ -139,6 +141,7 @@ export function Connections({
       await load();
       const connectors = await request<Catalogue>("connectors");
       setOffered(creatableKinds(connectors));
+      setJiraAvailable(connectors.items.some((c) => c.type === "jira" && c.jiraCloudAppAvailable));
       setGmailAvailable(
         connectors.items.some((c) => c.type === "gmail" && c.available),
       );
@@ -153,8 +156,14 @@ export function Connections({
       }
     });
   }, []);
+  function newInput(kind: Kind): Input {
+    const value = empty(kind);
+    if (kind === "jira_cloud" && !jiraAvailable) value.authType = "oauth_client_credentials";
+    return value;
+  }
   function select(connection: Connection | null) {
     setSelected(connection);
+    setNewKind("jira_cloud");
     setInput(
       connection
         ? {
@@ -170,7 +179,7 @@ export function Connections({
             token: "",
             clientSecret: "",
           }
-        : empty(),
+        : newInput("jira_cloud"),
     );
     setError("");
     setMessage("");
@@ -183,7 +192,7 @@ export function Connections({
   function save(e: FormEvent) {
     e.preventDefault();
     if (!input || busy) return;
-    const siteBased = input.authType === "api_token" || kind === "jira_dc";
+    const siteBased = input.authType === "api_token" || kind === "jira_dc" || jiraApp;
     const body: Input =
       kind === "http"
         ? httpBody(input)
@@ -196,9 +205,9 @@ export function Connections({
               input.authType === "scoped_token"
                 ? input.email
                 : "",
-            clientId: oauth(input) && kind !== "gmail" ? input.clientId : "",
+            clientId: oauth(input) && kind !== "gmail" && !jiraApp ? input.clientId : "",
             clientSecret:
-              oauth(input) && kind !== "gmail" ? input.clientSecret : "",
+              oauth(input) && kind !== "gmail" && !jiraApp ? input.clientSecret : "",
             token: oauth(input) ? "" : input.token,
           };
     void run(async () => {
@@ -210,31 +219,37 @@ export function Connections({
       select(saved);
       setMessage(t("connection_saved"));
       await load();
+      if (jiraApp && !selected) await openAuthorization(saved.id);
     });
+  }
+  async function openAuthorization(id: string) {
+    const started = await request<{ url: string }>("connections/" + id + "/authorize", "POST");
+    window.location.assign(started.url);
   }
   function authorize() {
     if (!selected) return;
-    void run(async () => {
-      const started = await request<{ url: string }>(
-        "connections/" + selected.id + "/authorize",
-        "POST",
-      );
-      window.location.assign(started.url);
-    });
+    void run(() => openAuthorization(selected.id));
   }
   function check() {
     if (!selected) return;
     void run(async () => {
-      const result = await request<TestResult>(
-        "connections/" + selected.id + "/test",
-        "POST",
-      );
-      setMessage(
-        t(selected.connector === "http" ? "http_test_pass" : "jira_test_pass", {
-          name: result.displayName || result.accountId,
-        }),
-      );
-      setSelected(await request<Connection>("connections/" + selected.id));
+      const path = "connections/" + selected.id;
+      try {
+        const result = await request<TestResult>(path + "/test", "POST");
+        const name = result.displayName || result.accountId;
+        const service = t("kind_" + kindOf(selected));
+        setMessage(t(selected.connector === "http" ? "http_test_pass" : name ? "connection_test_account" : "connection_test_pass", { service, name }));
+      } finally {
+        // Failed tests can also change the stored health status.
+        const latest = await request<Connection>(path).catch(() => null);
+        if (latest) {
+          setSelected(latest);
+          setList((previous) => ({
+            ...previous,
+            items: previous.items.map((item) => item.id === latest.id ? latest : item),
+          }));
+        }
+      }
     });
   }
   function refresh() {
@@ -282,7 +297,7 @@ export function Connections({
         <div className="columns">
           <section className="panel">
             <div className="connectionHeader">
-              <h2>{t("connections")}</h2>
+              <h2>{t("saved_connections")}</h2>
               <button
                 className="secondary"
                 disabled={busy}
@@ -295,23 +310,29 @@ export function Connections({
             {list.items.length === 0 && (
               <p>{t(busy ? "working" : "empty_connections")}</p>
             )}
-            {list.items.map((item) => (
-              <button
-                className="connectionRow"
-                key={item.id}
-                disabled={busy}
-                aria-pressed={selected?.id === item.id}
-                onClick={() => select(item)}
-              >
-                <strong>{item.name}</strong>
-                <span>
-                  {t("kind_" + kindOf(item))} ·{" "}
-                  <span className={"status " + item.status}>
-                    {t("status_" + item.status)}
-                  </span>
-                </span>
-              </button>
-            ))}
+            {kinds.map((service) => {
+              const items = list.items.filter((item) => kindOf(item) === service);
+              if (items.length === 0) return null;
+              return (
+                <section key={service} aria-labelledby={"connection-group-" + service}>
+                  <h3 id={"connection-group-" + service}>{t("kind_" + service)}</h3>
+                  {items.map((item) => (
+                    <button
+                      className="connectionRow"
+                      key={item.id}
+                      disabled={busy}
+                      aria-pressed={selected?.id === item.id}
+                      onClick={() => select(item)}
+                    >
+                      <strong>{item.name}</strong>
+                      <span className={"status " + item.status}>
+                        {t("status_" + item.status)}
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              );
+            })}
             {list.next && (
               <button
                 className="secondary"
@@ -341,6 +362,14 @@ export function Connections({
                         : "—"}
                     </dd>
                   </div>
+                  <div>
+                    <dt>{t("connection_last_success")}</dt>
+                    <dd>
+                      {selected.lastSuccessAt
+                        ? new Date(selected.lastSuccessAt).toLocaleString(lang)
+                        : "—"}
+                    </dd>
+                  </div>
                   {selected.accountTimeZone && (
                     <div>
                       <dt>{t("account_time_zone")}</dt>
@@ -363,7 +392,10 @@ export function Connections({
                       aria-checked={kind === k}
                       className={"kindOption" + (kind === k ? " active" : "")}
                       disabled={busy || (k === "gmail" && !gmailAvailable)}
-                      onClick={() => setInput(empty(k))}
+                      onClick={() => {
+                        setNewKind(k);
+                        setInput(newInput(k));
+                      }}
                     >
                       <strong>{t("kind_" + k)}</strong>
                       <small>
@@ -390,7 +422,12 @@ export function Connections({
                 <p className="notice">{t("confluence_notice")}</p>
               )}
               {kind === "http" && <p className="notice">{t("http_notice")}</p>}
-              {kind === "jira_cloud" &&
+              {jiraApp && (
+                <p className="notice">
+                  {t(jiraAvailable ? "jira_cloud_app_notice" : "jira_cloud_not_configured")}
+                </p>
+              )}
+              {kind === "jira_cloud" && !jiraApp &&
                 (oauth(input) ? (
                   <p className="notice">{t("oauth_pending_notice")}</p>
                 ) : (
@@ -479,7 +516,7 @@ export function Connections({
                     </>
                   ) : (
                     <>
-                      {kind === "jira_cloud" && (
+                      {kind === "jira_cloud" && !jiraApp && (
                         <label>
                           {t("auth_type")}
                           <select
@@ -516,13 +553,14 @@ export function Connections({
                             onChange={(e) => set("site", e.target.value)}
                           />
                         </label>
-                      ) : input.authType === "api_token" ? (
+                      ) : jiraApp || input.authType === "api_token" ? (
                         <label>
                           {t("jira_site")}
                           <input
                             type="url"
                             required
-                            placeholder="https://example.atlassian.net"
+                            readOnly={jiraApp && !!selected}
+                              placeholder="https://example.atlassian.net"
                             value={input.site}
                             onChange={(e) => set("site", e.target.value)}
                           />
@@ -537,7 +575,7 @@ export function Connections({
                           />
                         </label>
                       )}
-                      {oauth(input) && kind !== "gmail" && (
+                      {oauth(input) && kind !== "gmail" && !jiraApp && (
                         <>
                           <label>
                             {t("client_id")}
@@ -592,11 +630,13 @@ export function Connections({
                       )}
                     </>
                   )}
-                  {selected && kind !== "gmail" && (
+                  {selected && kind !== "gmail" && !jiraApp && (
                     <small>{t("keep_token")}</small>
                   )}
                   <div className="actions">
-                    <button className="primary">{t("save_connection")}</button>
+                    <button className="primary" disabled={jiraApp && !jiraAvailable}>
+                      {t(jiraApp && !selected ? "jira_cloud_connect" : "save_connection")}
+                    </button>
                   </div>
                 </fieldset>
               </form>
@@ -605,7 +645,7 @@ export function Connections({
                   {selected.authType === "oauth_authorization_code" && (
                     <button
                       className="primary"
-                      disabled={busy}
+                      disabled={busy || (jiraApp && !jiraAvailable)}
                       onClick={authorize}
                     >
                       <KeyRound size={15} />

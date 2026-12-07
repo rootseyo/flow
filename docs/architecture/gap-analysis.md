@@ -1,16 +1,16 @@
 # Gap analysis: integration platform strategy (2026-11-25)
 
-This document compares the implemented system (Phases 1–4 of the original plan) with the revised strategy: a private-source, self-hosted, connector-driven workflow integration platform with Jira Cloud as the first connector and polling as the default event source. Each item is classified as KEEP, REFACTOR, ADD, DEPRECATE, REMOVE or REQUIRES_VERIFICATION. The "Status" column records what this change set delivered; see TASKS.md for verification evidence.
+BrightFlow is a hosted workflow service with a self-hosting option (ADRs 0014 and 0015). Jira Cloud remains the first connector and polling remains the default event source. A flow can delegate steps to workspace agents in either deployment (ADR 0023). The tables retain the original classifications and track current gaps. See TASKS.md for verification evidence.
 
 ## Verified external facts
 
-Checked against Atlassian documentation on 2026-11-25. Recheck before release.
+Initial review on 2026-11-25. The service-account OAuth and 3LO guidance was rechecked on 2026-12-07. Recheck before release.
 
 | Topic | Finding | Source |
 | --- | --- | --- |
 | Service account OAuth 2.0 | Client credentials (2LO) are documented for service accounts. `POST https://auth.atlassian.com/oauth/token`, `application/x-www-form-urlencoded`, `grant_type=client_credentials`, `client_id`, `client_secret`. The sample response has `expires_in: 3600`. No refresh token; request a new token. API calls go to `https://api.atlassian.com/ex/jira/{cloudId}/…` with a Bearer token. Scopes are fixed when the credential is created. Requires centralized user management. | [Create OAuth 2.0 credential for service accounts](https://support.atlassian.com/user-management/docs/create-oauth-2-0-credential-for-service-accounts/) |
 | API tokens in third-party products | Third-party apps must not collect and store API tokens, for user accounts **and** service accounts. Enforcement started 2026-01-01. Asking customers to create one OAuth app per tenant is also listed as non-compliant. | [Atlassian guidance for third-party apps](https://www.atlassian.com/blog/development/building-secure-and-scalable-integrations-our-guidance-for-third-party-apps), [Developer Community announcement](https://community.developer.atlassian.com/t/reminder-migrate-from-using-api-tokens-to-officially-supported-authentication-for-atlassian-apps-integrations/97221) |
-| Service account 2LO in a distributed product | **Not addressed** by the documents above. Whether a vendor-distributed self-hosted product may store a customer-created service account client credential is unconfirmed. | — |
+| Service account 2LO in a distributed product | Atlassian documents third-party OAuth apps as a use case. The guidance does not explicitly address collection and storage of customer-created credentials by a multi-tenant SaaS or vendor-distributed self-hosted product. Written confirmation remains open (compliance item 4). | — |
 | OAuth 3LO | Recommended method; must be a single distributable app owned by the vendor. | [Security for other integrations](https://developer.atlassian.com/cloud/jira/platform/security-for-other-integrations/) |
 | Enhanced JQL search | `POST /rest/api/3/search/jql` uses `nextPageToken`; no `total`. Search is eventually consistent; `reconcileIssues` (≤ 50 IDs) gives read-after-write only for named issues. | [Issue search](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/), [Search and reconcile](https://developer.atlassian.com/cloud/jira/platform/search-and-reconcile/) |
 | Rate limits | Points-based hourly quotas plus burst limits; `Retry-After` is a minimum wait; on a quota 429 pause **all** requests for that tenant until it passes. `RateLimit-Reason` identifies the limit. | [Rate limiting](https://developer.atlassian.com/cloud/jira/platform/rate-limiting/) |
@@ -35,7 +35,7 @@ Checked against Atlassian documentation on 2026-11-25. Recheck before release.
 | SSRF-safe Jira transport (public addresses only, no redirects) | KEEP | Extended to `auth.atlassian.com`. | Done |
 | `api_token`, `scoped_token`, `service_account` (API-token based) | DEPRECATE | Allowed only for internal testing and the customer's own integrations. Labelled "internal use" in UI and docs. Not offered as a production connection type for distributed use. | Done |
 | Service account OAuth 2.0 client credentials (2LO) | ADD + REQUIRES_VERIFICATION | Implemented: token cache, `expires_in` handling, cross-process single flight, invalidation on 401, status tracking. Marked "pending Atlassian confirmation" for distributed use. | Done |
-| OAuth 3LO (authorization code) | ADD (Planned) | Needs a vendor-owned distributable app and a secret that must not ship in images, i.e. a broker. Conflicts with "no mandatory central server". Design only. | Planned |
+| OAuth 3LO (authorization code) | ADD | Jira Cloud uses an operator-configured app. The callback checks that Atlassian granted the requested site. The app secret is supplied at runtime. | Live app registration and tenant verification pending |
 | Connection status, health, last test/success/error | REFACTOR | Columns added to `connections` instead of a new `connector_connections` table. | Done |
 | Connector type on connections | REFACTOR | `connector` column, default `jira`. | Done |
 | Connection options for non-administrators | ADD | Read-only list for workflow editors (no secrets). | Done |
@@ -66,6 +66,7 @@ Checked against Atlassian documentation on 2026-11-25. Recheck before release.
 | Jira action nodes (update, transition, comment) | ADD | Recorded attempts with idempotency keys, reconciliation of uncertain or interrupted writes (ADR 0012). Create-issue deferred. | Done |
 | Loop prevention for BrightFlow-originated Jira changes | ADD | Own writes recorded and recognised when polled back; per-resource run cap. | Done |
 | Editor, drafts, layout, SSE | KEEP | | — |
+| Agent tasks in the workflow editor | ADD | Manual, scheduled and Jira starters can include a connected `agent.run` step for a named task. The Agents page manages execution hosts. | Manual and scheduled starters verified in Chrome. The Jira starter definition is covered by a unit test. |
 | Test trigger (sample event, test JQL) | ADD | Test JQL (approximate count and recent matches) in the API and the editor. Load sample event and payload preview are open; manual runs accept a pasted event envelope. | Partial |
 
 ### Operations and UI

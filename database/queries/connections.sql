@@ -50,7 +50,9 @@ SELECT c.*, s.key_version, s.ciphertext
 FROM connections c JOIN credentials s ON s.connection_id = c.id WHERE c.id = $1;
 
 -- name: ListConnectionOptions :many
-SELECT id, name, connector, auth_type, status FROM connections WHERE workspace_id = $1 ORDER BY name LIMIT 200;
+SELECT id, name, connector, auth_type, status,
+    (connector = 'jira' AND auth_type = 'oauth_authorization_code' AND client_id <> '') AS data_center
+FROM connections WHERE workspace_id = $1 ORDER BY name LIMIT 200;
 
 -- name: RecordConnectionTest :exec
 UPDATE connections

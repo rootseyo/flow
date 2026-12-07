@@ -1,6 +1,6 @@
 # BrightFlow implementation plan
 
-BrightFlow is a private-source, self-hosted, connector-driven workflow integration platform (SPEC.md). Jira Cloud is the first connector; polling is the default event source. Build incrementally on the existing modular monolith (Go, PostgreSQL, River, embedded React) without new infrastructure. Run build, lint, unit and integration tests at each gate. Record decisions in docs/adr, verified outcomes in TASKS.md and the current-state comparison in docs/architecture/gap-analysis.md.
+BrightFlow is a hosted workflow service with a self-hosting option (SPEC.md). A flow can combine connector actions with tasks delegated to workspace agents. Jira Cloud is the first connector; polling is the default event source. Build incrementally on the existing modular monolith (Go, PostgreSQL, River, embedded React) without new infrastructure. Run build, lint, unit and integration tests at each gate. Record decisions in docs/adr, verified outcomes in TASKS.md and the current-state comparison in docs/architecture/gap-analysis.md.
 
 ## Delivered foundation (original phases 1–4)
 
@@ -10,7 +10,7 @@ Administrator setup and sessions, workspace, Goose and River migrations, contain
 
 | Phase | Deliverables | Acceptance gate | Status |
 | --- | --- | --- | --- |
-| 1. Architecture review | Gap analysis, strategy, compliance checklist, ADRs 0005–0011, updated docs | Documents reflect verified Atlassian sources | Done |
+| 1. Architecture review | Gap analysis, strategy, compliance checklist, ADRs 0005–0011 and 0023, updated docs | Documents reflect verified Atlassian sources and describe hosted and self-hosted agent flows | Done (Agent Flow review refreshed 2026-12-07, ADR 0023) |
 | 2. Authentication & connections | AuthProvider interface, service account OAuth 2.0 token manager, connection status/health, usage metrics | Valid/invalid secret, expiry, concurrent refresh, revoked permission, recovery tested against mock | Done (mock); live tenant pending |
 | 3. Polling engine | Shared streams, leases, overlap windows, pagination, snapshots, normalization, deduplication, checkpoints | New/changed issues, equal timestamps, pagination, partial failure, index delay, 429, restart tested | Done (mock); changelog-based detection open |
 | 4. Workflow integration | Unified event router, `jira.trigger`, activation, idempotent job registration; Jira action nodes with idempotency; scheduled trigger; loop prevention | Event → workflow → approved Jira write, no duplicates | Router, triggers (polling, schedule), actions and loop prevention done |
@@ -50,12 +50,11 @@ BrightFlow is a hosted SaaS at app.brightnetworks.kr (ADR 0014, 0015). The backl
 ### P3 — later
 
 1. Phase 6 hybrid event mode: webhook gateway, HMAC, cross-source deduplication.
-2. OAuth 3LO: revisit ADR 0006, since the hosted service can act as the broker.
+2. Jira Cloud OAuth 3LO: register and share the vendor app, configure the deployment, and verify the consent and refresh flow on a live test tenant.
 3. Phase 7: Jira Automation analyzer and private beta.
 4. Observability: OpenTelemetry and alerting for the single-host deployment.
 5. Remaining Docker verification: AMD64 image, restart with data and a polling workload (ARM64 is verified on the Pi).
-6. Update gap-analysis.md from the self-hosted framing to the SaaS decision.
 
 Publication, production deployment and changes to customer Jira require separate approval.
 
-Self-hosted installations can delegate named workflow tasks to outbound agents. The master and agent use the same BrightFlow image with separate Compose configurations. See the [deployment guide](docs/deployment/self-hosted-agents.md) and TASKS.md for verification.
+Hosted and self-hosted installations can delegate named workflow tasks to outbound agents. In a Docker deployment, the master and agent use the same BrightFlow image with separate Compose configurations. See the [deployment guide](docs/deployment/self-hosted-agents.md) and TASKS.md for verification.

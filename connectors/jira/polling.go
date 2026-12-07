@@ -63,7 +63,7 @@ func (Connector) Descriptor() connector.Descriptor {
 		Name: "Jira",
 		AuthMethods: []connector.AuthMethod{
 			{Type: OAuthClientCredentials, Support: connector.PendingVerification, Note: "Service account OAuth 2.0 (2LO). Atlassian has not confirmed use by distributed third-party products."},
-			{Type: OAuthAuthorizationCode, Support: connector.PendingVerification, Note: "Jira Data Center 8.22+: OAuth 2.0 incoming application link (authorization code with PKCE). Not yet verified against a live Data Center instance. Jira Cloud OAuth 2.0 (3LO) is not offered: it requires a vendor-owned distributable app."},
+			{Type: OAuthAuthorizationCode, Support: connector.PendingVerification, Note: "Jira Cloud: authorize the server-configured BrightFlow app. Existing Data Center connections use an incoming application link. Live verification is pending."},
 			{Type: APIToken, Support: connector.InternalUseOnly, Note: "Atlassian does not allow third-party products to collect API tokens."},
 			{Type: ScopedToken, Support: connector.InternalUseOnly},
 			{Type: ServiceAccount, Support: connector.InternalUseOnly},

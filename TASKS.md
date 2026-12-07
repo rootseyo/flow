@@ -97,6 +97,11 @@ Architecture review
 - [x] Replace the Apache-2.0 licence statements with an all-rights-reserved notice pending legal review. Nothing had been published.
 - [ ] Legal review of the licence and Atlassian terms; written Atlassian confirmation for distributed use of service account client credentials.
 
+Agent Flow architecture review (2026-12-07)
+- [x] Record the hosted and self-hosted design for agent steps in ADR 0023 and the gap analysis. Chrome verifies creation of a manual flow with the connected agent node and selected task. Vitest verifies the Jira starter keeps its connection and links the agent node. TestAgentDispatch checks workspace isolation, task claims and result handling.
+- [x] Verify the scheduled agent starter in Chrome. The browser test creates a schedule connected to an agent task, checks the schedule is rendered as a trigger without an input handle, and validates the resulting flow.
+- [ ] Run a flow created in the browser against an enrolled host.
+
 Authentication and connections
 - [x] AuthProvider interface; legacy tokens as a static provider labelled internal use only.
 - [x] Service account OAuth 2.0 client credentials: token request, `expires_in`-based renewal, encrypted cache, cross-process single flight, invalidation and retry on 401.

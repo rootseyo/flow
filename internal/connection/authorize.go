@@ -18,7 +18,7 @@ import (
 
 // CallbackPath is where providers return after authorization. Register
 // PublicURL+CallbackPath as the redirect URI (the Jira Data Center incoming
-// link, and the Google OAuth client for Gmail).
+// link, the Jira Cloud app, and the Google OAuth client for Gmail).
 const CallbackPath = "/api/connections/oauth/callback"
 
 // DataCenterScope is the Jira Data Center OAuth 2.0 scope. WRITE implies READ;
@@ -65,6 +65,19 @@ func (s *Service) BeginAuthorization(ctx context.Context, actor auth.Identity, i
 		query.Set("access_type", "offline")
 		query.Set("prompt", "consent")
 	case "jira":
+		if config(row).CloudGrant() {
+			if s.Atlassian == nil {
+				return Authorization{}, jira.ErrInput("jira_cloud_not_configured")
+			}
+			endpoint = atlassianAuthorize
+			query.Set("client_id", s.Atlassian.ClientID)
+			query.Set("scope", atlassianScopes)
+			query.Set("audience", "api.atlassian.com")
+			query.Set("prompt", "consent")
+			query.Del("code_challenge")
+			query.Del("code_challenge_method")
+			break
+		}
 		endpoint = config(row).OAuthURL() + "/authorize"
 		query.Set("client_id", row.ClientID)
 		query.Set("scope", DataCenterScope)
@@ -112,6 +125,8 @@ func (s *Service) CompleteAuthorization(ctx context.Context, state, binding, cod
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {s.redirectURI()}, "code_verifier": {pending.Verifier}}
 	endpoint, account := "", ""
 	cfg := jira.Config{AuthType: row.AuthType, Site: row.Site, ClientID: row.ClientID}
+	cloudGrant := row.Connector == "jira" && cfg.CloudGrant()
+	exchange := oauth.Exchange
 	switch row.Connector {
 	case gmail.Type:
 		if s.Google == nil {
@@ -121,13 +136,23 @@ func (s *Service) CompleteAuthorization(ctx context.Context, state, binding, cod
 		form.Set("client_id", s.Google.ClientID)
 		form.Set("client_secret", s.Google.ClientSecret)
 	case "jira":
+		if cloudGrant {
+			if s.Atlassian == nil {
+				return "", ErrAuthorizationFailed
+			}
+			endpoint, exchange = atlassianToken, oauth.ExchangeJSON
+			form.Set("client_id", s.Atlassian.ClientID)
+			form.Set("client_secret", s.Atlassian.ClientSecret)
+			form.Del("code_verifier")
+			break
+		}
 		endpoint = cfg.OAuthURL() + "/token"
 		form.Set("client_id", row.ClientID)
 		form.Set("client_secret", stored.ClientSecret)
 	default:
 		return "", ErrAuthorizationFailed
 	}
-	issued, err := oauth.Exchange(ctx, s.jira.HTTP(), endpoint, form)
+	issued, err := exchange(ctx, s.jira.HTTP(), endpoint, form)
 	if err != nil || issued.RefreshToken == "" {
 		return "", ErrAuthorizationFailed
 	}
@@ -139,10 +164,24 @@ func (s *Service) CompleteAuthorization(ctx context.Context, state, binding, cod
 			return "", ErrAuthorizationFailed
 		}
 	}
+	if cloudGrant {
+		cfg.CloudID, err = s.jiraCloudID(ctx, row.Site, issued.AccessToken)
+		if err != nil {
+			return "", err
+		}
+	}
 	stored.RefreshToken = issued.RefreshToken
 	data, _ := json.Marshal(stored)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
+		if cloudGrant {
+			if _, err := q.UpdateConnection(ctx, dbsql.UpdateConnectionParams{
+				WorkspaceID: row.WorkspaceID, ID: row.ID, Name: row.Name, AuthType: row.AuthType,
+				Site: row.Site, CloudID: cfg.CloudID, Revision: row.Revision, EventMode: row.EventMode,
+			}); err != nil {
+				return err
+			}
+		}
 		if err := q.PutCredential(ctx, dbsql.PutCredentialParams{ConnectionID: row.ID, KeyVersion: credential.Version, Ciphertext: s.cipher.Seal(row.WorkspaceID, row.ID, string(data))}); err != nil {
 			return err
 		}
@@ -181,6 +220,7 @@ func (s *Service) refresh(ctx context.Context, q *dbsql.Queries, workspace, id, 
 	}
 	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {stored.RefreshToken}}
 	var endpoint string
+	exchange := oauth.Exchange
 	switch connectorType {
 	case gmail.Type:
 		if s.Google == nil {
@@ -190,12 +230,21 @@ func (s *Service) refresh(ctx context.Context, q *dbsql.Queries, workspace, id, 
 		form.Set("client_id", s.Google.ClientID)
 		form.Set("client_secret", s.Google.ClientSecret)
 	default:
+		if cfg.CloudGrant() {
+			if s.Atlassian == nil {
+				return oauth.Token{}, oauth.ErrNotAuthorized
+			}
+			endpoint, exchange = atlassianToken, oauth.ExchangeJSON
+			form.Set("client_id", s.Atlassian.ClientID)
+			form.Set("client_secret", s.Atlassian.ClientSecret)
+			break
+		}
 		endpoint = cfg.OAuthURL() + "/token"
 		form.Set("client_id", cfg.ClientID)
 		form.Set("client_secret", stored.ClientSecret)
 		form.Set("redirect_uri", s.redirectURI())
 	}
-	issued, err := oauth.Exchange(ctx, s.jira.HTTP(), endpoint, form)
+	issued, err := exchange(ctx, s.jira.HTTP(), endpoint, form)
 	if err != nil {
 		return oauth.Token{}, err
 	}

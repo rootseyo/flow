@@ -1330,7 +1330,7 @@ export interface components {
             suspended: boolean;
         };
         /**
-         * @description oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed use is pending Atlassian confirmation. oauth_authorization_code is a Jira Data Center incoming link or a Google (Gmail) authorization; new Jira Data Center connections are refused with data_center_not_available unless the server sets BRIGHTFLOW_JIRA_DATA_CENTER=allow (ADR 0022). Both are completed with POST /api/v1/connections/{id}/authorize. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens. http_bearer, http_basic and http_header belong to http connections (a customer's own HTTPS service; Atlassian hosts are refused): the secret is sent as token, the Basic user name as email and the custom header name as clientId.
+         * @description oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed use is pending Atlassian confirmation. oauth_authorization_code is a server-configured Jira Cloud or Gmail app, or a Jira Data Center incoming link; new Jira Data Center connections are refused with data_center_not_available unless the server sets BRIGHTFLOW_JIRA_DATA_CENTER=allow (ADR 0022). Start authorization with POST /api/v1/connections/{id}/authorize. For Jira Cloud supply the site URL and omit clientId, clientSecret and cloudId. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens. http_bearer, http_basic and http_header belong to http connections (a customer's own HTTPS service; Atlassian hosts are refused): the secret is sent as token, the Basic user name as email and the custom header name as clientId.
          * @enum {string}
          */
         AuthType: "oauth_client_credentials" | "oauth_authorization_code" | "api_token" | "scoped_token" | "service_account" | "http_bearer" | "http_basic" | "http_header";
@@ -4204,6 +4204,8 @@ export interface operations {
                             connector: string;
                             authType: components["schemas"]["AuthType"];
                             status: components["schemas"]["ConnectionStatus"];
+                            /** @description Whether this is an existing Jira Data Center connection. */
+                            dataCenter?: boolean;
                         }[];
                     };
                 };

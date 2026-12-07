@@ -18,9 +18,9 @@ export type Definition = {
 };
 
 export const TRIGGER = "core.trigger";
-/** Trigger node types are named "<connector>.trigger"; the server marks them with `trigger: true`. */
+/** Built-in and connector trigger types used when loading a graph without its schema. */
 export const isTrigger = (type: string) =>
-  type === TRIGGER || type.endsWith(".trigger");
+  type === TRIGGER || type === "core.schedule" || type.endsWith(".trigger");
 export const ID_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const COLUMN = 260;
 const ROW = 140;
