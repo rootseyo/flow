@@ -1,7 +1,34 @@
+# Secrets and local environment
 .env
+.env.*
+!.env.example
 .secrets/
-web/node_modules/
-web/dist/
+*.pem
+*.key
+.claude/settings.local.json
+
+# Build output
 bin/
+web/dist/
+*.tsbuildinfo
+
+# Dependencies
+web/node_modules/
+
+# Test and coverage output
 test-results/
+playwright-report/
+blob-report/
+coverage/
+*.coverprofile
+coverage.out
+
+# Logs and temporary files
+*.log
+tmp/
+
+# Editors and OS
 .DS_Store
+.idea/
+.vscode/
+*.swp
