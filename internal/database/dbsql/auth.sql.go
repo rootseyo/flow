@@ -147,7 +147,8 @@ func (q *Queries) RevokeSession(ctx context.Context, tokenHash []byte) error {
 }
 
 const sessionIdentity = `-- name: SessionIdentity :one
-SELECT u.id AS user_id, u.email, w.name AS workspace, w.id AS workspace_id, m.role, w.timezone
+SELECT u.id AS user_id, u.email, w.name AS workspace, w.id AS workspace_id, m.role, w.timezone,
+    u.terms_version, u.privacy_version
 FROM sessions s
 JOIN workspace_members m USING (workspace_id, user_id)
 JOIN users u ON u.id = m.user_id
@@ -156,12 +157,14 @@ WHERE s.token_hash = $1 AND s.expires_at > now() AND u.disabled_at IS NULL AND w
 `
 
 type SessionIdentityRow struct {
-	UserID      string
-	Email       string
-	Workspace   string
-	WorkspaceID string
-	Role        string
-	Timezone    string
+	UserID         string
+	Email          string
+	Workspace      string
+	WorkspaceID    string
+	Role           string
+	Timezone       string
+	TermsVersion   string
+	PrivacyVersion string
 }
 
 func (q *Queries) SessionIdentity(ctx context.Context, tokenHash []byte) (SessionIdentityRow, error) {
@@ -174,6 +177,8 @@ func (q *Queries) SessionIdentity(ctx context.Context, tokenHash []byte) (Sessio
 		&i.WorkspaceID,
 		&i.Role,
 		&i.Timezone,
+		&i.TermsVersion,
+		&i.PrivacyVersion,
 	)
 	return i, err
 }

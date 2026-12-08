@@ -21,6 +21,7 @@ import { Account, type AccountReturn } from "./Account";
 import { Agents } from "./Agents";
 import { Auth } from "./Auth";
 import { Connections } from "./Connections";
+import { Consent } from "./Consent";
 import { EventSources } from "./EventSources";
 import { Executions } from "./Executions";
 import { Invitation, invitationKey } from "./Invitation";
@@ -49,6 +50,7 @@ type Page =
   | "account"
   | "members"
   | "invite"
+  | "consent"
   | "error";
 
 const sections: Partial<Record<Page, string>> = {
@@ -63,6 +65,7 @@ const sections: Partial<Record<Page, string>> = {
   account: "account_settings",
   members: "members",
   invite: "invitation_title",
+  consent: "policies_update_title",
 };
 
 export function App() {
@@ -102,7 +105,14 @@ export function App() {
       window.history.replaceState(null, "", "/");
     }
     try {
-      setIdentity(await api("auth/me"));
+      const me = await api("auth/me");
+      setIdentity(me);
+      // Changed policies must be accepted before anything else works; the
+      // invitation and return parameters wait until then.
+      if (me.policiesPending) {
+        setPage("consent");
+        return;
+      }
       request<{ items: Membership[] }>("account/workspaces")
         .then((list) => setWorkspaces(list.items))
         .catch(() => setWorkspaces([]));
@@ -160,7 +170,11 @@ export function App() {
       setError("failed");
     }
   }
-  const signedIn = identity && page !== "auth" && page !== "loading";
+  const signedIn =
+    identity &&
+    !identity.policiesPending &&
+    page !== "auth" &&
+    page !== "loading";
   const nav = [
     { page: "home", name: "overview", icon: LayoutGrid },
     { page: "workflows", name: "workflows", icon: GitBranch },
@@ -287,6 +301,13 @@ export function App() {
               )}
               <Auth lang={lang} onSignedIn={open} />
             </>
+          ) : identity.policiesPending && page !== "account" ? (
+            <Consent
+              lang={lang}
+              onAccepted={open}
+              onSignOut={() => void logout()}
+              onManageAccount={() => setPage("account")}
+            />
           ) : page === "invite" && invitation ? (
             <Invitation
               lang={lang}
@@ -322,7 +343,7 @@ export function App() {
           ) : page === "account" ? (
             <Account
               lang={lang}
-              back={home}
+              back={identity.policiesPending ? () => setPage("consent") : home}
               returned={accountReturn}
               onDeleted={() => {
                 setIdentity(null);

@@ -256,3 +256,71 @@ test("password sign-in finishes with the six-digit code sent by email", async ()
     { challenge: "ch-1", code: "123456" },
   ]);
 });
+test("a signed-in account accepts changed policies before using BrightFlow", async () => {
+  let pending = true;
+  const posted: unknown[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith("auth/me"))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              email: "ada@example.test",
+              workspace: "Ada",
+              workspaceId: "00000000-0000-4000-8000-000000000001",
+              timezone: "UTC",
+              role: "Administrator",
+              policiesPending: pending,
+            }),
+          ),
+        );
+      if (url.endsWith("auth/options"))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              signup: true,
+              email: true,
+              google: false,
+              passwordReset: true,
+              termsUrl: "https://example.test/terms",
+              privacyUrl: "https://example.test/privacy",
+              termsVersion: "2026-12",
+              privacyVersion: "2026-11",
+            }),
+          ),
+        );
+      if (url.endsWith("account/policies")) {
+        posted.push(JSON.parse(String(init?.body)));
+        pending = false;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url.endsWith("account/workspaces"))
+        return Promise.resolve(new Response(JSON.stringify({ items: [] })));
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ error: "policies_acceptance_required" }),
+          { status: 403 },
+        ),
+      );
+    }),
+  );
+  render(<App />);
+  await screen.findByRole("heading", { name: "Our policies have changed" });
+  // Navigation stays hidden until the policies are accepted.
+  expect(screen.queryByRole("navigation")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Language"), {
+    target: { value: "ko" },
+  });
+  await screen.findByRole("heading", { name: "약관이 변경되었습니다" });
+  const agree = await screen.findByRole("button", {
+    name: "동의하고 계속하기",
+  });
+  expect(agree).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(agree);
+  await screen.findByRole("heading", { name: "Ada" });
+  expect(posted).toEqual([
+    { termsVersion: "2026-12", privacyVersion: "2026-11" },
+  ]);
+});

@@ -83,13 +83,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [email, workspace, workspaceId, timezone, role]
+                required: [email, workspace, workspaceId, timezone, role, policiesPending]
                 properties:
                   email: {type: string, format: email}
                   workspace: {type: string}
                   workspaceId: {type: string, format: uuid}
                   timezone: {type: string}
                   role: {type: string, enum: [Administrator, Operator, Editor, Viewer]}
+                  policiesPending:
+                    type: boolean
+                    description: >-
+                      The account has not accepted the published terms and privacy policy versions. Until it
+                      accepts them (POST /api/v1/account/policies), other signed-in endpoints except reading and
+                      deleting the account answer 403 policies_acceptance_required.
         '401': {description: Missing or expired session}
   /api/v1/connections:
     get:
@@ -777,6 +783,26 @@ paths:
       responses:
         '204': {description: Changed}
         '403': {description: wrong_password (Google-only accounts set a password with the reset link)}
+  /api/v1/account/policies:
+    post:
+      operationId: acceptPolicies
+      description: >-
+        Records that the account accepted the published terms and privacy policy (re-consent after a policy
+        change). The versions must equal the published ones from /api/v1/auth/options.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [termsVersion, privacyVersion]
+              properties:
+                termsVersion: {type: string}
+                privacyVersion: {type: string}
+      responses:
+        '204': {description: Accepted}
+        '422': {description: terms_required (the versions are not the published ones)}
   /api/v1/account/delete:
     post:
       operationId: deleteAccount
@@ -1084,8 +1110,10 @@ paths:
     get:
       operationId: systemHealth
       description: >-
-        Read-only operational checks: database, job queue and worker liveness (instance-wide),
-        and executions, polling, schedules and connections of the caller's workspace.
+        Read-only operational checks of the caller's workspace: database reachability, worker liveness, the
+        queued jobs running this workspace's workflows and polling streams, and its executions, polling,
+        schedules and connections. Instance-wide figures (every queued job, schema version) are reported
+        only by the operator API.
       security: [{session: []}]
       responses:
         '200':

@@ -12,13 +12,14 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/BrightNetworks-kr/B-Flow/internal/accounts"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
-	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
+	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/system"
@@ -44,6 +45,8 @@ type api struct {
 	proxies  []netip.Prefix
 	// usage limits reported by /api/v1/workspace/usage (ADR 0017); enforced by the services.
 	usage quota.Limits
+	// hsts is the Strict-Transport-Security value; empty sends none.
+	hsts string
 }
 
 // Option configures optional server features.
@@ -51,6 +54,37 @@ type Option func(*api)
 
 // WithLimits reports the installation's per-workspace usage limits.
 func WithLimits(limits quota.Limits) Option { return func(a *api) { a.usage = limits } }
+
+// WithHSTS sends Strict-Transport-Security with maxAge on every response.
+// Zero sends no header, which keeps plain-HTTP development working.
+func WithHSTS(maxAge time.Duration) Option {
+	return func(a *api) {
+		if seconds := int64(maxAge.Seconds()); seconds > 0 {
+			a.hsts = "max-age=" + strconv.FormatInt(seconds, 10)
+		}
+	}
+}
+
+// DefaultHSTS is the max-age used when the public URL is https.
+const DefaultHSTS = 365 * 24 * time.Hour
+
+// HSTSFromEnvironment picks the HSTS max-age. value is
+// BRIGHTFLOW_HSTS_MAX_AGE in seconds, where 0 turns the header off; when it is
+// empty the header is sent only if publicURL is https (hosted operation) and
+// never for a local http address.
+func HSTSFromEnvironment(publicURL, value string) (time.Duration, error) {
+	if value == "" {
+		if strings.HasPrefix(strings.ToLower(publicURL), "https://") {
+			return DefaultHSTS, nil
+		}
+		return 0, nil
+	}
+	seconds, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || seconds < 0 || seconds > 2*365*24*3600 {
+		return 0, errors.New("invalid BRIGHTFLOW_HSTS_MAX_AGE")
+	}
+	return time.Duration(seconds) * time.Second, nil
+}
 
 func WithAccounts(service *accounts.Service) Option { return func(a *api) { a.accounts = service } }
 
@@ -99,7 +133,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	for _, option := range options {
 		option(a)
 	}
-	r := Health(store.DB)
+	r := router(store.DB, a.hsts)
 	a.registerAgents(r)
 	r.Post("/api/v1/auth/login", a.login)
 	r.Post("/api/v1/auth/login/code", a.loginCode)
@@ -123,9 +157,13 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	}
 	return r
 }
-func Health(pool *pgxpool.Pool) *chi.Mux {
+
+// Health serves only the liveness and readiness probes (worker and poller roles).
+func Health(pool *pgxpool.Pool) *chi.Mux { return router(pool, "") }
+
+func router(pool *pgxpool.Pool, hsts string) *chi.Mux {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Recoverer, headers, http.NewCrossOriginProtection().Handler)
+	r.Use(middleware.RequestID, middleware.Recoverer, headers(hsts), http.NewCrossOriginProtection().Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -139,16 +177,23 @@ func Health(pool *pgxpool.Pool) *chi.Mux {
 	return r
 }
 
-func headers(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
-		h.Set("Cache-Control", "no-store")
-		h.Set("X-Request-ID", middleware.GetReqID(r.Context()))
-		next.ServeHTTP(w, r)
-	})
+// headers sets the security headers; hsts is the Strict-Transport-Security
+// value, empty for none.
+func headers(hsts string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := w.Header()
+			if hsts != "" {
+				h.Set("Strict-Transport-Security", hsts)
+			}
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Referrer-Policy", "no-referrer")
+			h.Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'")
+			h.Set("Cache-Control", "no-store")
+			h.Set("X-Request-ID", middleware.GetReqID(r.Context()))
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 func respond(w http.ResponseWriter, code int, body any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -232,6 +277,7 @@ const cookieName = "brightflow_session"
 func (a *api) cookie(value string, age int) *http.Cookie {
 	return &http.Cookie{Name: cookieName, Value: value, Path: "/", HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode, MaxAge: age}
 }
+
 // loginCode finishes a password sign-in with the emailed code.
 func (a *api) loginCode(w http.ResponseWriter, r *http.Request) {
 	var input struct{ Challenge, Code string }
@@ -353,7 +399,12 @@ func (a *api) me(w http.ResponseWriter, r *http.Request) {
 		internal(w, r, err)
 		return
 	}
-	respond(w, 200, id)
+	// policiesPending tells the UI to show the consent screen; every other
+	// signed-in API answers policies_acceptance_required until it is accepted.
+	respond(w, 200, struct {
+		auth.Identity
+		PoliciesPending bool `json:"policiesPending"`
+	}{id, a.accounts.PoliciesPending(id)})
 }
 func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(cookieName); err == nil {

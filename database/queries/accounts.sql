@@ -15,6 +15,11 @@ DELETE FROM users u WHERE u.email = $1 AND u.email_verified_at IS NULL
 INSERT INTO users (email, name, password_hash, email_verified_at, terms_version, privacy_version, accepted_at)
 VALUES ($1, $2, $3, $4, $5, $6, now()) RETURNING id;
 
+-- name: AcceptPolicies :exec
+-- Records that the account accepted the current terms and privacy policy.
+UPDATE users SET terms_version = @terms_version, privacy_version = @privacy_version, accepted_at = now()
+WHERE id = @id;
+
 -- name: FindAccountByEmail :one
 SELECT id, (email_verified_at IS NOT NULL)::bool AS verified, (disabled_at IS NOT NULL)::bool AS disabled,
     (password_hash IS NOT NULL)::bool AS has_password

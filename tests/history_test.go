@@ -153,6 +153,42 @@ func TestExecutionHistoryAndHealth(t *testing.T) {
 		return system.Check{}
 	}
 	var report system.Health
+
+	// The queue check of a workspace counts only jobs running its own work.
+	// Jobs are scheduled for tomorrow so no worker picks them up.
+	var other string
+	if err := p.QueryRow(ctx, `INSERT INTO workspaces (name, timezone) VALUES ('Other', 'UTC') RETURNING id`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	exec(`INSERT INTO workflows (id, workspace_id, name, latest_version) VALUES ('cccccccc-0000-4000-8000-000000000001', $1, 'Other', 1)`, other)
+	exec(`INSERT INTO workflow_versions (workspace_id, workflow_id, version, definition, published_by) VALUES ($1, 'cccccccc-0000-4000-8000-000000000001', 1, $2, $3)`,
+		other, definition, user)
+	exec(`INSERT INTO workflow_executions (id, workspace_id, workflow_id, version, requested_by, job_id, input, status)
+		VALUES ('cccccccc-0000-4000-8000-0000000000e1', $1, 'cccccccc-0000-4000-8000-000000000001', 1, $2, 5000, '{}', 'queued')`, other, user)
+	for _, job := range []struct {
+		id   int64
+		kind string
+	}{{999, "workflow.execute.v1"}, {5000, "workflow.execute.v1"}, {5001, "maintenance.retention"}, {5002, "maintenance.retention"}} {
+		exec(`INSERT INTO river_job (id, kind, args, max_attempts, state, scheduled_at) VALUES ($1, $2, '{}', 1, 'scheduled', now() + interval '1 day')`, job.id, job.kind)
+	}
+	get("/api/v1/system/health", 200, &report)
+	tenant := check(report, "queue")
+	if tenant.Values["scheduled"] != float64(1) || tenant.Values["available"] != float64(0) {
+		t.Fatalf("tenant queue counts other workspaces' or instance jobs: %+v", tenant)
+	}
+	if _, ok := check(report, "database").Values["schemaVersion"]; ok {
+		t.Fatal("tenant health reports the instance schema version")
+	}
+	instance, err := system.New(p, false).Health(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check(instance, "queue").Values["scheduled"] != int64(4) || check(instance, "database").Values["schemaVersion"] == nil {
+		t.Fatalf("operator health %+v", instance)
+	}
+	exec(`DELETE FROM river_job WHERE id IN (999, 5000, 5001, 5002)`)
+	exec(`DELETE FROM workflow_executions WHERE workspace_id = $1`, other)
+
 	get("/api/v1/system/health", 200, &report)
 	if report.Status != system.Error || check(report, "queue").Reason != "workers_offline" ||
 		check(report, "polling").Status != system.Off || check(report, "database").Status != system.OK {

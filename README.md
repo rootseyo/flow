@@ -34,7 +34,7 @@ Create an account for local use, then open **http://localhost:8080** and sign in
 echo 'a-password-of-12+-chars' | docker compose exec -T -e BRIGHTFLOW_NEW_EMAIL=me@example.com -e BRIGHTFLOW_NEW_WORKSPACE=Dev brightflow /brightflow create-account
 ```
 
-Self-service sign-up (email verification and password reset, Google sign-in) needs `BRIGHTFLOW_PUBLIC_URL`, the policy URLs and versions, and email (Resend API or SMTP) or Google settings; see .env.example and ADR 0015. Set `BRIGHTFLOW_SECURE_COOKIE=true` behind HTTPS.
+Self-service sign-up (email verification and password reset, Google sign-in) needs `BRIGHTFLOW_PUBLIC_URL`, the policy URLs and versions, and email (Resend API or SMTP) or Google settings; see .env.example and ADR 0015. Set `BRIGHTFLOW_SECURE_COOKIE=true` behind HTTPS. With an https `BRIGHTFLOW_PUBLIC_URL` the server also sends Strict-Transport-Security (one year; `BRIGHTFLOW_HSTS_MAX_AGE` overrides it, 0 turns it off). Raising `BRIGHTFLOW_TERMS_VERSION` or `BRIGHTFLOW_PRIVACY_VERSION` asks every account to accept the new policies before it can use the API again.
 
 The default project builds the application locally. PostgreSQL has no published port. The application listens on the host loopback interface. Set `BRIGHTFLOW_PORT` to change the host port. See .env.example. Restart with `docker compose restart`. Named volumes hold database data and the generated application database password. Preserve both volumes when moving an installation. The initial database superuser password is random. The application uses a separate database owner role. The host must support Linux containers.
 

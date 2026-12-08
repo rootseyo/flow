@@ -38,6 +38,10 @@ type Identity struct {
 	WorkspaceID string `json:"workspaceId"`
 	Role        string `json:"role"`
 	Timezone    string `json:"timezone"`
+	// Policy versions the account last accepted; compared with the published
+	// versions to ask for consent again after the terms change.
+	TermsVersion   string `json:"-"`
+	PrivacyVersion string `json:"-"`
 }
 type Store struct {
 	DB        *pgxpool.Pool
@@ -130,7 +134,7 @@ func (s *Store) Me(ctx context.Context, token string) (Identity, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrDenied
 	}
-	return Identity{UserID: row.UserID, Email: row.Email, Workspace: row.Workspace, WorkspaceID: row.WorkspaceID, Role: row.Role, Timezone: row.Timezone}, err
+	return Identity{UserID: row.UserID, Email: row.Email, Workspace: row.Workspace, WorkspaceID: row.WorkspaceID, Role: row.Role, Timezone: row.Timezone, TermsVersion: row.TermsVersion, PrivacyVersion: row.PrivacyVersion}, err
 }
 
 // EndSession revokes a session inside the caller's transaction.

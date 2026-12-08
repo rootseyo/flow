@@ -27,7 +27,17 @@ type workflowRoutes struct {
 }
 
 // signedIn resolves the session and stores the identity for actor().
-func (a *api) signedIn(next http.Handler) http.Handler {
+// signedIn requires a session whose account has accepted the published terms
+// and privacy policy. Until it accepts them again, only the routes wrapped by
+// signedInPendingPolicies answer.
+func (a *api) signedIn(next http.Handler) http.Handler { return a.session(next, false) }
+
+// signedInPendingPolicies requires a session but also admits an account that
+// still has to accept changed policies: reading and deleting the account and
+// recording the acceptance.
+func (a *api) signedInPendingPolicies(next http.Handler) http.Handler { return a.session(next, true) }
+
+func (a *api) session(next http.Handler, pendingAllowed bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, err := a.identity(r)
 		if errors.Is(err, auth.ErrDenied) {
@@ -36,6 +46,10 @@ func (a *api) signedIn(next http.Handler) http.Handler {
 		}
 		if err != nil {
 			internal(w, r, err)
+			return
+		}
+		if !pendingAllowed && a.accounts.PoliciesPending(identity) {
+			problem(w, 403, "policies_acceptance_required")
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorContext{}, identity)))

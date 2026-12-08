@@ -31,14 +31,32 @@ func (a *api) registerAccounts(r chi.Router) {
 	r.Get("/api/auth/email", a.confirmEmailChange)
 	r.Group(func(r chi.Router) {
 		r.Use(a.signedIn)
-		r.Get("/api/v1/account", a.account)
 		r.Put("/api/v1/account", a.renameAccount)
 		r.Post("/api/v1/account/password", a.changePassword)
-		r.Post("/api/v1/account/delete", a.deleteAccount)
 		r.Post("/api/v1/account/email", a.requestEmailChange)
 		r.Post("/api/v1/account/google", a.linkGoogle)
 		r.Post("/api/v1/account/google/unlink", a.unlinkGoogle)
 	})
+	// An account asked to accept changed policies can still read its account,
+	// accept them, or refuse them by deleting the account.
+	r.Group(func(r chi.Router) {
+		r.Use(a.signedInPendingPolicies)
+		r.Get("/api/v1/account", a.account)
+		r.Post("/api/v1/account/delete", a.deleteAccount)
+		r.Post("/api/v1/account/policies", a.acceptPolicies)
+	})
+}
+
+func (a *api) acceptPolicies(w http.ResponseWriter, r *http.Request) {
+	var in struct{ TermsVersion, PrivacyVersion string }
+	if !readBody(w, r, &in) {
+		return
+	}
+	if err := a.accounts.AcceptPolicies(r.Context(), actor(r), in.TermsVersion, in.PrivacyVersion); err != nil {
+		a.accountError(w, r, err)
+		return
+	}
+	w.WriteHeader(204)
 }
 
 func (a *api) authOptions(w http.ResponseWriter, r *http.Request) {

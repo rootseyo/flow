@@ -28,7 +28,8 @@ INSERT INTO sessions(user_id, workspace_id, token_hash, expires_at)
 VALUES ($1, $2, $3, now() + make_interval(secs => sqlc.arg(lifetime_seconds)::float8));
 
 -- name: SessionIdentity :one
-SELECT u.id AS user_id, u.email, w.name AS workspace, w.id AS workspace_id, m.role, w.timezone
+SELECT u.id AS user_id, u.email, w.name AS workspace, w.id AS workspace_id, m.role, w.timezone,
+    u.terms_version, u.privacy_version
 FROM sessions s
 JOIN workspace_members m USING (workspace_id, user_id)
 JOIN users u ON u.id = m.user_id

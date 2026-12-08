@@ -69,6 +69,10 @@ func TestAccountLinkingAndEmailChange(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// These accounts stand for customers who accepted the published policies.
+	if _, err := p.Exec(ctx, `UPDATE users SET terms_version = '2026-11', privacy_version = '2026-11'`); err != nil {
+		t.Fatal(err)
+	}
 	addresses := &clientAddresses{}
 	plain := &http.Client{Transport: addresses}
 	appURL, _ := url.Parse(app.URL)

@@ -749,6 +749,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records that the account accepted the published terms and privacy policy (re-consent after a policy change). The versions must equal the published ones from /api/v1/auth/options. */
+        post: operations["acceptPolicies"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/delete": {
         parameters: {
             query?: never;
@@ -995,7 +1012,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Read-only operational checks: database, job queue and worker liveness (instance-wide), and executions, polling, schedules and connections of the caller's workspace. */
+        /** @description Read-only operational checks of the caller's workspace: database reachability, worker liveness, the queued jobs running this workspace's workflows and polling streams, and its executions, polling, schedules and connections. Instance-wide figures (every queued job, schema version) are reported only by the operator API. */
         get: operations["systemHealth"];
         put?: never;
         post?: never;
@@ -1981,6 +1998,8 @@ export interface operations {
                         timezone: string;
                         /** @enum {string} */
                         role: "Administrator" | "Operator" | "Editor" | "Viewer";
+                        /** @description The account has not accepted the published terms and privacy policy versions. Until it accepts them (POST /api/v1/account/policies), other signed-in endpoints except reading and deleting the account answer 403 policies_acceptance_required. */
+                        policiesPending: boolean;
                     };
                 };
             };
@@ -3293,6 +3312,38 @@ export interface operations {
             };
             /** @description wrong_password (Google-only accounts set a password with the reset link) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    acceptPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    termsVersion: string;
+                    privacyVersion: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description terms_required (the versions are not the published ones) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -56,6 +56,11 @@ func TestMembersAndInvitations(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Carol and Dave accepted the published policies; Alice's account was made
+	// by the operator and has accepted none yet.
+	if _, err := p.Exec(ctx, `UPDATE users SET terms_version = '2026-11', privacy_version = '2026-11' WHERE email <> 'alice@example.test'`); err != nil {
+		t.Fatal(err)
+	}
 	type result struct {
 		status int
 		body   string
@@ -124,6 +129,74 @@ func TestMembersAndInvitations(t *testing.T) {
 	}
 
 	alice := login("alice@example.test")
+	// Until Alice accepts the published policies the API answers only her
+	// account, the acceptance and deletion (terms 3(2), privacy policy 11).
+	pending := func(cookie string) bool {
+		t.Helper()
+		var id struct{ PoliciesPending bool }
+		json.Unmarshal([]byte(expect(send("GET", "auth/me", cookie, nil), 200, "").body), &id)
+		return id.PoliciesPending
+	}
+	if !pending(alice) {
+		t.Fatal("an account that accepted no policies is not asked to accept them")
+	}
+	for _, path := range []string{"system/health", "workspace/usage", "invitations", "workflows"} {
+		expect(send("GET", path, alice, nil), 403, "policies_acceptance_required")
+	}
+	expect(send("POST", "invitations", alice, map[string]string{"email": "x@example.test", "role": "Editor"}), 403, "policies_acceptance_required")
+	expect(send("GET", "account", alice, nil), 200, "alice@example.test")
+	expect(send("POST", "account/policies", alice, map[string]string{"termsVersion": "2026-10", "privacyVersion": "2026-11"}), 422, "terms_required")
+	expect(send("POST", "account/policies", alice, map[string]string{"termsVersion": "2026-11"}), 422, "terms_required")
+	expect(send("POST", "account/policies", alice, map[string]string{"termsVersion": "2026-11", "privacyVersion": "2026-11"}), 204, "")
+	if pending(alice) || scalar(`SELECT count(*) FROM audit_logs WHERE action = 'account.policies_accepted'`) != 1 ||
+		scalar(`SELECT count(*) FROM users WHERE email = 'alice@example.test' AND terms_version = '2026-11' AND accepted_at IS NOT NULL`) != 1 {
+		t.Fatal("acceptance not recorded")
+	}
+	expect(send("GET", "system/health", alice, nil), 200, "checks")
+
+	// Publishing a new terms version asks again on the next request, on any
+	// server process of the instance (sessions live in the database).
+	revised := *cfg
+	revised.TermsVersion = "2026-12"
+	next := httptest.NewServer(server.New(store, web.Assets(), false, nil, workflow.New(p, inserter), polling.NewManager(p, nil, inserter),
+		server.WithAccounts(accounts.New(&revised, p, store, mail, nil))))
+	defer next.Close()
+	onNext := func(method, path string, body string) (int, string) {
+		t.Helper()
+		var reader io.Reader
+		if body != "" {
+			reader = strings.NewReader(body)
+		}
+		req, _ := http.NewRequestWithContext(ctx, method, next.URL+"/api/v1/"+path, reader)
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: "brightflow_session", Value: alice})
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(data)
+	}
+	if code, body := onNext("GET", "auth/me", ""); code != 200 || !strings.Contains(body, `"policiesPending":true`) {
+		t.Fatalf("changed terms not pending: %d %s", code, body)
+	}
+	if code, body := onNext("GET", "workflows", ""); code != 403 || !strings.Contains(body, "policies_acceptance_required") {
+		t.Fatalf("changed terms not enforced: %d %s", code, body)
+	}
+	if code, _ := onNext("POST", "account/policies", `{"termsVersion":"2026-11","privacyVersion":"2026-11"}`); code != 422 {
+		t.Fatalf("old terms accepted again: %d", code)
+	}
+	if code, _ := onNext("POST", "account/policies", `{"termsVersion":"2026-12","privacyVersion":"2026-11"}`); code != 204 {
+		t.Fatalf("new terms not accepted: %d", code)
+	}
+	if code, _ := onNext("GET", "workflows", ""); code != 200 {
+		t.Fatalf("accepted account still refused: %d", code)
+	}
+	// Back on the original server, published version 2026-11 differs from the
+	// accepted 2026-12, so it asks again; accept 2026-11 to continue the test.
+	expect(send("POST", "account/policies", alice, map[string]string{"termsVersion": "2026-11", "privacyVersion": "2026-11"}), 204, "")
+
 	team := me(alice).WorkspaceID
 	expect(send("POST", "invitations", alice, map[string]string{"email": "not an address", "role": "Editor"}), 422, "invalid_invitation")
 	expect(send("POST", "invitations", alice, map[string]string{"email": "x@example.test", "role": "Owner"}), 422, "invalid_invitation")

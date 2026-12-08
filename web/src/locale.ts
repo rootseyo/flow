@@ -596,6 +596,19 @@ const en = {
   invalid_password: "Use a password of at least 12 characters.",
   terms_required:
     "To create an account, agree to the Terms of Service and the Privacy Policy.",
+  policies_update_title: "Our policies have changed",
+  policies_update_sub:
+    "The Terms of Service or the Privacy Policy was updated. Review and accept the new versions to keep using BrightFlow.",
+  policy_version: "version {{version}}",
+  policies_update_accept:
+    "I have read and agree to the updated Terms of Service and Privacy Policy.",
+  policies_update_agree: "Agree and continue",
+  policies_update_refuse:
+    "If you do not agree, you can sign out or delete your account in account settings.",
+  policies_changed_again:
+    "The policies changed again while this page was open. Review the latest versions and accept them.",
+  policies_acceptance_required:
+    "Accept the updated Terms of Service and Privacy Policy to continue.",
   mail_unavailable: "We could not send the email. Try again later.",
   link_invalid: "This link has expired or was already used. Request a new one.",
   email_not_verified:
@@ -1432,6 +1445,18 @@ const ko: typeof en = {
   invalid_signup: "이름과 이메일 주소를 확인하세요.",
   invalid_password: "비밀번호는 12자 이상이어야 합니다.",
   terms_required: "계정을 만들려면 이용약관과 개인정보 처리방침에 동의하세요.",
+  policies_update_title: "약관이 변경되었습니다",
+  policies_update_sub:
+    "이용약관 또는 개인정보 처리방침이 변경되었습니다. BrightFlow를 계속 이용하려면 변경된 내용을 확인하고 동의해 주세요.",
+  policy_version: "버전 {{version}}",
+  policies_update_accept: "변경된 이용약관과 개인정보 처리방침을 읽었으며 이에 동의합니다.",
+  policies_update_agree: "동의하고 계속하기",
+  policies_update_refuse:
+    "동의하지 않으면 로그아웃하거나 계정 설정에서 계정을 삭제할 수 있습니다.",
+  policies_changed_again:
+    "이 화면을 보는 동안 약관이 다시 변경되었습니다. 최신 내용을 확인하고 동의해 주세요.",
+  policies_acceptance_required:
+    "계속하려면 변경된 이용약관과 개인정보 처리방침에 동의하세요.",
   mail_unavailable: "이메일을 보내지 못했습니다. 잠시 후 다시 시도하세요.",
   link_invalid: "만료되었거나 이미 사용한 링크입니다. 새 링크를 요청하세요.",
   email_not_verified:

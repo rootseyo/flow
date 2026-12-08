@@ -225,6 +225,11 @@ func Run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		hsts, err := server.HSTSFromEnvironment(accountConfig.PublicURL, os.Getenv("BRIGHTFLOW_HSTS_MAX_AGE"))
+		if err != nil {
+			return err
+		}
+		options = append(options, server.WithHSTS(hsts))
 		service := accounts.New(accountConfig, pool, store, accountConfig.Mailer(), nil)
 		options = append(options, server.WithAccounts(service))
 		status := service.Status()

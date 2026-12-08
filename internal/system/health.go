@@ -77,21 +77,40 @@ func worst(a, b string) string {
 	return a
 }
 
-func (s *Service) database(ctx context.Context, _ string, _ time.Time) (Check, error) {
+// database checks that the database answers. The schema version describes
+// the instance's deployment and is reported only in the operator view.
+func (s *Service) database(ctx context.Context, workspace string, _ time.Time) (Check, error) {
 	start := time.Now()
 	var version int64
 	if err := s.pool.QueryRow(ctx, `SELECT coalesce(max(version_id), 0) FROM schema_migrations WHERE is_applied`).Scan(&version); err != nil {
 		return Check{}, err
 	}
-	return Check{Name: "database", Status: OK, Values: map[string]any{
-		"latencyMs": time.Since(start).Milliseconds(), "schemaVersion": version,
-	}}, nil
+	c := Check{Name: "database", Status: OK, Values: map[string]any{"latencyMs": time.Since(start).Milliseconds()}}
+	if workspace == "" {
+		c.Values["schemaVersion"] = version
+	}
+	return c, nil
 }
 
-// queue inspects River. Jobs are instance-wide; they carry no workspace data here.
-func (s *Service) queue(ctx context.Context, _ string, now time.Time) (Check, error) {
+// workspaceJobs selects the River jobs doing one workspace's work: workflow
+// executions and polling streams. Instance jobs (schedule dispatch, retention,
+// session cleanup) and other workspaces' jobs are left out.
+const workspaceJobs = `SELECT j.* FROM river_job j JOIN workflow_executions e ON e.job_id = j.id WHERE e.workspace_id = $1
+	UNION ALL
+	SELECT j.* FROM river_job j JOIN polling_streams p ON j.kind = 'polling.stream' AND j.args->>'streamId' = p.id::text
+	WHERE p.workspace_id = $1`
+
+// queue inspects River. The operator view (empty workspace) counts every job
+// on the instance. A workspace sees only the jobs running its own work, so a
+// tenant learns nothing about other workspaces' load; whether workers are
+// online is reported to everyone because it decides whether its work runs.
+func (s *Service) queue(ctx context.Context, workspace string, now time.Time) (Check, error) {
 	var available, running, retryable, scheduled, discarded int64
 	var oldest pgtype.Timestamptz
+	from, args := "river_job", []any{}
+	if workspace != "" {
+		from, args = "("+workspaceJobs+") j", []any{workspace}
+	}
 	if err := s.pool.QueryRow(ctx, `SELECT
 		count(*) FILTER (WHERE state = 'available'),
 		count(*) FILTER (WHERE state = 'running'),
@@ -99,7 +118,7 @@ func (s *Service) queue(ctx context.Context, _ string, now time.Time) (Check, er
 		count(*) FILTER (WHERE state = 'scheduled'),
 		count(*) FILTER (WHERE state = 'discarded' AND finalized_at > now() - interval '24 hours'),
 		min(scheduled_at) FILTER (WHERE state = 'available')
-		FROM river_job`).Scan(&available, &running, &retryable, &scheduled, &discarded, &oldest); err != nil {
+		FROM `+from, args...).Scan(&available, &running, &retryable, &scheduled, &discarded, &oldest); err != nil {
 		return Check{}, err
 	}
 	// A started worker client keeps renewing River's leadership; no live leader

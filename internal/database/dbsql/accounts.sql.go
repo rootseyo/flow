@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const acceptPolicies = `-- name: AcceptPolicies :exec
+UPDATE users SET terms_version = $1, privacy_version = $2, accepted_at = now()
+WHERE id = $3
+`
+
+type AcceptPoliciesParams struct {
+	TermsVersion   string
+	PrivacyVersion string
+	ID             string
+}
+
+// Records that the account accepted the current terms and privacy policy.
+func (q *Queries) AcceptPolicies(ctx context.Context, arg AcceptPoliciesParams) error {
+	_, err := q.db.Exec(ctx, acceptPolicies, arg.TermsVersion, arg.PrivacyVersion, arg.ID)
+	return err
+}
+
 const accountWorkspaces = `-- name: AccountWorkspaces :many
 SELECT m.workspace_id, (SELECT count(*) FROM workspace_members o WHERE o.workspace_id = m.workspace_id)::int AS members
 FROM workspace_members m WHERE m.user_id = $1
