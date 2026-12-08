@@ -34,3 +34,58 @@ jobs:
         run: make integration PG_BIN=/usr/lib/postgresql/16/bin
       - run: docker compose config -q
       - run: make compose-test
+      - name: Scan reachable Go vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  trivy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TRIVY_SEVERITY: HIGH,CRITICAL
+      TRIVY_EXIT_CODE: '1'
+      TRIVY_NO_PROGRESS: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514 # v0.2.6
+        with:
+          version: v0.76.2
+      - name: Scan repository dependencies
+        run: trivy fs --scanners vuln --include-dev-deps .
+      - name: Build BrightFlow image
+        run: docker build --tag brightflow:ci-security .
+      - name: Scan BrightFlow image
+        run: trivy image --image-src docker --scanners vuln,secret brightflow:ci-security
+      - name: Scan PostgreSQL image from Docker Compose
+        run: |
+          docker compose build postgres
+          image=$(docker compose config --images postgres)
+          ignore=()
+          # Reassess the exceptions when changing the PostgreSQL base digest.
+          if grep -Fxq 'FROM postgres:18.7-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71' deployments/docker/postgres.Dockerfile; then
+            ignore=(--ignorefile .github/trivy/postgres.ignore)
+          fi
+          trivy image --image-src docker --scanners vuln "${ignore[@]}" "$image"
+
+  gitleaks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history for secrets
+        working-directory: ${{ runner.temp }}
+        env:
+          GITLEAKS_VERSION: '8.30.1'
+          GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          printf '%s  %s\n' "$GITLEAKS_SHA256" "$archive" | sha256sum --check
+          tar -xzf "$archive" gitleaks
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --no-banner .

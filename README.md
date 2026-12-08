@@ -85,6 +85,6 @@ BrightFlow can be self-hosted with Docker for personal or internal business use 
 
 With a running Docker engine and Compose 2.24.4 or newer, run `make compose-test` to build a disposable two-container installation, create its administrator, restart both services, verify the existing session, and log in again. This test uses a unique Compose project, an ephemeral loopback port and its own volumes. The Phase 1 GitHub Actions workflow runs the same smoke test on pushes to main and on pull requests.
 
-For the locally generated image archives, use `docker load -i bin/brightflow-linux-arm64.tar` or select the amd64 archive for an x86 host. Run `docker compose up -d --no-build` after loading. Archives are local build artifacts under bin. Regenerate the TypeScript contract after changing the OpenAPI document with `cd web && npm run generate:api`.
+For the locally generated image archives, use `docker load -i bin/brightflow-linux-arm64.tar` or select the amd64 archive for an x86 host. Run `docker compose build postgres` to build the PostgreSQL image with Alpine security updates, then run `docker compose up -d --no-build`. Archives are local build artifacts under bin. Regenerate the TypeScript contract after changing the OpenAPI document with `cd web && npm run generate:api`.
 
 The Jira Cloud connector, supported authentication modes and API examples are documented in [the Jira connector guide](docs/connectors/jira.md).
