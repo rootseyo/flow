@@ -395,6 +395,12 @@ dd {
   color: #165b47;
   background: #ddf5e9;
 }
+label > small.error,
+label > .error:not(input):not(select) {
+  display: block;
+  margin-top: 8px;
+  font-weight: 400;
+}
 @media (max-width: 980px) {
   .shell {
     grid-template-columns: 204px 1fr;
