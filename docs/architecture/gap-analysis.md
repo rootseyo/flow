@@ -75,7 +75,7 @@ Checked against Atlassian documentation on 2026-11-25. Recheck before release.
 | API request metrics | ADD | Hourly counters per connection and request kind. | Done |
 | Rate limiting | REFACTOR | `Retry-After` honoured per connection (pauses polling for that connection), exponential backoff with jitter, per-connection concurrency cap. Circuit breaker and request budgets open. | Partial |
 | Polling management page, event history, API usage | ADD | | Done (basic) |
-| Full navigation (Executions, Connectors, Schedules, Templates, Administration…) | ADD | Only pages with working backends are added. Executions and System health are in place. | Partial |
+| Full navigation (Executions, Connectors, Schedules, Templates, Administration…) | ADD | Only pages with working backends are added. Executions and System health are in place. Deep links for top-level pages, workflows and executions. | Partial |
 | Tailwind CSS, shadcn/ui, TanStack Query | REQUIRES_VERIFICATION | Listed in the revised stack but not used today; migrating the existing UI is a separate decision. | Open |
 | Per-workspace usage limits | ADD | Connections, active workflows, monthly executions (ADR 0017). Overrides per workspace open. | Done |
 | Database backup and restore | ADD | `scripts/backup-db.sh`, `scripts/restore-db.sh` (ADR 0017). Cron on the Pi and off-host copies open. | Partial |

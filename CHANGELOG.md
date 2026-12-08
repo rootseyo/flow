@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added URL deep-link routing (`/workflows`, `/workflows/{id}`, `/executions`, `/executions/{id}`, `/events`, `/agents`, `/system`, `/members`, `/connections`, `/account`) with browser back/forward support and unsaved-change guards.
+- Added an Overview getting-started checklist and recent-failures card, plus a workspace usage limit warning banner at 80% and 100%.
+- Added active/off status badges, trigger kind, last execution status, alphabetical search (`q`, cursor pagination), and inline workflow renaming (`PATCH /api/v1/workflows/{id}`).
+- Added collapsible execution input inspection and a confirmed "Run again" action in execution details.
+- Added browser language detection (`ko`/`en`), translated workspace role names and help text, a skip-to-content link, `prefers-reduced-motion` support, accessible confirmation dialogs (`ConfirmDialog`), and fixed template connection error label overlap.
+
 - Renamed the "Jira connections" menu and page to "Connections" ("연결"). BrightFlow now connects to Atlassian Cloud only: new Jira Data Center connections are refused (`data_center_not_available`) unless `BRIGHTFLOW_JIRA_DATA_CENTER=allow`, the connection form and new-workflow panel no longer offer Data Center, and existing Data Center connections keep working. See ADR 0022.
 - Introduced the Phase 1 single-binary foundation and transactional first-run setup. See ADR 0001.
 - Set BrightNetworks-kr/B-Flow as the canonical source repository and added Phase 1 build, test and Compose validation in GitHub Actions.
