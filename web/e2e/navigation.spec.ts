@@ -12,7 +12,9 @@ test("deep links, browser back/reload, skip link, and template error layout", as
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("navigation")).toBeVisible();
 
-  // Item 7: Skip link focuses main content on Enter.
+  // Item 7: Skip link focuses main content on first Tab after page load.
+  await page.reload();
+  await expect(page.getByRole("navigation")).toBeVisible();
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to main content" });
   await expect(skip).toBeFocused();
@@ -56,7 +58,20 @@ test("deep links, browser back/reload, skip link, and template error layout", as
     page.getByRole("heading", { name: "Deep link test" }),
   ).toBeVisible();
 
-  // Adding a step makes the editor dirty; goBack triggers Discard changes without leaving.
+  // Clean editor: goBack twice returns to /workflows then /.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/workflows$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/(#main-content)?$/);
+  await expect(page.getByRole("navigation")).toBeVisible();
+
+  // Dirty editor: goBack triggers Discard changes without leaving.
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Workflows" })
+    .click();
+  await page.getByRole("button", { name: /Deep link test/ }).click();
+  await expect(page).toHaveURL(/\/workflows\/[0-9a-f-]{36}$/);
   await page
     .locator(".react-flow__node", { hasText: "start" })
     .click();
@@ -86,15 +101,7 @@ test("deep links, browser back/reload, skip link, and template error layout", as
     page.getByRole("button", { name: /Renamed deep link/ }),
   ).toContainText("Off");
 
-  await page.goBack();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("navigation")).toBeVisible();
-
   // Item 5: Run once, open Executions, Run again, and verify 2 rows appear.
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Workflows" })
-    .click();
   await page.getByRole("button", { name: /Renamed deep link/ }).click();
   await page.getByRole("button", { name: "Run", exact: true }).click();
   await expect(page.getByTestId("execution-status")).toHaveText("Succeeded");
