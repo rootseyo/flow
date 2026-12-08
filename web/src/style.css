@@ -1742,6 +1742,20 @@ dialog.confirmDialog p {
   font-weight: 700;
   padding: 4px 8px;
 }
+.executionDetailActions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 10px;
+}
+.executionInput {
+  margin: 12px 0;
+}
+.executionInput summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

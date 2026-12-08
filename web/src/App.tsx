@@ -388,6 +388,7 @@ export function App() {
               lang={lang}
               back={home}
               id={route.page === "executions" ? route.id : undefined}
+              role={identity.role}
             />
           ) : page === "agents" ? (
             <Agents key={identity.workspaceId} lang={lang} identity={identity} back={home} />

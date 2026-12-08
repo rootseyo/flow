@@ -994,6 +994,12 @@ const en = {
   rename_workflow: "Rename workflow",
   workflow_renamed: "Renamed.",
   workflow_count: "{{count}} workflows",
+  execution_input: "Input",
+  run_again: "Run again",
+  run_again_title: "Run again with the same input?",
+  run_again_body:
+    "BrightFlow starts a new run of version {{version}} with this input. Steps that change Jira, Confluence or other apps run again, and the run counts toward this month's executions.",
+  run_again_started: "Started a new run.",
 };
 const ko: typeof en = {
   agents: "에이전트",
@@ -1981,6 +1987,12 @@ const ko: typeof en = {
   rename_workflow: "워크플로 이름 바꾸기",
   workflow_renamed: "이름을 바꿨습니다.",
   workflow_count: "워크플로 {{count}}개",
+  execution_input: "입력",
+  run_again: "다시 실행",
+  run_again_title: "같은 입력으로 다시 실행할까요?",
+  run_again_body:
+    "버전 {{version}}을 이 입력으로 새로 실행합니다. Jira, Confluence 등 다른 앱을 바꾸는 단계도 다시 실행되며, 이번 달 실행 수에 포함됩니다.",
+  run_again_started: "새 실행을 시작했습니다.",
 };
 export function storedLanguage(): "en" | "ko" | null {
   try {

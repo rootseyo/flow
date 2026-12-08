@@ -27,12 +27,16 @@ export function Executions({
   lang,
   back,
   id,
+  role,
 }: {
   lang: string;
   back: () => void;
   id?: string;
+  role?: string;
 }) {
   const t = i18n.getFixedT(lang);
+  const canRun =
+    role === "Administrator" || role === "Operator" || role === "Editor";
   const [items, setItems] = useState<Summary[]>([]);
   const [next, setNext] = useState<string | undefined>();
   const [status, setStatus] = useState(() => {
@@ -84,6 +88,16 @@ export function Executions({
   }
   async function open(id: string) {
     setCurrent(await request<Execution>("executions/" + id));
+  }
+  async function rerun(execution: Execution) {
+    const created = await request<Execution>(
+      `workflows/${execution.workflowId}/versions/${execution.version}/executions`,
+      "POST",
+      { input: execution.input },
+    );
+    navigate({ page: "executions", id: created.id }, { replace: true });
+    setCurrent(created);
+    await load();
   }
 
   useEffect(() => {
@@ -255,7 +269,11 @@ export function Executions({
         <section className="panel" aria-live="polite">
           <h2>{t("execution_detail")}</h2>
           {current ? (
-            <ExecutionDetail execution={current} t={t} />
+            <ExecutionDetail
+              execution={current}
+              t={t}
+              onRerun={canRun ? rerun : undefined}
+            />
           ) : (
             <p className="hint">{t("no_execution_selected")}</p>
           )}

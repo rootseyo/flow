@@ -89,4 +89,30 @@ test("deep links, browser back/reload, skip link, and template error layout", as
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("navigation")).toBeVisible();
+
+  // Item 5: Run once, open Executions, Run again, and verify 2 rows appear.
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Workflows" })
+    .click();
+  await page.getByRole("button", { name: /Renamed deep link/ }).click();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByTestId("execution-status")).toHaveText("Succeeded");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Executions" })
+    .click();
+  await expect(page).toHaveURL(/\/executions$/);
+  await page
+    .locator("tbody tr", { hasText: "Renamed deep link" })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Run again" }).click();
+  await page
+    .getByRole("dialog", { name: "Run again with the same input?" })
+    .getByRole("button", { name: "Run again" })
+    .click();
+  await expect(
+    page.locator("tbody tr", { hasText: "Renamed deep link" }),
+  ).toHaveCount(2);
 });

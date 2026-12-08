@@ -867,7 +867,23 @@ export function Editor({
             )}
           </div>
           {current ? (
-            <ExecutionDetail execution={current} t={t} />
+            <ExecutionDetail
+              execution={current}
+              t={t}
+              onRerun={
+                canRun
+                  ? async (ex) => {
+                      const created = await request<Execution>(
+                        `${base}/versions/${ex.version}/executions`,
+                        "POST",
+                        { input: ex.input },
+                      );
+                      watch(created);
+                      void loadExecutions();
+                    }
+                  : undefined
+              }
+            />
           ) : (
             <p className="hint">{t("no_execution_selected")}</p>
           )}
