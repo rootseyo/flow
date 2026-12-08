@@ -4,6 +4,7 @@ import { ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
 import i18n from "./locale";
 import { approve, createPasskey, passkeysSupported, runPayload } from "./passkey";
+import { useConfirm } from "./ConfirmDialog";
 
 type Inventory = components["schemas"]["AgentInventory"];
 type AgentStatus = components["schemas"]["AgentStatus"];
@@ -124,6 +125,7 @@ export function Agents({
   const [copied, setCopied] = useState("");
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  const [confirm, confirmDialog] = useConfirm();
   const admin = identity.role === "Administrator";
   const origin = window.location.origin;
   const secure = window.location.protocol === "https:";
@@ -275,7 +277,13 @@ export function Agents({
   }
 
   async function removeSigner(signer: Signer) {
-    if (!window.confirm(t("agent_signer_remove_confirm", { name: signer.name }))) return;
+    const ok = await confirm({
+      title: t("agent_signer_remove_title"),
+      body: t("agent_signer_remove_confirm", { name: signer.name }),
+      confirmLabel: t("agent_signer_remove"),
+      destructive: true,
+    });
+    if (!ok) return;
     setError("");
     try {
       await request(`agents/signers/${signer.id}`, "DELETE");
@@ -297,7 +305,13 @@ export function Agents({
   }
 
   async function revoke(agent: string) {
-    if (!window.confirm(t("agent_revoke_confirm", { name: agent }))) return;
+    const ok = await confirm({
+      title: t("agent_revoke_title"),
+      body: t("agent_revoke_confirm", { name: agent }),
+      confirmLabel: t("agent_revoke"),
+      destructive: true,
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {
@@ -554,6 +568,7 @@ export function Agents({
       {admin && selectedAgent && <AgentConsole key={selectedAgent.name} agent={selectedAgent} lang={lang} signers={mySigners} />}
 
       {inventory?.items.length !== 0 && addPanel}
+      {confirmDialog}
     </div>
   );
 }

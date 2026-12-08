@@ -937,6 +937,11 @@ const en = {
     "Runs and turns workflows on or off, but cannot edit them.",
   role_help_Editor: "Creates, edits, publishes and runs workflows.",
   role_help_Viewer: "Sees workflows and executions only.",
+  skip_to_content: "Skip to main content",
+  confirm_remove_title: "Remove member?",
+  confirm_leave_title: "Leave workspace?",
+  agent_signer_remove_title: "Remove passkey?",
+  agent_revoke_title: "Revoke agent?",
 };
 const ko: typeof en = {
   agents: "에이전트",
@@ -1867,6 +1872,11 @@ const ko: typeof en = {
     "워크플로를 실행하고 켜고 끌 수 있지만 편집할 수는 없습니다.",
   role_help_Editor: "워크플로를 만들고, 편집하고, 게시하고, 실행합니다.",
   role_help_Viewer: "워크플로와 실행 기록만 봅니다.",
+  skip_to_content: "본문으로 건너뛰기",
+  confirm_remove_title: "멤버를 제거할까요?",
+  confirm_leave_title: "워크스페이스에서 나갈까요?",
+  agent_signer_remove_title: "패스키를 제거할까요?",
+  agent_revoke_title: "에이전트를 폐기할까요?",
 };
 export function storedLanguage(): "en" | "ko" | null {
   try {

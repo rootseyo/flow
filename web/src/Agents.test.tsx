@@ -112,3 +112,31 @@ test("remote commands need a registered passkey before registering", async () =>
   fireEvent.click(screen.getByRole("checkbox", { name: /Allow remote commands/ }));
   expect((screen.getByRole("button", { name: "Register and copy" }) as HTMLButtonElement).disabled).toBe(false);
 });
+
+test("revoking an agent asks for confirmation before deleting", async () => {
+  await i18n.changeLanguage("en");
+  const deletes: string[] = [];
+  vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", clipboard: { writeText: vi.fn() } });
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith("agents/signers")) return Response.json({ items: [signer] });
+    if (init?.method === "DELETE") {
+      deletes.push(url);
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({
+      mode: "managed", checksums: true, downloads: [],
+      items: [{ name: "win-01", online: false, commands: true, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "windows", architecture: "amd64", tasks: ["version-check"], labels: [], enrolling: false }],
+    });
+  }));
+  render(<Agents lang="en" identity={admin} back={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Revoke win-01" }));
+  await screen.findByRole("dialog", { name: "Revoke agent?" });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(deletes).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Revoke win-01" }));
+  const dialog = await screen.findByRole("dialog", { name: "Revoke agent?" });
+  const confirmBtn = dialog.querySelector("button.destructive") as HTMLButtonElement;
+  fireEvent.click(confirmBtn);
+  await waitFor(() => expect(deletes).toEqual(["/api/v1/agents/win-01"]));
+});

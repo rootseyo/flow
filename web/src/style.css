@@ -1549,3 +1549,53 @@ input.loginCode {
   letter-spacing: 0.4em;
   text-align: center;
 }
+.skipLink {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 1000;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skipLink:focus {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+}
+dialog.confirmDialog {
+  width: min(440px, calc(100vw - 32px));
+  margin: auto;
+  padding: 20px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+dialog.confirmDialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+dialog.confirmDialog h2 {
+  margin: 0 0 8px;
+}
+dialog.confirmDialog p {
+  margin: 0;
+  color: var(--muted);
+}
+.confirmActions {
+  margin-top: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

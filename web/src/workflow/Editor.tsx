@@ -306,7 +306,14 @@ export function Editor({
     // Keep the new step in view; React Flow measures it on the next frame.
     window.setTimeout(
       () =>
-        void flow.current?.fitView({ padding: 0.3, maxZoom: 1, duration: 200 }),
+        void flow.current?.fitView({
+          padding: 0.3,
+          maxZoom: 1,
+          duration: window.matchMedia?.("(prefers-reduced-motion: reduce)")
+            .matches
+            ? 0
+            : 200,
+        }),
       50,
     );
   }

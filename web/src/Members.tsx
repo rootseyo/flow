@@ -3,6 +3,7 @@ import { ArrowLeft, Copy, UserPlus, Users } from "lucide-react";
 import i18n from "./locale";
 import { ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
+import { useConfirm } from "./ConfirmDialog";
 
 type Member = components["schemas"]["Member"];
 type Invitation = components["schemas"]["Invitation"];
@@ -31,6 +32,7 @@ export function Members({
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
 
   async function load() {
     const list = await request<{ items: Member[] }>("members");
@@ -69,11 +71,17 @@ export function Members({
     });
   }
   const self = (m: Member) => m.email === identity.email;
-  function remove(m: Member) {
+  async function remove(m: Member) {
     const message = self(m)
       ? t("confirm_leave", { workspace: identity.workspace })
       : t("confirm_remove", { name: m.name || m.email });
-    if (!window.confirm(message)) return;
+    const ok = await confirm({
+      title: t(self(m) ? "confirm_leave_title" : "confirm_remove_title"),
+      body: message,
+      confirmLabel: t(self(m) ? "leave_workspace" : "remove_member"),
+      destructive: true,
+    });
+    if (!ok) return;
     void run(async () => {
       await request("members/" + m.id, "DELETE");
       if (self(m)) onChanged();
@@ -143,7 +151,7 @@ export function Members({
                         <button
                           className="secondary"
                           disabled={busy}
-                          onClick={() => remove(m)}
+                          onClick={() => void remove(m)}
                         >
                           {t(self(m) ? "leave_workspace" : "remove_member")}
                         </button>
@@ -276,6 +284,7 @@ export function Members({
           </>
         )}
       </div>
+      {confirmDialog}
     </>
   );
 }

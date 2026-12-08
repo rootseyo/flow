@@ -384,3 +384,67 @@ test("members page translates roles in Korean while sending English API values",
   await vi.waitFor(() => expect(puts).toHaveLength(1));
   expect(puts[0].body).toEqual({ role: "Editor" });
 });
+
+test("members remove uses ConfirmDialog and only deletes on confirm", async () => {
+  const deletes: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("auth/me")) {
+        return Response.json({
+          userId: "u1",
+          email: "ada@example.test",
+          role: "Administrator",
+          workspace: "Demo",
+          workspaceId: "demo",
+        });
+      }
+      if (url.endsWith("account/workspaces")) {
+        return Response.json({ items: [] });
+      }
+      if (url.includes("members/") && init?.method === "DELETE") {
+        deletes.push(url);
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith("members")) {
+        return Response.json({
+          items: [
+            {
+              id: "m1",
+              userId: "u1",
+              name: "Ada",
+              email: "ada@example.test",
+              role: "Administrator",
+              joinedAt: "2026-12-01T00:00:00Z",
+            },
+            {
+              id: "m2",
+              userId: "u2",
+              name: "Bob",
+              email: "bob@example.test",
+              role: "Viewer",
+              joinedAt: "2026-12-02T00:00:00Z",
+            },
+          ],
+        });
+      }
+      return Response.json({ items: [] });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), {
+    target: { value: "en" },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /^Members$/ }));
+  const removeButton = await screen.findByRole("button", { name: "Remove" });
+  fireEvent.click(removeButton);
+  await screen.findByRole("dialog", { name: "Remove member?" });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(deletes).toHaveLength(0);
+
+  fireEvent.click(removeButton);
+  const dialog = await screen.findByRole("dialog", { name: "Remove member?" });
+  const confirmBtn = dialog.querySelector("button.destructive") as HTMLButtonElement;
+  fireEvent.click(confirmBtn);
+  await vi.waitFor(() => expect(deletes).toHaveLength(1));
+});

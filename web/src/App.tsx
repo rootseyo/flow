@@ -195,6 +195,9 @@ export function App() {
   }, [page]);
   return (
     <div className="shell">
+      <a className="skipLink" href="#main-content">
+        {t("skip_to_content")}
+      </a>
       <aside>
         <div className="brand">
           <img className="brandIcon" src="/icon.svg" alt="" />
@@ -277,6 +280,8 @@ export function App() {
           </div>
         </header>
         <section
+          id="main-content"
+          tabIndex={-1}
           className={
             "content" +
             (page === "workflows" || page === "events" || page === "executions"
