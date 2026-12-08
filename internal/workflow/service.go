@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -44,11 +45,21 @@ func New(pool *pgxpool.Pool, client *river.Client[pgx.Tx]) *Service {
 	return &Service{pool: pool, client: client}
 }
 
+type LastExecution struct {
+	ID        string    `json:"id"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 type Workflow struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	LatestVersion int32     `json:"latestVersion"`
-	CreatedAt     time.Time `json:"createdAt"`
+	ID            string         `json:"id"`
+	Name          string         `json:"name"`
+	LatestVersion int32          `json:"latestVersion"`
+	CreatedAt     time.Time      `json:"createdAt"`
+	Active        bool           `json:"active,omitempty"`
+	ActiveVersion int32          `json:"activeVersion,omitempty"`
+	TriggerKind   string         `json:"triggerKind,omitempty"`
+	LastExecution *LastExecution `json:"lastExecution,omitempty"`
 }
 
 type WorkflowPage struct {
@@ -128,17 +139,78 @@ func timePointer(value pgtype.Timestamptz) *time.Time {
 	return &value.Time
 }
 
-func (s *Service) List(ctx context.Context, workspace, after string) (WorkflowPage, error) {
-	rows, err := dbsql.New(s.pool).ListWorkflows(ctx, dbsql.ListWorkflowsParams{WorkspaceID: workspace, AfterID: after})
+type workflowCursor struct {
+	N string `json:"n"`
+	I string `json:"i"`
+}
+
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func validateWorkflowName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > 120 || name == "" || strings.ContainsRune(name, 0) {
+		return "", ValidationError("workflow name must contain 1–120 characters")
+	}
+	return name, nil
+}
+
+func (s *Service) List(ctx context.Context, workspace, q, cursor string) (WorkflowPage, error) {
+	params := dbsql.ListWorkflowsParams{WorkspaceID: workspace}
+	if q = strings.TrimSpace(q); q != "" {
+		if !utf8.ValidString(q) || utf8.RuneCountInString(q) > 120 {
+			return WorkflowPage{}, ValidationError("search query must contain at most 120 characters")
+		}
+		params.Q = pgtype.Text{String: likeEscaper.Replace(q), Valid: true}
+	}
+	if cursor != "" {
+		raw, err := base64.RawURLEncoding.DecodeString(cursor)
+		if err != nil {
+			return WorkflowPage{}, ValidationError("invalid_cursor")
+		}
+		var c workflowCursor
+		if err := json.Unmarshal(raw, &c); err != nil {
+			return WorkflowPage{}, ValidationError("invalid_cursor")
+		}
+		var afterID pgtype.UUID
+		if err := afterID.Scan(c.I); err != nil || !afterID.Valid {
+			return WorkflowPage{}, ValidationError("invalid_cursor")
+		}
+		params.AfterName = pgtype.Text{String: c.N, Valid: true}
+		params.AfterID = afterID
+	}
+	rows, err := dbsql.New(s.pool).ListWorkflows(ctx, params)
 	if err != nil {
 		return WorkflowPage{}, err
 	}
 	result := WorkflowPage{Items: make([]Workflow, 0, min(len(rows), 50))}
 	for _, row := range rows[:min(len(rows), 50)] {
-		result.Items = append(result.Items, workflowEntity(row))
+		w := Workflow{
+			ID:            row.ID,
+			Name:          row.Name,
+			LatestVersion: row.LatestVersion,
+			CreatedAt:     row.CreatedAt.Time,
+		}
+		if row.ActiveVersion > 0 {
+			w.Active = true
+			w.ActiveVersion = row.ActiveVersion
+			w.TriggerKind = row.TriggerKind
+		}
+		if row.LastExecutionID != "" && row.LastExecutionAt.Valid {
+			w.LastExecution = &LastExecution{
+				ID:        row.LastExecutionID,
+				Status:    row.LastExecutionStatus,
+				CreatedAt: row.LastExecutionAt.Time,
+			}
+		}
+		result.Items = append(result.Items, w)
 	}
 	if len(rows) > 50 {
-		result.Next = rows[49].ID
+		last := rows[49]
+		encoded, err := json.Marshal(workflowCursor{N: strings.ToLower(last.Name), I: last.ID})
+		if err != nil {
+			return WorkflowPage{}, err
+		}
+		result.Next = base64.RawURLEncoding.EncodeToString(encoded)
 	}
 	return result, nil
 }
@@ -154,14 +226,14 @@ func (s *Service) GetVersion(ctx context.Context, workspace, id string, version 
 }
 
 func (s *Service) Create(ctx context.Context, actor auth.Identity, name string, document, layout json.RawMessage) (Workflow, error) {
-	name = strings.TrimSpace(name)
-	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > 120 || name == "" || strings.ContainsRune(name, 0) {
-		return Workflow{}, ValidationError("workflow name must contain 1–120 characters")
+	name, err := validateWorkflowName(name)
+	if err != nil {
+		return Workflow{}, err
 	}
 	if err := Validate(document); err != nil {
 		return Workflow{}, err
 	}
-	layout, err := normalizeLayout(layout)
+	layout, err = normalizeLayout(layout)
 	if err != nil {
 		return Workflow{}, err
 	}
@@ -175,6 +247,29 @@ func (s *Service) Create(ctx context.Context, actor auth.Identity, name string, 
 		}
 		_, err = publish(ctx, q, actor, row.ID, row.LatestVersion, document, layout)
 		return err
+	})
+	return workflowEntity(row), err
+}
+
+func (s *Service) Rename(ctx context.Context, actor auth.Identity, id, name string) (Workflow, error) {
+	var err error
+	name, err = validateWorkflowName(name)
+	if err != nil {
+		return Workflow{}, err
+	}
+	var row dbsql.Workflow
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		var err error
+		row, err = q.RenameWorkflow(ctx, dbsql.RenameWorkflowParams{
+			WorkspaceID: actor.WorkspaceID,
+			ID:          id,
+			Name:        name,
+		})
+		if err != nil {
+			return err
+		}
+		return audit(ctx, q, actor, id, "workflow.renamed")
 	})
 	return workflowEntity(row), err
 }

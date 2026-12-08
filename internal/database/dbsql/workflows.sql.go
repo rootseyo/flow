@@ -543,30 +543,67 @@ func (q *Queries) ListWorkflowNodeExecutions(ctx context.Context, executionID st
 }
 
 const listWorkflows = `-- name: ListWorkflows :many
-SELECT id, workspace_id, name, latest_version, created_at FROM workflows WHERE workspace_id = $1
-AND id > $2::uuid ORDER BY id LIMIT 51
+SELECT w.id, w.name, w.latest_version, w.created_at,
+    coalesce(s.version, p.version, 0)::int AS active_version,
+    CASE WHEN s.workflow_id IS NOT NULL THEN 'schedule' WHEN p.workflow_id IS NOT NULL THEN 'polling' ELSE '' END::text AS trigger_kind,
+    coalesce(x.id::text, '')::text AS last_execution_id, coalesce(x.status, '')::text AS last_execution_status, x.created_at AS last_execution_at
+FROM workflows w
+LEFT JOIN schedule_subscriptions s ON s.workspace_id = w.workspace_id AND s.workflow_id = w.id
+LEFT JOIN polling_subscriptions p ON p.workspace_id = w.workspace_id AND p.workflow_id = w.id
+LEFT JOIN LATERAL (
+    SELECT e.id, e.status, e.created_at FROM workflow_executions e
+    WHERE e.workspace_id = w.workspace_id AND e.workflow_id = w.id
+    ORDER BY e.created_at DESC, e.id DESC LIMIT 1) x ON true
+WHERE w.workspace_id = $1
+  AND ($2::text IS NULL OR w.name ILIKE '%' || $2::text || '%' ESCAPE '\')
+  AND ($3::text IS NULL OR (lower(w.name), w.id) > ($3::text, $4::uuid))
+ORDER BY lower(w.name), w.id
+LIMIT 51
 `
 
 type ListWorkflowsParams struct {
 	WorkspaceID string
-	AfterID     string
+	Q           pgtype.Text
+	AfterName   pgtype.Text
+	AfterID     pgtype.UUID
 }
 
-func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([]Workflow, error) {
-	rows, err := q.db.Query(ctx, listWorkflows, arg.WorkspaceID, arg.AfterID)
+type ListWorkflowsRow struct {
+	ID                  string
+	Name                string
+	LatestVersion       int32
+	CreatedAt           pgtype.Timestamptz
+	ActiveVersion       int32
+	TriggerKind         string
+	LastExecutionID     string
+	LastExecutionStatus string
+	LastExecutionAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([]ListWorkflowsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkflows,
+		arg.WorkspaceID,
+		arg.Q,
+		arg.AfterName,
+		arg.AfterID,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Workflow
+	var items []ListWorkflowsRow
 	for rows.Next() {
-		var i Workflow
+		var i ListWorkflowsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.WorkspaceID,
 			&i.Name,
 			&i.LatestVersion,
 			&i.CreatedAt,
+			&i.ActiveVersion,
+			&i.TriggerKind,
+			&i.LastExecutionID,
+			&i.LastExecutionStatus,
+			&i.LastExecutionAt,
 		); err != nil {
 			return nil, err
 		}
@@ -753,6 +790,29 @@ func (q *Queries) RecordActionOutcome(ctx context.Context, arg RecordActionOutco
 		arg.Response,
 	)
 	return err
+}
+
+const renameWorkflow = `-- name: RenameWorkflow :one
+UPDATE workflows SET name = $3 WHERE workspace_id = $1 AND id = $2 RETURNING id, workspace_id, name, latest_version, created_at
+`
+
+type RenameWorkflowParams struct {
+	WorkspaceID string
+	ID          string
+	Name        string
+}
+
+func (q *Queries) RenameWorkflow(ctx context.Context, arg RenameWorkflowParams) (Workflow, error) {
+	row := q.db.QueryRow(ctx, renameWorkflow, arg.WorkspaceID, arg.ID, arg.Name)
+	var i Workflow
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.LatestVersion,
+		&i.CreatedAt,
+	)
+	return i, err
 }
 
 const saveWorkflowNodeExecution = `-- name: SaveWorkflowNodeExecution :exec

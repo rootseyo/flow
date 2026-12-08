@@ -5,9 +5,11 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -408,4 +410,112 @@ func TestWorkflowEngine(t *testing.T) {
 		}
 		t.Log(string(out))
 	}
+
+	t.Run("list_search_pagination_and_rename", func(t *testing.T) {
+		var page workflow.WorkflowPage
+		call("GET", "/api/v1/workflows", nil, 200, &page)
+		if len(page.Items) == 0 || page.Items[0].LastExecution == nil || page.Items[0].LastExecution.Status != "succeeded" {
+			t.Fatalf("expected lastExecution on listed workflow, got %+v", page.Items)
+		}
+		target := page.Items[0]
+
+		// Validation errors (empty and >120 chars).
+		call("PATCH", "/api/v1/workflows/"+target.ID, map[string]string{"name": "   "}, 422, nil)
+		call("PATCH", "/api/v1/workflows/"+target.ID, map[string]string{"name": strings.Repeat("a", 121)}, 422, nil)
+
+		// Viewer cannot rename.
+		if err := store.CreateAccount(ctx, "viewer-rename@example.test", password, "ViewerWS", "UTC"); err != nil {
+			t.Fatal(err)
+		}
+		var wsID, viewerID string
+		if err := p.QueryRow(ctx, `SELECT id FROM workspaces WHERE name = 'Engineering'`).Scan(&wsID); err != nil {
+			t.Fatal(err)
+		}
+		if err := p.QueryRow(ctx, `SELECT id FROM users WHERE email = 'viewer-rename@example.test'`).Scan(&viewerID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Exec(ctx, `DELETE FROM workspace_members WHERE user_id = $1`, viewerID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Exec(ctx, `INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'Viewer')`, wsID, viewerID); err != nil {
+			t.Fatal(err)
+		}
+		viewerSession, err := store.Login(ctx, "viewer-rename@example.test", password)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		req, _ := http.NewRequestWithContext(ctx, "PATCH", srv.URL+"/api/v1/workflows/"+target.ID, strings.NewReader(`{"name":"Nope"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: "brightflow_session", Value: viewerSession})
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 403 {
+			t.Fatalf("expected 403 for Viewer rename, got %d", res.StatusCode)
+		}
+
+		// Rename succeeds and writes audit log.
+		var renamed workflow.Workflow
+		call("PATCH", "/api/v1/workflows/"+target.ID, map[string]string{"name": "Morning ping"}, 200, &renamed)
+		if renamed.Name != "Morning ping" {
+			t.Fatalf("unexpected renamed workflow %+v", renamed)
+		}
+		var renameAudits int
+		if err := p.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE action = 'workflow.renamed' AND resource_id = $1`, target.ID).Scan(&renameAudits); err != nil || renameAudits != 1 {
+			t.Fatalf("expected 1 workflow.renamed audit log, got %d (%v)", renameAudits, err)
+		}
+
+		// LIKE wildcards in q are escaped.
+		var searchRes workflow.WorkflowPage
+		call("GET", "/api/v1/workflows?q="+url.QueryEscape("%"), nil, 200, &searchRes)
+		if len(searchRes.Items) != 0 {
+			t.Fatalf("expected 0 matches for literal %%, got %d", len(searchRes.Items))
+		}
+		call("GET", "/api/v1/workflows?q=ping", nil, 200, &searchRes)
+		if len(searchRes.Items) != 1 || searchRes.Items[0].ID != target.ID {
+			t.Fatalf("expected Morning ping match, got %+v", searchRes.Items)
+		}
+
+		// Create 52 more workflows and verify alphabetical pagination without duplicates.
+		for i := range 52 {
+			var created workflow.Workflow
+			call("POST", "/api/v1/workflows", map[string]any{
+				"name":       fmt.Sprintf("Batch %02d", i),
+				"definition": map[string]any{"schemaVersion": 1, "nodes": []any{map[string]any{"id": "start", "type": "core.trigger", "config": map[string]any{}}}, "edges": []any{}},
+			}, 201, &created)
+		}
+		seen := map[string]bool{}
+		var names []string
+		cursor := ""
+		for {
+			path := "/api/v1/workflows"
+			if cursor != "" {
+				path += "?cursor=" + url.QueryEscape(cursor)
+			}
+			var p2 workflow.WorkflowPage
+			call("GET", path, nil, 200, &p2)
+			for _, item := range p2.Items {
+				if seen[item.ID] {
+					t.Fatalf("duplicate workflow id %s across pages", item.ID)
+				}
+				seen[item.ID] = true
+				names = append(names, strings.ToLower(item.Name))
+			}
+			if p2.Next == "" {
+				break
+			}
+			cursor = p2.Next
+		}
+		if len(seen) < 53 {
+			t.Fatalf("expected at least 53 workflows across pages, got %d", len(seen))
+		}
+		for i := 1; i < len(names); i++ {
+			if names[i] < names[i-1] {
+				t.Fatalf("workflows not sorted by lower(name): %q before %q", names[i-1], names[i])
+			}
+		}
+	})
 }

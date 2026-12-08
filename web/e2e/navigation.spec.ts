@@ -67,6 +67,25 @@ test("deep links, browser back/reload, skip link, and template error layout", as
   await discard.click();
   await expect(page).toHaveURL(/\/workflows$/);
 
+  // Item 4: Rename workflow in editor and verify it appears with Off status in the list.
+  await page.getByRole("button", { name: /Deep link test/ }).click();
+  await expect(page).toHaveURL(/\/workflows\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Rename workflow" }).click();
+  const renameInput = page.getByRole("textbox", { name: "Rename workflow" });
+  await renameInput.fill("Renamed deep link");
+  await renameInput.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Renamed deep link" }),
+  ).toBeVisible();
+  await page
+    .locator(".editorTop")
+    .getByRole("button", { name: "Workflows" })
+    .click();
+  await expect(page).toHaveURL(/\/workflows$/);
+  await expect(
+    page.getByRole("button", { name: /Renamed deep link/ }),
+  ).toContainText("Off");
+
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("navigation")).toBeVisible();

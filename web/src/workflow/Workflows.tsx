@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, GitBranch } from "lucide-react";
+import { ArrowLeft, Calendar, GitBranch, Radio } from "lucide-react";
 import type { components } from "../api/schema";
 import { ApiError, request } from "../api/client";
 import i18n from "../locale";
@@ -9,6 +9,16 @@ import { NewWorkflow } from "./NewWorkflow";
 
 type Workflow = components["schemas"]["Workflow"];
 type Page = { items: Workflow[]; next?: string };
+
+function relativeTime(iso: string, lang: string): string {
+  const diffSec = Math.round((Date.parse(iso) - Date.now()) / 1000);
+  const abs = Math.abs(diffSec);
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+  if (abs < 60) return rtf.format(diffSec, "second");
+  if (abs < 3600) return rtf.format(Math.round(diffSec / 60), "minute");
+  if (abs < 86400) return rtf.format(Math.round(diffSec / 3600), "hour");
+  return rtf.format(Math.round(diffSec / 86400), "day");
+}
 
 export function Workflows({
   lang,
@@ -25,14 +35,24 @@ export function Workflows({
   const canCreate = role === "Administrator" || role === "Editor";
   const [list, setList] = useState<Page>({ items: [] });
   const [open, setOpen] = useState<Workflow | null>(null);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
-  async function load(next?: string) {
-    const data = await request<Page>(
-      "workflows" + (next ? "?after=" + encodeURIComponent(next) : ""),
-    );
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(search.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  async function load(cursor?: string, q = query) {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (cursor) params.set("cursor", cursor);
+    const qs = params.toString();
+    const data = await request<Page>("workflows" + (qs ? "?" + qs : ""));
     setList((previous) =>
-      next ? { ...data, items: [...previous.items, ...data.items] } : data,
+      cursor ? { ...data, items: [...previous.items, ...data.items] } : data,
     );
   }
   async function run(job: () => Promise<void>) {
@@ -50,7 +70,7 @@ export function Workflows({
   useEffect(() => {
     if (!id) {
       setOpen(null);
-      void run(() => load());
+      void run(() => load(undefined, query));
       return;
     }
     if (open?.id === id) return;
@@ -60,11 +80,11 @@ export function Workflows({
         setOpen(w);
       } catch (e) {
         setOpen(null);
-        await load();
+        await load(undefined, query);
         throw e;
       }
     });
-  }, [id]);
+  }, [id, query]);
   if (id && !open && busy) {
     return <p className="hint">{t("working")}</p>;
   }
@@ -97,23 +117,79 @@ export function Workflows({
       )}
       <div className="columns">
         <section className="panel">
-          <h2>{t("workflows")}</h2>
+          <div className="workflowListHead">
+            <h2>{t("workflows")}</h2>
+            <span className="hint" aria-live="polite">
+              {t("workflow_count", { count: list.items.length })}
+            </span>
+          </div>
+          <input
+            type="search"
+            className="workflowSearch"
+            aria-label={t("search_workflows")}
+            placeholder={t("search_workflows")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           {list.items.length === 0 && (
-            <p className="hint">{t(busy ? "working" : "empty_workflows")}</p>
+            <p className="hint">
+              {busy
+                ? t("working")
+                : query
+                  ? t("no_workflow_match", { q: query })
+                  : t("empty_workflows")}
+            </p>
           )}
           {list.items.map((w) => (
             <button
               key={w.id}
-              className="connectionRow"
+              className="connectionRow workflowRow"
               disabled={busy}
               onClick={() => {
                 setOpen(w);
                 navigate({ page: "workflows", id: w.id });
               }}
             >
-              <strong>
-                <GitBranch size={14} /> {w.name}
-              </strong>
+              <div className="workflowRowMain">
+                <strong>
+                  <GitBranch size={14} /> {w.name}
+                </strong>
+                <div className="workflowMeta">
+                  <span className={"pill " + (w.active ? "ok" : "muted")}>
+                    {w.active
+                      ? t("workflow_active", {
+                          version: w.activeVersion ?? w.latestVersion,
+                        })
+                      : t("workflow_off")}
+                  </span>
+                  {w.active && w.triggerKind && (
+                    <span className="badge triggerKind">
+                      {w.triggerKind === "schedule" ? (
+                        <Calendar size={12} />
+                      ) : (
+                        <Radio size={12} />
+                      )}{" "}
+                      {t("trigger_kind_" + w.triggerKind)}
+                    </span>
+                  )}
+                  <span className="hint">
+                    {w.lastExecution ? (
+                      <>
+                        <span
+                          className={"statusDot " + w.lastExecution.status}
+                          aria-hidden="true"
+                        />{" "}
+                        {t("last_run", {
+                          status: t("status_" + w.lastExecution.status),
+                          time: relativeTime(w.lastExecution.createdAt, lang),
+                        })}
+                      </>
+                    ) : (
+                      t("never_run")
+                    )}
+                  </span>
+                </div>
+              </div>
               <span>{t("version_label", { version: w.latestVersion })}</span>
             </button>
           ))}
@@ -121,7 +197,7 @@ export function Workflows({
             <button
               className="secondary"
               disabled={busy}
-              onClick={() => void run(() => load(list.next))}
+              onClick={() => void run(() => load(list.next, query))}
             >
               {t("load_more")}
             </button>

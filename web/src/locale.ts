@@ -983,6 +983,17 @@ const en = {
   recent_failures: "Recent failures",
   recent_failures_empty: "No failed runs in the last 7 days.",
   see_all: "See all",
+  workflow_active: "Active · v{{version}}",
+  workflow_off: "Off",
+  trigger_kind_schedule: "Schedule",
+  trigger_kind_polling: "Jira events",
+  last_run: "{{status}} · {{time}}",
+  never_run: "Never run",
+  search_workflows: "Search workflows",
+  no_workflow_match: "No workflows match “{{q}}”.",
+  rename_workflow: "Rename workflow",
+  workflow_renamed: "Renamed.",
+  workflow_count: "{{count}} workflows",
 };
 const ko: typeof en = {
   agents: "에이전트",
@@ -1959,6 +1970,17 @@ const ko: typeof en = {
   recent_failures: "최근 실패",
   recent_failures_empty: "최근 7일 동안 실패한 실행이 없습니다.",
   see_all: "모두 보기",
+  workflow_active: "활성 · v{{version}}",
+  workflow_off: "꺼짐",
+  trigger_kind_schedule: "일정",
+  trigger_kind_polling: "Jira 이벤트",
+  last_run: "{{status}} · {{time}}",
+  never_run: "실행 기록 없음",
+  search_workflows: "워크플로 검색",
+  no_workflow_match: "“{{q}}”와 일치하는 워크플로가 없습니다.",
+  rename_workflow: "워크플로 이름 바꾸기",
+  workflow_renamed: "이름을 바꿨습니다.",
+  workflow_count: "워크플로 {{count}}개",
 };
 export function storedLanguage(): "en" | "ko" | null {
   try {

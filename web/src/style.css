@@ -1683,6 +1683,65 @@ dialog.confirmDialog p {
   gap: 8px;
   margin-top: 10px;
 }
+.workflowListHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.workflowSearch {
+  width: 100%;
+  margin: 8px 0 12px;
+}
+.workflowRow {
+  align-items: flex-start;
+}
+.workflowRowMain {
+  display: grid;
+  gap: 6px;
+}
+.workflowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pill.muted {
+  color: var(--muted);
+  background: var(--tint);
+}
+.triggerKind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.statusDot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.statusDot.succeeded {
+  background: #178a5d;
+}
+.statusDot.failed {
+  background: #c2413b;
+}
+.statusDot.running,
+.statusDot.queued {
+  background: #c77b0a;
+}
+.editorTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.renameBox input {
+  font-size: 20px;
+  font-weight: 700;
+  padding: 4px 8px;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

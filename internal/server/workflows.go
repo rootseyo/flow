@@ -97,6 +97,7 @@ func (a *api) registerWorkflows(r chi.Router, service *workflow.Service) {
 		r.Route("/api/v1/workflows/{id}", func(r chi.Router) {
 			r.Use(validUUID("id", "workflow_not_found"))
 			r.Get("/", h.detail)
+			r.Patch("/", requireRole(publishers, h.rename))
 			r.Get("/draft", h.draft)
 			r.Put("/draft", requireRole(publishers, h.saveDraft))
 			r.Get("/executions", h.executions)
@@ -125,15 +126,25 @@ func (h workflowRoutes) validate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h workflowRoutes) list(w http.ResponseWriter, r *http.Request) {
-	after := r.URL.Query().Get("after")
-	if after == "" {
-		after = "00000000-0000-0000-0000-000000000000"
-	}
-	if !uuidPattern.MatchString(after) {
+	q := r.URL.Query().Get("q")
+	cursor := r.URL.Query().Get("cursor")
+	data, err := h.service.List(r.Context(), actor(r).WorkspaceID, q, cursor)
+	var validation workflow.ValidationError
+	if errors.As(err, &validation) && string(validation) == "invalid_cursor" {
 		problem(w, 422, "invalid_cursor")
 		return
 	}
-	data, err := h.service.List(r.Context(), actor(r).WorkspaceID, after)
+	replyWorkflow(w, r, 200, data, err, "workflow_not_found")
+}
+
+func (h workflowRoutes) rename(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if !readJSON(w, r, &body, maxWorkflowBody) {
+		return
+	}
+	data, err := h.service.Rename(r.Context(), actor(r), chi.URLParam(r, "id"), body.Name)
 	replyWorkflow(w, r, 200, data, err, "workflow_not_found")
 }
 

@@ -308,10 +308,12 @@ paths:
       operationId: listWorkflows
       security: [{session: []}]
       parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 120}}
+        - {name: cursor, in: query, schema: {type: string}}
         - {name: after, in: query, schema: {type: string, format: uuid}}
       responses:
         '200':
-          description: Up to 50 workflows ordered by ID
+          description: Up to 50 workflows ordered by name
           content:
             application/json:
               schema:
@@ -319,7 +321,7 @@ paths:
                 required: [items]
                 properties:
                   items: {type: array, items: {$ref: '#/components/schemas/Workflow'}}
-                  next: {type: string, format: uuid}
+                  next: {type: string}
     post:
       operationId: createWorkflow
       description: Creates the workflow and publishes version 1. Requires the Administrator or Editor role.
@@ -354,6 +356,27 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Workflow'}
         '404': {description: Workflow not found in this workspace}
+    patch:
+      operationId: renameWorkflow
+      description: Renames a workflow. Requires the Administrator or Editor role.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 120}
+      responses:
+        '200':
+          description: Workflow renamed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workflow'}
+        '404': {description: Workflow not found in this workspace}
+        '422': {$ref: '#/components/responses/InvalidWorkflow'}
   /api/v1/workflows/{id}/draft:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     get:
@@ -1543,6 +1566,16 @@ components:
         name: {type: string}
         latestVersion: {type: integer}
         createdAt: {type: string, format: date-time}
+        active: {type: boolean, description: The workflow has an active trigger}
+        activeVersion: {type: integer, description: Version the active trigger runs}
+        triggerKind: {type: string, enum: [schedule, polling], description: Present when active}
+        lastExecution:
+          type: object
+          required: [id, status, createdAt]
+          properties:
+            id: {type: string, format: uuid}
+            status: {type: string, enum: [queued, running, succeeded, failed]}
+            createdAt: {type: string, format: date-time}
     WorkflowLayout:
       type: object
       description: Editor node positions, stored separately from the executable definition

@@ -3,8 +3,25 @@ INSERT INTO workflows (workspace_id, name)
 VALUES ($1, $2) RETURNING *;
 
 -- name: ListWorkflows :many
-SELECT * FROM workflows WHERE workspace_id = $1
-AND id > sqlc.arg(after_id)::uuid ORDER BY id LIMIT 51;
+SELECT w.id, w.name, w.latest_version, w.created_at,
+    coalesce(s.version, p.version, 0)::int AS active_version,
+    CASE WHEN s.workflow_id IS NOT NULL THEN 'schedule' WHEN p.workflow_id IS NOT NULL THEN 'polling' ELSE '' END::text AS trigger_kind,
+    coalesce(x.id::text, '')::text AS last_execution_id, coalesce(x.status, '')::text AS last_execution_status, x.created_at AS last_execution_at
+FROM workflows w
+LEFT JOIN schedule_subscriptions s ON s.workspace_id = w.workspace_id AND s.workflow_id = w.id
+LEFT JOIN polling_subscriptions p ON p.workspace_id = w.workspace_id AND p.workflow_id = w.id
+LEFT JOIN LATERAL (
+    SELECT e.id, e.status, e.created_at FROM workflow_executions e
+    WHERE e.workspace_id = w.workspace_id AND e.workflow_id = w.id
+    ORDER BY e.created_at DESC, e.id DESC LIMIT 1) x ON true
+WHERE w.workspace_id = $1
+  AND (sqlc.narg(q)::text IS NULL OR w.name ILIKE '%' || sqlc.narg(q)::text || '%' ESCAPE '\')
+  AND (sqlc.narg(after_name)::text IS NULL OR (lower(w.name), w.id) > (sqlc.narg(after_name)::text, sqlc.narg(after_id)::uuid))
+ORDER BY lower(w.name), w.id
+LIMIT 51;
+
+-- name: RenameWorkflow :one
+UPDATE workflows SET name = $3 WHERE workspace_id = $1 AND id = $2 RETURNING *;
 
 -- name: GetWorkflow :one
 SELECT * FROM workflows WHERE workspace_id = $1 AND id = $2;

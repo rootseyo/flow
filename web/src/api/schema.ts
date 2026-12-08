@@ -327,7 +327,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** @description Renames a workflow. Requires the Administrator or Editor role. */
+        patch: operations["renameWorkflow"];
         trace?: never;
     };
     "/api/v1/workflows/{id}/draft": {
@@ -1419,6 +1420,23 @@ export interface components {
             latestVersion: number;
             /** Format: date-time */
             createdAt: string;
+            /** @description The workflow has an active trigger */
+            active?: boolean;
+            /** @description Version the active trigger runs */
+            activeVersion?: number;
+            /**
+             * @description Present when active
+             * @enum {string}
+             */
+            triggerKind?: "schedule" | "polling";
+            lastExecution?: {
+                /** Format: uuid */
+                id: string;
+                /** @enum {string} */
+                status: "queued" | "running" | "succeeded" | "failed";
+                /** Format: date-time */
+                createdAt: string;
+            };
         };
         /** @description Editor node positions, stored separately from the executable definition */
         WorkflowLayout: {
@@ -2377,6 +2395,8 @@ export interface operations {
     listWorkflows: {
         parameters: {
             query?: {
+                q?: string;
+                cursor?: string;
                 after?: string;
             };
             header?: never;
@@ -2385,7 +2405,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 50 workflows ordered by ID */
+            /** @description Up to 50 workflows ordered by name */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2393,7 +2413,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         items: components["schemas"]["Workflow"][];
-                        /** Format: uuid */
                         next?: string;
                     };
                 };
@@ -2456,6 +2475,42 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    renameWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Workflow renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            /** @description Workflow not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: components["responses"]["InvalidWorkflow"];
         };
     };
     getWorkflowDraft: {

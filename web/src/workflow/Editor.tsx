@@ -27,6 +27,7 @@ import "@xyflow/react/dist/style.css";
 import {
   ArrowLeft,
   CheckCircle2,
+  Pencil,
   Play,
   Plus,
   Save,
@@ -155,6 +156,11 @@ export function Editor({
   const [nodes, setNodes] = useState<StepNode[]>([]);
   const [edges, setEdges] = useState<Edge[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [workflowName, setWorkflowName] = useState(workflow.name);
+  const [editingName, setEditingName] = useState(false);
+  const [nameInput, setNameInput] = useState(workflow.name);
+  const [renaming, setRenaming] = useState(false);
+  const [renameError, setRenameError] = useState("");
   const [latest, setLatest] = useState(workflow.latestVersion);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -172,8 +178,8 @@ export function Editor({
   const base = "workflows/" + workflow.id;
 
   useEffect(() => {
-    document.title = `${workflow.name} · BrightFlow`;
-  }, [workflow.name]);
+    document.title = `${workflowName} · BrightFlow`;
+  }, [workflowName]);
 
   useEffect(() => {
     if (!dirty) {
@@ -479,6 +485,36 @@ export function Editor({
     void run(async () => watch(await request<Execution>("executions/" + id)));
   }
 
+  async function commitRename() {
+    if (renaming) return;
+    const trimmed = nameInput.trim();
+    if (!trimmed || trimmed.length > 120) {
+      setRenameError("invalid_workflow");
+      return;
+    }
+    if (trimmed === workflowName) {
+      setEditingName(false);
+      setRenameError("");
+      return;
+    }
+    setRenaming(true);
+    setRenameError("");
+    try {
+      const updated = await request<Workflow>(base, "PATCH", {
+        name: trimmed,
+      });
+      setWorkflowName(updated.name);
+      setNameInput(updated.name);
+      setEditingName(false);
+      setMessage("workflow_renamed");
+    } catch (e) {
+      const code = e instanceof ApiError ? e.message : "failed";
+      setRenameError(i18n.exists(code) ? code : "failed");
+    } finally {
+      setRenaming(false);
+    }
+  }
+
   const statuses = useMemo(
     () => new Map(current?.nodes.map((n) => [n.nodeId, n.status]) ?? []),
     [current],
@@ -522,7 +558,53 @@ export function Editor({
           </button>
         )}
         <div className="editorTitle">
-          <h1>{workflow.name}</h1>
+          {editingName ? (
+            <div className="renameBox">
+              <input
+                type="text"
+                aria-label={t("rename_workflow")}
+                value={nameInput}
+                maxLength={120}
+                disabled={renaming}
+                autoFocus
+                onChange={(e) => setNameInput(e.target.value)}
+                onBlur={() => void commitRename()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void commitRename();
+                  } else if (e.key === "Escape") {
+                    setEditingName(false);
+                    setNameInput(workflowName);
+                    setRenameError("");
+                  }
+                }}
+              />
+              {renameError && (
+                <p role="alert" className="error">
+                  {t(renameError)}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="editorTitleRow">
+              <h1>{workflowName}</h1>
+              {canEdit && (
+                <button
+                  type="button"
+                  className="icon"
+                  aria-label={t("rename_workflow")}
+                  onClick={() => {
+                    setNameInput(workflowName);
+                    setRenameError("");
+                    setEditingName(true);
+                  }}
+                >
+                  <Pencil size={15} />
+                </button>
+              )}
+            </div>
+          )}
           <span className="hint" role="note">
             {dirty
               ? t("unsaved")
