@@ -5,6 +5,7 @@ import { ApiError, request } from "./api/client";
 import { ExecutionDetail } from "./workflow/ExecutionDetail";
 import type { Execution } from "./workflow/model";
 import i18n from "./locale";
+import { navigate } from "./route";
 
 type Summary = components["schemas"]["ExecutionSummary"];
 type Page = { items: Summary[]; next?: string };
@@ -22,7 +23,15 @@ function duration(e: Summary) {
 }
 
 /** Workspace-wide execution history with per-step detail. */
-export function Executions({ lang, back }: { lang: string; back: () => void }) {
+export function Executions({
+  lang,
+  back,
+  id,
+}: {
+  lang: string;
+  back: () => void;
+  id?: string;
+}) {
   const t = i18n.getFixedT(lang);
   const [items, setItems] = useState<Summary[]>([]);
   const [next, setNext] = useState<string | undefined>();
@@ -85,6 +94,11 @@ export function Executions({ lang, back }: { lang: string; back: () => void }) {
     }, 10000);
     return () => window.clearInterval(timer);
   }, [status, workflow]);
+  useEffect(() => {
+    if (id && current?.id !== id) {
+      void run(() => open(id));
+    }
+  }, [id]);
   useEffect(() => {
     // Follow the selected run until it finishes.
     if (
@@ -181,13 +195,20 @@ export function Executions({ lang, back }: { lang: string; back: () => void }) {
                       className={
                         "selectable" + (current?.id === e.id ? " selected" : "")
                       }
-                      onClick={() => void run(() => open(e.id))}
+                      onClick={() => {
+                        navigate({ page: "executions", id: e.id }, { replace: true });
+                        void run(() => open(e.id));
+                      }}
                     >
                       <td>
                         <button
                           className="link"
                           onClick={(event) => {
                             event.stopPropagation();
+                            navigate(
+                              { page: "executions", id: e.id },
+                              { replace: true },
+                            );
                             void run(() => open(e.id));
                           }}
                         >

@@ -1,0 +1,73 @@
+import { expect, test } from "@playwright/test";
+
+test("deep links, browser back/reload, skip link, and template error layout", async ({
+  page,
+}) => {
+  const password = process.env.BRIGHTFLOW_TEST_ADMIN_PASSWORD;
+  test.skip(!password, "Run with the PostgreSQL workflow fixture");
+
+  await page.goto("/");
+  await page.getByLabel("Email address").fill("admin@example.test");
+  await page.getByLabel("Password", { exact: true }).fill(password!);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("navigation")).toBeVisible();
+
+  // Item 7: Skip link focuses main content on Enter.
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to main content" });
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.id))
+    .toBe("main-content");
+
+  // Navigate to Workflows.
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Workflows" })
+    .click();
+  await expect(page).toHaveURL(/\/workflows$/);
+
+  // Item 8: Schedule template without a connection does not overlap label and error.
+  await page.getByRole("radio", { name: "Schedule" }).click();
+  await page
+    .getByRole("radio", { name: /Daily unassigned issues email/ })
+    .click();
+  const fieldLabel = page.locator("label", { hasText: "Jira connection" });
+  const errorBox = await fieldLabel.locator("small.error").boundingBox();
+  const labelBox = await fieldLabel.boundingBox();
+  expect(errorBox).not.toBeNull();
+  expect(labelBox).not.toBeNull();
+  // The error box sits below the label text rather than overlapping the top of the label.
+  expect(errorBox!.y).toBeGreaterThan(labelBox!.y + 12);
+
+  // Item 1: Creating a workflow updates the URL, survives reload, and supports goBack.
+  await page.getByRole("radio", { name: "Manual run" }).click();
+  await page.getByRole("radio", { name: /^Blank workflow/ }).click();
+  await page.getByLabel("Workflow name").fill("Deep link test");
+  await page.getByRole("button", { name: "Create workflow" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Deep link test" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/workflows\/[0-9a-f-]{36}$/);
+
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Deep link test" }),
+  ).toBeVisible();
+
+  // Adding a step makes the editor dirty; goBack triggers Discard changes without leaving.
+  await page
+    .locator(".react-flow__node", { hasText: "start" })
+    .click();
+  await page.getByRole("button", { name: "Transform" }).click();
+  await page.goBack();
+  const discard = page.getByRole("button", { name: "Discard changes" });
+  await expect(discard).toBeVisible();
+  await discard.click();
+  await expect(page).toHaveURL(/\/workflows$/);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("navigation")).toBeVisible();
+});

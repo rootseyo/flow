@@ -147,6 +147,24 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	a.registerSystem(r, system.New(store.DB, events != nil && events.PollingEnabled()))
 	files := http.FileServerFS(assets)
 	r.Get("/", files.ServeHTTP)
+	spa := func(w http.ResponseWriter, r *http.Request) {
+		f, err := assets.Open("index.html")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer f.Close()
+		rs, ok := f.(io.ReadSeeker)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		http.ServeContent(w, r, "index.html", time.Time{}, rs)
+	}
+	for _, p := range []string{"/workflows", "/workflows/{id}", "/executions", "/executions/{id}", "/events", "/agents", "/system", "/members", "/connections", "/account"} {
+		r.Get(p, spa)
+	}
 	r.Get("/assets/*", files.ServeHTTP)
 	for _, file := range []string{"/legal.css", "/favicon.ico", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/manifest.webmanifest"} {
 		r.Get(file, files.ServeHTTP)

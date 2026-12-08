@@ -5,6 +5,7 @@ import { agentName, installCommand, validInstallDir } from "./Agents";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, "", "/");
 });
 test("signed-out visitors see sign-in with sign-up options, in Korean too", async () => {
   vi.stubGlobal(
@@ -447,4 +448,31 @@ test("members remove uses ConfirmDialog and only deletes on confirm", async () =
   const confirmBtn = dialog.querySelector("button.destructive") as HTMLButtonElement;
   fireEvent.click(confirmBtn);
   await vi.waitFor(() => expect(deletes).toHaveLength(1));
+});
+
+test("deep link URL opens Executions and sidebar click updates location.pathname", async () => {
+  window.history.pushState(null, "", "/executions");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("auth/me")) {
+        return Response.json({
+          userId: "u1",
+          role: "Administrator",
+          workspace: "Demo",
+          workspaceId: "demo",
+        });
+      }
+      return Response.json({ items: [] });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), {
+    target: { value: "en" },
+  });
+  await screen.findByRole("heading", { name: "Executions" });
+  expect(document.title).toContain("Executions");
+  fireEvent.click(screen.getAllByRole("button", { name: /^Overview$/ })[0]);
+  await screen.findByRole("heading", { name: "Demo" });
+  expect(window.location.pathname).toBe("/");
 });

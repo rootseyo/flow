@@ -3,6 +3,7 @@ import { ArrowLeft, GitBranch } from "lucide-react";
 import type { components } from "../api/schema";
 import { ApiError, request } from "../api/client";
 import i18n from "../locale";
+import { navigate } from "../route";
 import { Editor } from "./Editor";
 import { NewWorkflow } from "./NewWorkflow";
 
@@ -13,10 +14,12 @@ export function Workflows({
   lang,
   role,
   back,
+  id,
 }: {
   lang: string;
   role: string;
   back: () => void;
+  id?: string;
 }) {
   const t = i18n.getFixedT(lang);
   const canCreate = role === "Administrator" || role === "Editor";
@@ -45,8 +48,26 @@ export function Workflows({
     }
   }
   useEffect(() => {
-    if (!open) void run(() => load());
-  }, [open]);
+    if (!id) {
+      setOpen(null);
+      void run(() => load());
+      return;
+    }
+    if (open?.id === id) return;
+    void run(async () => {
+      try {
+        const w = await request<Workflow>("workflows/" + encodeURIComponent(id));
+        setOpen(w);
+      } catch (e) {
+        setOpen(null);
+        await load();
+        throw e;
+      }
+    });
+  }, [id]);
+  if (id && !open && busy) {
+    return <p className="hint">{t("working")}</p>;
+  }
   if (open) {
     return (
       <Editor
@@ -54,7 +75,10 @@ export function Workflows({
         workflow={open}
         role={role}
         lang={lang}
-        back={() => setOpen(null)}
+        back={() => {
+          setOpen(null);
+          navigate({ page: "workflows" });
+        }}
       />
     );
   }
@@ -82,7 +106,10 @@ export function Workflows({
               key={w.id}
               className="connectionRow"
               disabled={busy}
-              onClick={() => setOpen(w)}
+              onClick={() => {
+                setOpen(w);
+                navigate({ page: "workflows", id: w.id });
+              }}
             >
               <strong>
                 <GitBranch size={14} /> {w.name}
@@ -105,7 +132,10 @@ export function Workflows({
             lang={lang}
             busy={busy}
             run={(job) => void run(job)}
-            created={setOpen}
+            created={(w) => {
+              setOpen(w);
+              navigate({ page: "workflows", id: w.id });
+            }}
           />
         )}
       </div>

@@ -396,7 +396,7 @@ func TestWorkflowEngine(t *testing.T) {
 	if *browser {
 		browserCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(browserCtx, "npm", "run", "test:e2e", "--", "workflows.spec.ts")
+		cmd := exec.CommandContext(browserCtx, "npm", "run", "test:e2e", "--", "workflows.spec.ts", "navigation.spec.ts")
 		cmd.Dir = "../web"
 		cmd.Env = append(os.Environ(), "BRIGHTFLOW_TEST_URL="+srv.URL, "BRIGHTFLOW_TEST_ADMIN_PASSWORD="+password)
 		if *browserChannel != "" {

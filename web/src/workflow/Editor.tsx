@@ -38,6 +38,7 @@ import type { TFunction } from "i18next";
 import type { components } from "../api/schema";
 import { ApiError, request } from "../api/client";
 import i18n from "../locale";
+import { setNavigationGuard } from "../route";
 import {
   ID_PATTERN,
   isTrigger,
@@ -169,6 +170,29 @@ export function Editor({
   const [options, setOptions] = useState<Record<string, Option[]>>({});
   const flow = useRef<ReactFlowInstance<StepNode> | null>(null);
   const base = "workflows/" + workflow.id;
+
+  useEffect(() => {
+    document.title = `${workflow.name} · BrightFlow`;
+  }, [workflow.name]);
+
+  useEffect(() => {
+    if (!dirty) {
+      setNavigationGuard(null);
+      return;
+    }
+    setNavigationGuard(() => {
+      setLeave(true);
+      return false;
+    });
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      setNavigationGuard(null);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, [dirty]);
 
   async function run(job: () => Promise<void>) {
     setBusy(true);
@@ -478,7 +502,13 @@ export function Editor({
     <EditorContext.Provider value={context}>
       <div className="editorTop">
         {leave ? (
-          <button className="secondary" onClick={back}>
+          <button
+            className="secondary"
+            onClick={() => {
+              setNavigationGuard(null);
+              back();
+            }}
+          >
             <X size={15} />
             {t("discard_changes")}
           </button>

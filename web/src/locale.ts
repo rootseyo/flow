@@ -942,6 +942,7 @@ const en = {
   confirm_leave_title: "Leave workspace?",
   agent_signer_remove_title: "Remove passkey?",
   agent_revoke_title: "Revoke agent?",
+  page_not_found: "That page does not exist. Showing the overview.",
 };
 const ko: typeof en = {
   agents: "에이전트",
@@ -1877,6 +1878,7 @@ const ko: typeof en = {
   confirm_leave_title: "워크스페이스에서 나갈까요?",
   agent_signer_remove_title: "패스키를 제거할까요?",
   agent_revoke_title: "에이전트를 폐기할까요?",
+  page_not_found: "없는 페이지입니다. 개요를 보여 드립니다.",
 };
 export function storedLanguage(): "en" | "ko" | null {
   try {

@@ -29,6 +29,13 @@ import { Members } from "./Members";
 import { System } from "./System";
 import { api, ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
+import {
+  isKnownRoute,
+  navigate,
+  setNavigationGuard,
+  useRoute,
+  type Route,
+} from "./route";
 
 type Membership = components["schemas"]["WorkspaceMembership"];
 
@@ -68,8 +75,11 @@ const sections: Partial<Record<Page, string>> = {
   consent: "policies_update_title",
 };
 
+type Gate = "loading" | "auth" | "consent" | "invite" | "error" | "ready";
+
 export function App() {
-  const [page, setPage] = useState<Page>("loading");
+  const [gate, setGate] = useState<Gate>("loading");
+  const route = useRoute();
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [workspaces, setWorkspaces] = useState<Membership[]>([]);
   const [invitation, setInvitation] = useState(
@@ -110,7 +120,7 @@ export function App() {
       // Changed policies must be accepted before anything else works; the
       // invitation and return parameters wait until then.
       if (me.policiesPending) {
-        setPage("consent");
+        setGate("consent");
         return;
       }
       request<{ items: Membership[] }>("account/workspaces")
@@ -119,7 +129,9 @@ export function App() {
       // The email confirmation link signs in and lands here with ?verified=1.
       if (params.get("verified")) {
         setNotice("email_verified");
-        window.history.replaceState(null, "", "/");
+        navigate({ page: "home" }, { replace: true });
+        setGate("ready");
+        return;
       }
       // Linking Google and the email change link return with ?account= or ?account_error=.
       const result = params.get("account");
@@ -129,8 +141,8 @@ export function App() {
           notice: result ?? undefined,
           error: refused ?? undefined,
         });
-        window.history.replaceState(null, "", "/");
-        setPage("account");
+        navigate({ page: "account" }, { replace: true });
+        setGate("ready");
         return;
       }
       // A connection authorization returns with ?connection= or ?connection_error=.
@@ -144,14 +156,14 @@ export function App() {
               : undefined,
           error: failure ?? undefined,
         });
-        window.history.replaceState(null, "", "/");
-        setPage("connections");
+        navigate({ page: "connections" }, { replace: true });
+        setGate("ready");
         return;
       }
-      setPage(sessionStorage.getItem(invitationKey) ? "invite" : "home");
+      setGate(sessionStorage.getItem(invitationKey) ? "invite" : "ready");
     } catch (e) {
       setIdentity(null);
-      setPage(
+      setGate(
         e instanceof ApiError && e.message === "sign_in_required"
           ? "auth"
           : "error",
@@ -163,19 +175,49 @@ export function App() {
   }, []);
   async function logout() {
     try {
+      setNavigationGuard(null);
       await api("auth/logout", {});
       setIdentity(null);
-      setPage("auth");
+      setGate("auth");
     } catch {
       setError("failed");
     }
   }
+  const page: Page =
+    gate === "ready"
+      ? route.page
+      : gate === "consent" && route.page === "account"
+        ? "account"
+        : gate;
+  useEffect(() => {
+    if (gate !== "ready") return;
+    if (!isKnownRoute(window.location.pathname)) {
+      setNotice("page_not_found");
+      navigate({ page: "home" }, { replace: true });
+      return;
+    }
+    if (
+      identity &&
+      route.page === "connections" &&
+      identity.role !== "Administrator"
+    ) {
+      navigate({ page: "home" }, { replace: true });
+    }
+  }, [gate, identity, route]);
+  useEffect(() => {
+    const key = sections[page];
+    document.title = key ? `${t(key)} · BrightFlow` : "BrightFlow";
+  }, [page, t]);
   const signedIn =
     identity &&
     !identity.policiesPending &&
     page !== "auth" &&
     page !== "loading";
-  const nav = [
+  const nav: readonly {
+    page: Route["page"];
+    name: string;
+    icon: typeof LayoutGrid;
+  }[] = [
     { page: "home", name: "overview", icon: LayoutGrid },
     { page: "workflows", name: "workflows", icon: GitBranch },
     { page: "executions", name: "execution_history", icon: History },
@@ -184,11 +226,11 @@ export function App() {
     { page: "system", name: "system_health", icon: Activity },
     { page: "members", name: "members", icon: Users },
     ...(identity?.role === "Administrator"
-      ? [{ page: "connections", name: "connections", icon: Plug }]
+      ? [{ page: "connections" as const, name: "connections", icon: Plug }]
       : []),
     { page: "account", name: "account_settings", icon: UserRound },
-  ] as const;
-  const home = () => setPage("home");
+  ];
+  const home = () => navigate({ page: "home" });
   // The account page shows what a returning link reported only once.
   useEffect(() => {
     if (page !== "account") setAccountReturn(undefined);
@@ -233,7 +275,7 @@ export function App() {
                   key={item.page}
                   className={"railItem " + (page === item.page ? "active" : "")}
                   aria-current={page === item.page ? "page" : undefined}
-                  onClick={() => setPage(item.page as Page)}
+                  onClick={() => navigate({ page: item.page })}
                 >
                   <span className="railIcon">
                     <item.icon size={17} />
@@ -311,7 +353,7 @@ export function App() {
               lang={lang}
               onAccepted={open}
               onSignOut={() => void logout()}
-              onManageAccount={() => setPage("account")}
+              onManageAccount={() => navigate({ page: "account" })}
             />
           ) : page === "invite" && invitation ? (
             <Invitation
@@ -332,13 +374,17 @@ export function App() {
               back={home}
               onChanged={() => {
                 setIdentity(null);
-                setPage("auth");
+                setGate("auth");
               }}
             />
           ) : page === "connections" && identity.role === "Administrator" ? (
             <Connections lang={lang} back={home} returned={returned} />
           ) : page === "executions" ? (
-            <Executions lang={lang} back={home} />
+            <Executions
+              lang={lang}
+              back={home}
+              id={route.page === "executions" ? route.id : undefined}
+            />
           ) : page === "agents" ? (
             <Agents key={identity.workspaceId} lang={lang} identity={identity} back={home} />
           ) : page === "system" ? (
@@ -348,16 +394,21 @@ export function App() {
           ) : page === "account" ? (
             <Account
               lang={lang}
-              back={identity.policiesPending ? () => setPage("consent") : home}
+              back={home}
               returned={accountReturn}
               onDeleted={() => {
                 setIdentity(null);
-                setPage("auth");
+                setGate("auth");
               }}
             />
           ) : page === "workflows" ? (
             <Suspense fallback={<p className="hint">{t("loading")}</p>}>
-              <Workflows lang={lang} role={identity.role} back={home} />
+              <Workflows
+                lang={lang}
+                role={identity.role}
+                back={home}
+                id={route.page === "workflows" ? route.id : undefined}
+              />
             </Suspense>
           ) : (
             <>
@@ -394,14 +445,14 @@ export function App() {
                 <div className="connectionActions">
                   <button
                     className="secondary"
-                    onClick={() => setPage("workflows")}
+                    onClick={() => navigate({ page: "workflows" })}
                   >
                     <GitBranch size={15} />
                     {t("workflows")}
                   </button>
                   <button
                     className="secondary"
-                    onClick={() => setPage("events")}
+                    onClick={() => navigate({ page: "events" })}
                   >
                     <Radio size={15} />
                     {t("event_sources")}
@@ -409,7 +460,7 @@ export function App() {
                   {identity.role === "Administrator" && (
                     <button
                       className="secondary"
-                      onClick={() => setPage("connections")}
+                      onClick={() => navigate({ page: "connections" })}
                     >
                       <Plug size={15} />
                       {t("connections")}
