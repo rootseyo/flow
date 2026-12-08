@@ -1,5 +1,10 @@
 import { expect, test } from "vitest";
-import { instantiate, templatesFor, type Template } from "./NewWorkflow";
+import {
+  instantiate,
+  startsFor,
+  templatesFor,
+  type Template,
+} from "./NewWorkflow";
 
 const tpl = (
   id: string,
@@ -51,4 +56,32 @@ test("a starting point offers templates that use its app, its own trigger first"
   ]);
   expect(templatesFor("gmail", all).map((t) => t.id)).toEqual(["digest"]);
   expect(templatesFor("manual", all).map((t) => t.id)).toEqual(["page"]);
+});
+
+test("Jira Data Center is a starting point only with an existing Data Center connection", () => {
+  const ids = (c: Parameters<typeof startsFor>[0]) =>
+    startsFor(c).map((s) => s.id);
+  expect(ids([])).not.toContain("jira_dc");
+  expect(
+    ids([
+      {
+        id: "a",
+        name: "Cloud",
+        connector: "jira",
+        authType: "oauth_client_credentials",
+        status: "CONNECTED",
+      },
+    ]),
+  ).not.toContain("jira_dc");
+  expect(
+    ids([
+      {
+        id: "b",
+        name: "DC",
+        connector: "jira",
+        authType: "oauth_authorization_code",
+        status: "CONNECTED",
+      },
+    ]),
+  ).toContain("jira_dc");
 });

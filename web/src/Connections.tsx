@@ -18,6 +18,25 @@ const kinds: readonly Kind[] = [
   "gmail",
   "http",
 ];
+type Catalogue = {
+  items: {
+    type: string;
+    available?: boolean;
+    authMethods?: { type: string }[];
+  }[];
+};
+/**
+ * Kinds a new connection can be. BrightFlow connects to Atlassian Cloud only:
+ * Jira Data Center is offered only when the server lists its auth method
+ * (BRIGHTFLOW_JIRA_DATA_CENTER=allow). Existing Data Center connections stay usable.
+ */
+export function creatableKinds(catalogue: Catalogue): Kind[] {
+  const jira = catalogue.items.find((c) => c.type === "jira");
+  const dataCenter = (jira?.authMethods ?? []).some(
+    (m) => m.type === "oauth_authorization_code",
+  );
+  return kinds.filter((k) => k !== "jira_dc" || dataCenter);
+}
 export const callbackPath = "/api/connections/oauth/callback";
 function kindOf(connection: { connector: string; authType: string }): Kind {
   if (connection.connector === "confluence") return "confluence";
@@ -87,6 +106,9 @@ export function Connections({
   const [remove, setRemove] = useState(false);
   const [disabled, setDisabled] = useState(false);
   const [gmailAvailable, setGmailAvailable] = useState(false);
+  const [offered, setOffered] = useState<Kind[]>(
+    kinds.filter((k) => k !== "jira_dc"),
+  );
   const kind = input
     ? kindOf({ connector: input.connector ?? "jira", authType: input.authType })
     : "jira_cloud";
@@ -115,9 +137,8 @@ export function Connections({
   useEffect(() => {
     void run(async () => {
       await load();
-      const connectors = await request<{
-        items: { type: string; available?: boolean }[];
-      }>("connectors");
+      const connectors = await request<Catalogue>("connectors");
+      setOffered(creatableKinds(connectors));
       setGmailAvailable(
         connectors.items.some((c) => c.type === "gmail" && c.available),
       );
@@ -334,7 +355,7 @@ export function Connections({
                   role="radiogroup"
                   aria-label={t("connection_kind")}
                 >
-                  {kinds.map((k) => (
+                  {offered.map((k) => (
                     <button
                       key={k}
                       type="button"

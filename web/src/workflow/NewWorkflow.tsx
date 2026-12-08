@@ -29,7 +29,11 @@ type ConnectionOption = {
   authType: string;
   status: string;
 };
-/** Where a workflow starts. Jira Cloud and Data Center share the Jira nodes. */
+/**
+ * Where a workflow starts. Jira Cloud and Data Center share the Jira nodes.
+ * BrightFlow connects to Atlassian Cloud only, so Data Center is offered only
+ * to workspaces that already have a Data Center connection.
+ */
 export type Start =
   "jira_cloud" | "jira_dc" | "confluence" | "gmail" | "schedule" | "manual";
 const starts: { id: Start; icon: typeof Plus }[] = [
@@ -41,6 +45,14 @@ const starts: { id: Start; icon: typeof Plus }[] = [
   { id: "manual", icon: Hand },
 ];
 const BLANK = "blank";
+
+/** Starting points offered; Data Center only with an existing Data Center connection. */
+export function startsFor(connections: ConnectionOption[]) {
+  const dataCenter = connections.some(
+    (c) => c.connector === "jira" && c.authType === "oauth_authorization_code",
+  );
+  return starts.filter((s) => s.id !== "jira_dc" || dataCenter);
+}
 
 /** Templates offered for a starting point, those starting there first. */
 export function templatesFor(start: Start, all: Template[]): Template[] {
@@ -176,6 +188,7 @@ export function NewWorkflow({
       })
       .catch(() => undefined);
   }, []);
+  const visibleStarts = startsFor(connections);
   const options = start
     ? [blank(start), ...templatesFor(start, templates)].filter(
         (tpl): tpl is Template => tpl !== null,
@@ -214,7 +227,7 @@ export function NewWorkflow({
           role="radiogroup"
           aria-label={t("start_question")}
         >
-          {starts.map(({ id, icon: Icon }) => (
+          {visibleStarts.map(({ id, icon: Icon }) => (
             <button
               key={id}
               type="button"

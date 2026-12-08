@@ -6,7 +6,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { Connections, httpBody } from "./Connections";
+import { Connections, creatableKinds, httpBody } from "./Connections";
 
 afterEach(() => {
   cleanup();
@@ -105,4 +105,68 @@ test("sends the user name only for Basic authentication", () => {
     email: "bot",
     clientId: "",
   });
+});
+
+test("offers Jira Data Center only when the server lists its auth method", () => {
+  const cloudOnly = {
+    items: [
+      { type: "jira", authMethods: [{ type: "oauth_client_credentials" }] },
+    ],
+  };
+  expect(creatableKinds(cloudOnly)).toEqual([
+    "jira_cloud",
+    "confluence",
+    "gmail",
+    "http",
+  ]);
+  expect(creatableKinds({ items: [] })).not.toContain("jira_dc");
+  expect(
+    creatableKinds({
+      items: [
+        {
+          type: "jira",
+          authMethods: [
+            { type: "oauth_client_credentials" },
+            { type: "oauth_authorization_code" },
+          ],
+        },
+      ],
+    }),
+  ).toContain("jira_dc");
+});
+
+test("the add form has no Jira Data Center choice by default", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            url.endsWith("connectors")
+              ? {
+                  items: [
+                    {
+                      type: "jira",
+                      available: true,
+                      authMethods: [{ type: "oauth_client_credentials" }],
+                    },
+                  ],
+                }
+              : { items: [] },
+          ),
+        ),
+      ),
+    ),
+  );
+  render(<Connections lang="en" back={() => {}} />);
+  expect(
+    await screen.findByRole("heading", { level: 1, name: "Connections" }),
+  ).toBeTruthy();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Add connection" }),
+  );
+  expect(
+    await screen.findByRole("radio", { name: /^Jira Cloud/ }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("radio", { name: /^Jira Data Center/ })).toBeNull();
 });

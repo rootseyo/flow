@@ -13,7 +13,7 @@ test("configure, activate and observe a Jira polling trigger", async ({
   // Connections show OAuth status and the compliance notice.
   await page
     .getByRole("navigation")
-    .getByRole("button", { name: "Jira connections" })
+    .getByRole("button", { name: "Connections", exact: true })
     .click();
   await page.getByRole("button", { name: /Jira OAuth/ }).click();
   await expect(page.getByText("pending Atlassian confirmation")).toBeVisible();

@@ -146,6 +146,9 @@ func Run(ctx context.Context, args []string) error {
 		connections = connection.New(pool, key, jira.NewNetworkClient(network))
 		// API tokens are internal-use only (Atlassian forbids collecting them).
 		connections.RefuseInternalAuth = os.Getenv("BRIGHTFLOW_INTERNAL_AUTH") != "allow"
+		// BrightFlow connects to Atlassian Cloud only; new Jira Data Center
+		// connections are refused unless explicitly allowed (ADR 0022).
+		connections.AllowDataCenter = os.Getenv("BRIGHTFLOW_JIRA_DATA_CENTER") == "allow"
 		connections.Limits = limits
 		// Gmail connections use BrightFlow's Google OAuth client; every role
 		// that runs actions needs it to refresh tokens. The web role reports

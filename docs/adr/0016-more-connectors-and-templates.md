@@ -23,7 +23,7 @@ hashes in `connection_authorizations` for ten minutes, plus a binding cookie on 
 is SameSite=Strict and is not sent on the provider's redirect. The callback is `/api/connections/oauth/callback` for
 every provider. The client secret (Data Center) and refresh token are stored encrypted as one credential.
 
-- **Jira Data Center** (8.22+): the customer creates an incoming application link (OAuth 2.0) in their own Data Center
+- **Jira Data Center** (8.22+; closed to new connections by ADR 0022): the customer creates an incoming application link (OAuth 2.0) in their own Data Center
   with BrightFlow's redirect URL and the `WRITE` scope, as Atlassian documents. Requests use REST API version 2;
   search uses offset pagination and comments are plain text. Refresh tokens rotate on every grant. Only public HTTPS
   sites on port 443 are reachable (the existing destination checks apply). Labelled `pending_verification`: it has not

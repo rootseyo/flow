@@ -15,7 +15,7 @@ SaaS first with self-service accounts; workspace isolation; customer data deleta
 ## Functional scope
 
 1. **Connections** — central management per workspace; connector type, authentication type, status (CONNECTED, DISCONNECTED, AUTHENTICATION_FAILED, PERMISSION_DENIED, TOKEN_EXPIRED, RATE_LIMITED, UNREACHABLE, CONFIGURATION_REQUIRED), last test, last success, last error. Workflows reference connections by ID and never contain credentials.
-2. **Authentication** — provider interface; Jira service account OAuth 2.0 client credentials (primary, pending Atlassian confirmation for distributed use); API tokens for internal use only; OAuth 3LO planned.
+2. **Authentication** — provider interface; Jira service account OAuth 2.0 client credentials (primary, pending Atlassian confirmation for distributed use); API tokens for internal use only; OAuth 3LO planned. Atlassian products are connected on Cloud only; new Jira Data Center connections are refused and existing ones keep working (ADR 0022).
 3. **Event sources** — polling (default, outbound only), webhooks and hybrid (planned), schedules and manual runs. All share normalization, deduplication, routing and execution.
 4. **Polling** — shared streams per connection and JQL scope; intervals 30 s–1 h and custom, default 5 min, administrator minimum; overlap window; atomic checkpoints; pagination with failure recovery; adaptive backoff; management UI (enable, disable, poll now, runs, reset checkpoint with confirmation).
 5. **Events** — unified envelope (ADR 0008); deterministic deduplication keys (ADR 0010); history UI.

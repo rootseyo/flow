@@ -13,15 +13,14 @@ test("manage and verify a Jira connection", async ({ page }) => {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page
     .getByRole("navigation")
-    .getByRole("button", { name: "Jira connections" })
+    .getByRole("button", { name: "Connections", exact: true })
     .click();
   await page.getByRole("button", { name: "Add connection" }).click();
-  // Jira Data Center shows the redirect URL to register in its incoming link.
-  await page.getByRole("radio", { name: /^Jira Data Center/ }).click();
-  await expect(page.locator("code.copyable")).toContainText(
-    "/api/connections/oauth/callback",
-  );
-  await expect(page.getByLabel("Jira Data Center URL")).toBeVisible();
+  // BrightFlow connects to Atlassian Cloud only: Jira Data Center is not offered.
+  await expect(page.getByRole("radio", { name: /^Jira Cloud/ })).toBeVisible();
+  await expect(
+    page.getByRole("radio", { name: /^Jira Data Center/ }),
+  ).toHaveCount(0);
   // Gmail needs BrightFlow's Google client, which this fixture does not configure.
   await expect(page.getByRole("radio", { name: /^Gmail/ })).toBeDisabled();
   await page.getByRole("radio", { name: /^Jira Cloud/ }).click();

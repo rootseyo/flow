@@ -155,9 +155,9 @@ const en = {
   show: "Show password",
   hide: "Hide password",
   edit: "Edit",
-  connections: "Jira connections",
+  connections: "Connections",
   add_connection: "Add connection",
-  empty_connections: "No Jira connections yet.",
+  empty_connections: "No connections yet.",
   load_more: "Load more",
   edit_connection: "Edit connection",
   connection_name: "Connection name",
@@ -179,7 +179,7 @@ const en = {
   jira_test_pass: "Connected to Jira as {{name}}.",
   jira_projects_loaded: "Project metadata refreshed.",
   jira_disabled:
-    "Configure the credential encryption key on the BrightFlow server to enable Jira connections.",
+    "Configure the credential encryption key on the BrightFlow server to enable connections.",
   invalid_jira_site: "Enter an HTTPS Jira Cloud site at atlassian.net.",
   invalid_jira_email: "Enter a valid Atlassian account email.",
   invalid_jira_cloud_id: "Enter the Jira site’s Cloud ID.",
@@ -541,6 +541,8 @@ const en = {
   workspace_suspended: "This workspace is suspended. Contact Bright Networks.",
   auth_method_not_available:
     "This sign-in method is not available on the hosted service. Use OAuth 2.0 client credentials.",
+  data_center_not_available:
+    "BrightFlow connects to Atlassian Cloud only. New Jira Data Center connections are not available.",
   welcome: "Sign in to BrightFlow",
   welcome_sub: "Automate Jira and the tools around it with visual workflows.",
   signup_title: "Create your BrightFlow account",
@@ -630,7 +632,7 @@ const en = {
     "This account signs in with Google. To also sign in with a password, set one with a reset link sent to your email.",
   delete_account: "Delete account",
   delete_account_hint:
-    "Permanently deletes your account and your workspace, including workflows, run history, Jira connections and stored credentials. Workflows you published in workspaces you left stay there without your name or email. This cannot be undone.",
+    "Permanently deletes your account and your workspace, including workflows, run history, connections and stored credentials. Workflows you published in workspaces you left stay there without your name or email. This cannot be undone.",
   google_linked_hint: "You can sign in with Google.",
   unlink_google: "Disconnect Google",
   google_unlinked: "Google is disconnected. Sign in with your password.",
@@ -1081,9 +1083,9 @@ const ko: typeof en = {
   show: "비밀번호 표시",
   hide: "비밀번호 숨기기",
   edit: "수정",
-  connections: "Jira 연결",
+  connections: "연결",
   add_connection: "연결 추가",
-  empty_connections: "등록된 Jira 연결이 없습니다.",
+  empty_connections: "등록된 연결이 없습니다.",
   load_more: "더 불러오기",
   edit_connection: "연결 편집",
   connection_name: "연결 이름",
@@ -1105,7 +1107,7 @@ const ko: typeof en = {
   jira_test_pass: "Jira에 {{name}} 계정으로 연결했습니다.",
   jira_projects_loaded: "프로젝트 메타데이터를 갱신했습니다.",
   jira_disabled:
-    "BrightFlow 서버에 자격 증명 암호화 키를 설정하면 Jira 연결을 사용할 수 있습니다.",
+    "BrightFlow 서버에 자격 증명 암호화 키를 설정하면 연결을 사용할 수 있습니다.",
   invalid_jira_site: "atlassian.net의 HTTPS Jira Cloud 사이트를 입력하세요.",
   invalid_jira_email: "유효한 Atlassian 계정 이메일을 입력하세요.",
   invalid_jira_cloud_id: "Jira 사이트의 Cloud ID를 입력하세요.",
@@ -1464,6 +1466,8 @@ const ko: typeof en = {
     "정지된 워크스페이스입니다. Bright Networks에 문의하세요.",
   auth_method_not_available:
     "호스팅 서비스에서는 이 인증 방식을 쓸 수 없습니다. OAuth 2.0 client credentials를 사용하세요.",
+  data_center_not_available:
+    "BrightFlow는 Atlassian Cloud만 연결합니다. 새 Jira Data Center 연결은 만들 수 없습니다.",
   welcome: "BrightFlow 로그인",
   welcome_sub: "Jira와 팀의 도구를 시각적인 워크플로로 자동화하세요.",
   signup_title: "BrightFlow 계정 만들기",
@@ -1551,7 +1555,7 @@ const ko: typeof en = {
     "이 계정은 Google로 로그인합니다. 비밀번호로도 로그인하려면 이메일로 받은 재설정 링크로 비밀번호를 설정하세요.",
   delete_account: "계정 삭제",
   delete_account_hint:
-    "계정과 워크스페이스를 영구 삭제합니다. 워크플로, 실행 기록, Jira 연결과 저장된 인증 정보가 모두 삭제되며 되돌릴 수 없습니다. 나간 워크스페이스에 게시한 워크플로는 이름과 이메일 없이 그곳에 남습니다.",
+    "계정과 워크스페이스를 영구 삭제합니다. 워크플로, 실행 기록, 연결과 저장된 인증 정보가 모두 삭제되며 되돌릴 수 없습니다. 나간 워크스페이스에 게시한 워크플로는 이름과 이메일 없이 그곳에 남습니다.",
   google_linked_hint: "Google로 로그인할 수 있습니다.",
   unlink_google: "Google 연결 해제",
   google_unlinked: "Google 연결을 해제했습니다. 비밀번호로 로그인하세요.",

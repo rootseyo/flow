@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Renamed the "Jira connections" menu and page to "Connections" ("연결"). BrightFlow now connects to Atlassian Cloud only: new Jira Data Center connections are refused (`data_center_not_available`) unless `BRIGHTFLOW_JIRA_DATA_CENTER=allow`, the connection form and new-workflow panel no longer offer Data Center, and existing Data Center connections keep working. See ADR 0022.
 - Introduced the Phase 1 single-binary foundation and transactional first-run setup. See ADR 0001.
 - Set BrightNetworks-kr/B-Flow as the canonical source repository and added Phase 1 build, test and Compose validation in GitHub Actions.
 - Added administrator-managed Jira Cloud connections, encrypted token storage, cached metadata, and issue, JQL, transition and comment operations. See ADR 0002.

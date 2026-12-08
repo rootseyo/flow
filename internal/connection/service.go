@@ -42,6 +42,11 @@ type Service struct {
 	// RefuseInternalAuth rejects internal-use-only authentication methods (API
 	// tokens). BrightFlow sets it unless BRIGHTFLOW_INTERNAL_AUTH=allow.
 	RefuseInternalAuth bool
+	// AllowDataCenter permits creating Jira Data Center connections (OAuth 2.0
+	// incoming application links). BrightFlow is Atlassian Cloud only, so it is
+	// off unless BRIGHTFLOW_JIRA_DATA_CENTER=allow. Existing Data Center
+	// connections keep working, and can be edited, authorized and deleted.
+	AllowDataCenter bool
 	// Limits caps the number of connections per workspace (ADR 0017).
 	Limits quota.Limits
 }
@@ -67,8 +72,19 @@ func (s *Service) HTTPRequest() *httprequest.Client { return s.http }
 
 // Connectors lists the connector descriptors and whether each can be used here.
 func (s *Service) Connectors() []Descriptor {
+	jiraDescriptor := (jira.Connector{}).Descriptor()
+	if !s.AllowDataCenter {
+		// Hide the method so clients do not offer new Data Center connections.
+		methods := make([]connector.AuthMethod, 0, len(jiraDescriptor.AuthMethods))
+		for _, method := range jiraDescriptor.AuthMethods {
+			if method.Type != jira.OAuthAuthorizationCode {
+				methods = append(methods, method)
+			}
+		}
+		jiraDescriptor.AuthMethods = methods
+	}
 	return []Descriptor{
-		{Descriptor: (jira.Connector{}).Descriptor(), Available: true},
+		{Descriptor: jiraDescriptor, Available: true},
 		{Descriptor: confluence.Descriptor(), Available: true},
 		{Descriptor: gmail.Descriptor(), Available: s.Google != nil},
 		{Descriptor: httprequest.Descriptor(), Available: true},
@@ -220,6 +236,9 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		return Connection{}, err
 	}
 	create := id == ""
+	if create && s.refusesDataCenter(input) {
+		return Connection{}, jira.ErrInput("data_center_not_available")
+	}
 	if input.Connector == httprequest.Type {
 		if (create || secret != "") && !httprequest.ValidSecret(secret) {
 			return Connection{}, jira.ErrInput(secretCode)
@@ -256,6 +275,10 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 			}
 			if old.Connector != input.Connector {
 				return jira.ErrInput("connector_cannot_change")
+			}
+			if s.refusesDataCenter(input) && !config(old).DataCenter() {
+				// Turning a Cloud connection into a Data Center one is a new Data Center connection.
+				return jira.ErrInput("data_center_not_available")
 			}
 			if input.Connector == gmail.Type {
 				// The account address is set by authorization, not by the form.
@@ -297,6 +320,12 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		return audit(ctx, q, actor, id, action)
 	})
 	return entity(row), err
+}
+
+// refusesDataCenter reports whether the input is a Jira Data Center connection
+// that this instance does not accept new instances of.
+func (s *Service) refusesDataCenter(input Input) bool {
+	return !s.AllowDataCenter && input.Connector == "jira" && input.Config.DataCenter()
 }
 
 // checkInput validates a connection form per connector and returns the secret to store.

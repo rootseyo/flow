@@ -33,6 +33,7 @@ services:
       BRIGHTFLOW_MAIL_FROM: ${BRIGHTFLOW_MAIL_FROM:-}
       BRIGHTFLOW_GOOGLE_CLIENT_ID: ${BRIGHTFLOW_GOOGLE_CLIENT_ID:-}
       BRIGHTFLOW_GMAIL_CONNECTOR: ${BRIGHTFLOW_GMAIL_CONNECTOR:-}
+      BRIGHTFLOW_JIRA_DATA_CENTER: ${BRIGHTFLOW_JIRA_DATA_CENTER:-}
       # Client address header set by the reverse proxy (trusted from loopback peers only).
       BRIGHTFLOW_CLIENT_IP_HEADER: ${BRIGHTFLOW_CLIENT_IP_HEADER:-}
       # Peer networks trusted to set that header besides loopback. The host's

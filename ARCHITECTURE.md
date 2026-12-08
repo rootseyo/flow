@@ -28,7 +28,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | --- | --- |
 | pkg/connector | Public-candidate SDK: Connector, AuthProvider, ConnectionValidator, PollingProvider, EventNormalizer, Event, error classes. Imports nothing internal. |
 | connectors/jira | Jira Cloud client, SSRF-safe transport, OAuth token request, operations, polling, normalization |
-| internal/connection | Connection manager: CRUD, secrets, runtime resolution, health and usage |
+| internal/connection | Connection manager: CRUD, secrets, runtime resolution, health and usage. Refuses new Jira Data Center connections unless `BRIGHTFLOW_JIRA_DATA_CENTER=allow` (ADR 0022) |
 | internal/oauth | Client-credentials token cache with cross-process single flight |
 | internal/polling | Engine (dispatch, poll, commit, route) and management (activation, streams, events, usage) |
 | internal/integrations | Registers connector node types (jira.trigger, Jira, Confluence, Gmail and HTTP actions) with the workflow core and runs action handlers |

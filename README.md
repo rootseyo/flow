@@ -11,9 +11,9 @@ What works today:
 - Jira Cloud connections with service account OAuth 2.0 client credentials, connection health, and API usage tracking.
 - A polling engine. Workflows with a Jira polling trigger detect created, updated and transitioned issues in a JQL scope. No inbound port is needed. Workflows on the same connection and scope share one polling stream. Events are normalized and deduplicated, and each event starts a workflow at most once.
 - Jira action steps (search, update, transition, comment) that never repeat an uncertain write blindly, with loop prevention, and cron schedules.
-- Jira Data Center (OAuth 2.0 incoming link), Confluence Cloud (create pages, comment) and Gmail (send mail, opt-in) connections; Data Center and Confluence are not yet verified against live instances. See ADR 0016.
+- Confluence Cloud (create pages, comment) and Gmail (send mail, opt-in) connections; Confluence is not yet verified against a live site. See ADR 0016. Atlassian products are connected on Cloud only: new Jira Data Center connections are refused, existing ones keep working (ADR 0022).
 - Agents that act as build nodes: a one-line command installs the agent as a service on Windows, Linux or macOS, the Agents page shows connection status, and administrators run commands on hosts that allow them, from the page or from workflow steps, and see the output.
-- Workflow templates and a start panel: begin from Jira Cloud, Jira Data Center, Confluence, Gmail, a schedule or a manual run.
+- Workflow templates and a start panel: begin from Jira Cloud, Confluence, Gmail, a schedule or a manual run.
 
 Webhook and hybrid event modes, issue creation and further connectors are planned; see IMPLEMENTATION_PLAN.md. Read [docs/compliance/atlassian.md](docs/compliance/atlassian.md) before connecting a customer's Jira site.
 

@@ -9,9 +9,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -365,6 +367,16 @@ func TestConnectors(t *testing.T) {
 			}
 		}
 	}
+	callBody := func(method, path string, body any, want int) string {
+		t.Helper()
+		res := send(method, path, body)
+		defer res.Body.Close()
+		data, _ := io.ReadAll(res.Body)
+		if res.StatusCode != want {
+			t.Fatalf("%s %s: got %d want %d: %s", method, path, res.StatusCode, want, data)
+		}
+		return string(data)
+	}
 	type conn struct {
 		ID       string `json:"id"`
 		Status   string `json:"status"`
@@ -441,26 +453,67 @@ func TestConnectors(t *testing.T) {
 	}
 
 	// The connector catalogue reports Gmail as available because Google is configured.
-	var catalogue struct {
+	type catalogueItems struct {
 		Items []struct {
-			Type      string
-			Available bool
+			Type        string
+			Available   bool
+			AuthMethods []struct{ Type string }
 		}
 	}
+	dataCenterOffered := func(c catalogueItems) bool {
+		for _, method := range c.Items[0].AuthMethods {
+			if method.Type == "oauth_authorization_code" {
+				return true
+			}
+		}
+		return false
+	}
+	var catalogue catalogueItems
 	call("GET", "/api/v1/connectors", nil, 200, &catalogue)
 	if len(catalogue.Items) != 4 || !catalogue.Items[2].Available || catalogue.Items[2].Type != "gmail" || catalogue.Items[3].Type != "http" {
 		t.Fatalf("connectors: %+v", catalogue)
 	}
 
 	t.Run("jira data center", func(t *testing.T) {
+		dcInput := map[string]any{"name": "DC", "connector": "jira", "authType": "oauth_authorization_code",
+			"site": "https://" + dcHost + "/jira", "clientId": dcClientID, "clientSecret": dcClientSecret}
+		// BrightFlow is Atlassian Cloud only: new Data Center connections are refused by default (ADR 0022).
+		if dataCenterOffered(catalogue) {
+			t.Fatalf("Data Center offered by default: %+v", catalogue)
+		}
+		if body := callBody("POST", "/api/v1/connections", dcInput, 422); !strings.Contains(body, "data_center_not_available") {
+			t.Fatalf("default Data Center create: %s", body)
+		}
+		connections.AllowDataCenter = true
+		var allowed catalogueItems
+		call("GET", "/api/v1/connectors", nil, 200, &allowed)
+		if !dataCenterOffered(allowed) {
+			t.Fatalf("Data Center not offered when allowed: %+v", allowed)
+		}
 		call("POST", "/api/v1/connections", map[string]any{"name": "Cloud as DC", "connector": "jira", "authType": "oauth_authorization_code",
 			"site": "https://acme.atlassian.net", "clientId": dcClientID, "clientSecret": dcClientSecret}, 422, nil)
 		var dc conn
-		call("POST", "/api/v1/connections", map[string]any{"name": "DC", "connector": "jira", "authType": "oauth_authorization_code",
-			"site": "https://" + dcHost + "/jira", "clientId": dcClientID, "clientSecret": dcClientSecret}, 201, &dc)
+		call("POST", "/api/v1/connections", dcInput, 201, &dc)
 		if dc.Status != "CONFIGURATION_REQUIRED" || dc.Support != "pending_verification" {
 			t.Fatalf("new DC connection: %+v", dc)
 		}
+		// Once creation is refused again, the existing Data Center connection
+		// can still be read, edited and authorized; the flow below runs on it.
+		connections.AllowDataCenter = false
+		call("GET", "/api/v1/connections/"+dc.ID, nil, 200, nil)
+		renamed := maps.Clone(dcInput)
+		renamed["name"], renamed["clientSecret"], renamed["revision"] = "DC renamed", "", dc.Revision
+		call("PUT", "/api/v1/connections/"+dc.ID, renamed, 200, &dc)
+		// A Jira Cloud connection cannot be turned into a Data Center one.
+		var cloud conn
+		call("POST", "/api/v1/connections", map[string]any{"name": "Cloud", "connector": "jira", "authType": "oauth_client_credentials",
+			"cloudId": "8f3c1e2a-5b6d-4c7e-9f80-1a2b3c4d5e6f", "clientId": "cloud-client-id", "clientSecret": "cloud-secret-123456"}, 201, &cloud)
+		converted := maps.Clone(dcInput)
+		converted["revision"] = cloud.Revision
+		if body := callBody("PUT", "/api/v1/connections/"+cloud.ID, converted, 422); !strings.Contains(body, "data_center_not_available") {
+			t.Fatalf("Cloud to Data Center: %s", body)
+		}
+		call("DELETE", "/api/v1/connections/"+cloud.ID+"?revision="+strconv.FormatInt(cloud.Revision, 10), nil, 204, nil)
 		// Before authorization the connection cannot be used.
 		call("POST", "/api/v1/connections/"+dc.ID+"/test", nil, 422, nil)
 		// A callback from another browser (wrong binding cookie) is refused.
