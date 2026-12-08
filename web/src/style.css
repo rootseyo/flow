@@ -1589,6 +1589,67 @@ dialog.confirmDialog p {
 .confirmActions {
   margin-top: 20px;
 }
+.checklistPanel {
+  margin-bottom: 18px;
+}
+.checklistHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.checklistHeader h2 {
+  margin: 0;
+}
+.checklistProgress {
+  width: 100%;
+  height: 8px;
+  margin: 12px 0 16px;
+  accent-color: var(--accent);
+}
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.checklistItem {
+  display: grid;
+  grid-template-columns: 24px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.checklistItem.done {
+  background: var(--tint);
+}
+.checklistItem.error {
+  color: var(--muted);
+}
+.checklistIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.checklistItem.done .checklistIcon {
+  color: var(--accent);
+}
+.checklistText p {
+  margin: 4px 0 0;
+}
+@media (max-width: 650px) {
+  .checklistItem {
+    grid-template-columns: 24px 1fr;
+  }
+  .checklistItem > button {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

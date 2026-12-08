@@ -6,7 +6,6 @@ import {
   History,
   Globe2,
   LayoutGrid,
-  LogOut,
   MenuSquare,
   Moon,
   Plug,
@@ -26,6 +25,7 @@ import { EventSources } from "./EventSources";
 import { Executions } from "./Executions";
 import { Invitation, invitationKey } from "./Invitation";
 import { Members } from "./Members";
+import { Overview } from "./Overview";
 import { System } from "./System";
 import { api, ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
@@ -411,68 +411,13 @@ export function App() {
               />
             </Suspense>
           ) : (
-            <>
-              <div className="eyebrow">
-                <LayoutGrid size={15} />
-                {t("overview")}
-              </div>
-              <h1>{identity.workspace}</h1>
-              <div className="panel">
-                <h2>{t("details")}</h2>
-                <dl>
-                  {[
-                    ["account", identity.email],
-                    [
-                      "role",
-                      t("role_" + identity.role, {
-                        defaultValue: identity.role,
-                      }),
-                    ],
-                    ["timezone", identity.timezone],
-                  ].map(([key, value]) => (
-                    <div key={key}>
-                      <dt>{t(key)}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                {notice && (
-                  <p className="notice" role="status">
-                    {t(notice)}
-                  </p>
-                )}
-                {error && <p role="alert">{t(error)}</p>}
-                <div className="connectionActions">
-                  <button
-                    className="secondary"
-                    onClick={() => navigate({ page: "workflows" })}
-                  >
-                    <GitBranch size={15} />
-                    {t("workflows")}
-                  </button>
-                  <button
-                    className="secondary"
-                    onClick={() => navigate({ page: "events" })}
-                  >
-                    <Radio size={15} />
-                    {t("event_sources")}
-                  </button>
-                  {identity.role === "Administrator" && (
-                    <button
-                      className="secondary"
-                      onClick={() => navigate({ page: "connections" })}
-                    >
-                      <Plug size={15} />
-                      {t("connections")}
-                    </button>
-                  )}
-                  <button className="secondary" onClick={logout}>
-                    <LogOut size={15} />
-                    {t("signout")}
-                  </button>
-                </div>
-              </div>
-            </>
+            <Overview
+              lang={lang}
+              identity={identity}
+              notice={notice}
+              error={error}
+              onSignOut={() => void logout()}
+            />
           )}
         </section>
       </main>

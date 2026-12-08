@@ -943,6 +943,31 @@ const en = {
   agent_signer_remove_title: "Remove passkey?",
   agent_revoke_title: "Revoke agent?",
   page_not_found: "That page does not exist. Showing the overview.",
+  onboarding_title: "Get started",
+  onboarding_progress: "{{done}} of {{total}} done",
+  onboarding_connect: "Connect an app",
+  onboarding_connect_help:
+    "Connect Jira or Confluence so workflows can read and update issues.",
+  onboarding_connect_ask:
+    "Ask an administrator to connect Jira or Confluence.",
+  onboarding_create: "Create a workflow",
+  onboarding_create_help: "Start from a template or a blank workflow.",
+  onboarding_activate: "Turn a workflow on",
+  onboarding_activate_help:
+    "Open a workflow and choose Activate so it runs on events or a schedule.",
+  onboarding_activate_action: "Open workflows",
+  onboarding_run: "Check the first run",
+  onboarding_run_help: "See each step's result in Executions.",
+  onboarding_run_action: "See executions",
+  onboarding_invite: "Invite a teammate (optional)",
+  onboarding_invite_help: "Share this workspace with your team.",
+  onboarding_invite_action: "Invite",
+  onboarding_complete: "Setup is complete. Your workflows are running.",
+  onboarding_hide: "Hide",
+  onboarding_show: "Show setup guide",
+  onboarding_unknown: "Could not check",
+  step_state_done: "Done",
+  step_state_todo: "To do",
 };
 const ko: typeof en = {
   agents: "에이전트",
@@ -1879,6 +1904,31 @@ const ko: typeof en = {
   agent_signer_remove_title: "패스키를 제거할까요?",
   agent_revoke_title: "에이전트를 폐기할까요?",
   page_not_found: "없는 페이지입니다. 개요를 보여 드립니다.",
+  onboarding_title: "시작하기",
+  onboarding_progress: "{{total}}단계 중 {{done}}단계 완료",
+  onboarding_connect: "앱 연결하기",
+  onboarding_connect_help:
+    "워크플로가 이슈를 읽고 바꿀 수 있도록 Jira나 Confluence를 연결하세요.",
+  onboarding_connect_ask:
+    "관리자에게 Jira나 Confluence 연결을 요청하세요.",
+  onboarding_create: "워크플로 만들기",
+  onboarding_create_help: "템플릿이나 빈 워크플로에서 시작하세요.",
+  onboarding_activate: "워크플로 켜기",
+  onboarding_activate_help:
+    "워크플로를 열고 활성화를 누르면 이벤트나 일정에 따라 실행됩니다.",
+  onboarding_activate_action: "워크플로 열기",
+  onboarding_run: "첫 실행 확인하기",
+  onboarding_run_help: "실행 기록에서 단계별 결과를 확인하세요.",
+  onboarding_run_action: "실행 기록 보기",
+  onboarding_invite: "팀원 초대하기(선택)",
+  onboarding_invite_help: "팀원들과 이 워크스페이스를 함께 쓰세요.",
+  onboarding_invite_action: "초대하기",
+  onboarding_complete: "설정을 마쳤습니다. 워크플로가 실행 중입니다.",
+  onboarding_hide: "숨기기",
+  onboarding_show: "설정 안내 보기",
+  onboarding_unknown: "확인하지 못함",
+  step_state_done: "완료",
+  step_state_todo: "할 일",
 };
 export function storedLanguage(): "en" | "ko" | null {
   try {
