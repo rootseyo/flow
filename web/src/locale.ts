@@ -774,6 +774,79 @@ const en = {
   field_to_help:
     "Expression returning addresses separated by commas, or a list. Up to 20.",
   field_subject: "Subject",
+  kind_http: "HTTP API",
+  kind_http_hint: "Any HTTPS service with a token or password",
+  http_notice:
+    "Requests go only to the base URL below over public HTTPS (port 443) with certificate checks. The token, password or header value is stored encrypted and is never shown again or written into workflows. Atlassian sites are not allowed; use the Jira and Confluence connections.",
+  http_base_url: "Base URL",
+  http_bearer: "Bearer token",
+  http_basic: "Basic (user name and password)",
+  http_header: "Custom header (e.g. X-API-Key)",
+  http_username: "User name",
+  http_header_name: "Header name",
+  http_secret: "Token, password or header value",
+  http_test_pass: "{{name}} accepted the request.",
+  http_invalid_base_url: "Enter an https:// URL on port 443 without a query.",
+  http_invalid_username: "Enter a user name without a colon.",
+  http_invalid_header_name: "Enter a valid header name, e.g. X-API-Key.",
+  http_invalid_secret: "Enter the token, password or header value (one line).",
+  type_http_request: "HTTP request",
+  field_method: "Method",
+  field_url: "URL",
+  field_url_help:
+    "Expression. With a connection, a path below its base URL, e.g. 'issues/' + input.resourceKey; without one, a full https:// URL.",
+  field_http_request_connectionId_help:
+    "Optional HTTP connection that supplies the base URL and the stored credential.",
+  field_http_request_query: "Query parameters",
+  field_http_request_query_help:
+    "Optional expression returning a map, e.g. {'state': 'open', 'tag': ['a', 'b']}.",
+  field_headers: "Headers",
+  field_headers_help:
+    "Optional expression returning a map, e.g. {'X-Request-Source': 'brightflow'}. Authorization and cookies come only from a connection.",
+  field_bodyType: "Body format",
+  field_http_request_body: "Body",
+  field_http_request_body_help:
+    "Optional expression. JSON sends any value, e.g. {'key': input.resourceKey}; text sends a string. Not used with GET or HEAD.",
+  field_timeoutSeconds: "Timeout (seconds)",
+  field_maxResponseBytes: "Maximum response size (bytes)",
+  field_maxResponseBytes_help:
+    "Longer responses are cut and passed on as text with truncated = true.",
+  field_failOnHttpError: "Fail on error status",
+  field_failOnHttpError_help:
+    "When on, a 4xx or 5xx response fails the step. When off, the next steps receive status, headers and body and can branch on status.",
+  field_sendIdempotencyKey: "Send Idempotency-Key",
+  field_sendIdempotencyKey_help:
+    "Adds an Idempotency-Key header that stays the same across retries. Turn it on only if the service supports it; then POST and PATCH are retried after failures. Without it they are never sent twice.",
+  option_json: "JSON",
+  option_text: "Text",
+  http_invalid_url:
+    "The URL must be https:// on port 443, without user info or '..'.",
+  http_host_not_allowed:
+    "Atlassian sites are not allowed here. Use the Jira or Confluence steps.",
+  http_url_outside_connection: "The URL is outside the connection's base URL.",
+  http_invalid_method: "Unsupported HTTP method.",
+  http_invalid_query:
+    "Query parameters must be text, numbers, booleans or lists of them.",
+  http_invalid_header: "Invalid header name or value.",
+  http_secret_header_requires_connection:
+    "Authorization and cookie headers must come from an HTTP connection, not from the workflow.",
+  http_headers_must_be_a_map: "Headers must be a map.",
+  http_query_must_be_a_map: "Query parameters must be a map.",
+  http_body_not_allowed: "GET and HEAD requests cannot have a body.",
+  http_body_must_be_text: "A text body must be a string.",
+  http_body_too_large: "The request body is too large (256 KB maximum).",
+  http_invalid_body: "The body cannot be sent as JSON.",
+  http_unavailable:
+    "The service could not be reached or returned a server error.",
+  http_unreachable: "The request could not be sent.",
+  http_write_uncertain:
+    "The request may or may not have taken effect; it was not sent again. Check the service.",
+  http_server_error:
+    "The service returned a server error; the request was not sent again.",
+  http_rate_limited: "The service asked to slow down.",
+  http_access_denied: "The service rejected the credentials or permissions.",
+  http_resource_not_found: "The service returned 404 Not Found.",
+  http_request_rejected: "The service rejected the request.",
   wrong_connection_type: "The selected connection is for another service.",
   connection_limit_reached:
     "This workspace has the maximum number of connections. Delete one to add another.",
@@ -1621,6 +1694,78 @@ const ko: typeof en = {
   field_to_help:
     "쉼표로 구분한 주소나 목록을 돌려주는 표현식입니다. 최대 20명입니다.",
   field_subject: "제목",
+  kind_http: "HTTP API",
+  kind_http_hint: "토큰이나 비밀번호를 쓰는 HTTPS 서비스",
+  http_notice:
+    "요청은 아래 기본 URL로만, 공인 HTTPS(포트 443)와 인증서 검증을 거쳐 보냅니다. 토큰·비밀번호·헤더 값은 암호화해 저장하며 다시 표시하거나 워크플로에 남기지 않습니다. Atlassian 사이트는 쓸 수 없으니 Jira·Confluence 연결을 사용하세요.",
+  http_base_url: "기본 URL",
+  http_bearer: "Bearer 토큰",
+  http_basic: "Basic(사용자 이름과 비밀번호)",
+  http_header: "사용자 지정 헤더(예: X-API-Key)",
+  http_username: "사용자 이름",
+  http_header_name: "헤더 이름",
+  http_secret: "토큰, 비밀번호 또는 헤더 값",
+  http_test_pass: "{{name}}이(가) 요청을 받았습니다.",
+  http_invalid_base_url: "쿼리 없이 포트 443의 https:// URL을 입력하세요.",
+  http_invalid_username: "콜론(:) 없는 사용자 이름을 입력하세요.",
+  http_invalid_header_name: "올바른 헤더 이름을 입력하세요. 예: X-API-Key",
+  http_invalid_secret: "토큰, 비밀번호 또는 헤더 값을 한 줄로 입력하세요.",
+  type_http_request: "HTTP 요청",
+  field_method: "메서드",
+  field_url: "URL",
+  field_url_help:
+    "표현식입니다. 연결을 고르면 기본 URL 아래 경로(예: 'issues/' + input.resourceKey), 연결이 없으면 전체 https:// URL입니다.",
+  field_http_request_connectionId_help:
+    "선택 사항입니다. 기본 URL과 저장된 인증 정보를 제공하는 HTTP 연결입니다.",
+  field_http_request_query: "쿼리 매개변수",
+  field_http_request_query_help:
+    "선택 사항입니다. 맵을 반환하는 표현식입니다. 예: {'state': 'open', 'tag': ['a', 'b']}",
+  field_headers: "헤더",
+  field_headers_help:
+    "선택 사항입니다. 맵을 반환하는 표현식입니다. 예: {'X-Request-Source': 'brightflow'}. Authorization과 쿠키는 연결에서만 보낼 수 있습니다.",
+  field_bodyType: "본문 형식",
+  field_http_request_body: "본문",
+  field_http_request_body_help:
+    "선택 사항입니다. JSON은 모든 값을 보냅니다(예: {'key': input.resourceKey}). 텍스트는 문자열을 보냅니다. GET·HEAD에는 쓸 수 없습니다.",
+  field_timeoutSeconds: "제한 시간(초)",
+  field_maxResponseBytes: "최대 응답 크기(바이트)",
+  field_maxResponseBytes_help:
+    "더 긴 응답은 잘라서 텍스트로 넘기고 truncated = true로 표시합니다.",
+  field_failOnHttpError: "오류 상태면 실패",
+  field_failOnHttpError_help:
+    "켜면 4xx·5xx 응답에서 단계가 실패합니다. 끄면 다음 단계가 status·headers·body를 받아 status로 분기할 수 있습니다.",
+  field_sendIdempotencyKey: "Idempotency-Key 보내기",
+  field_sendIdempotencyKey_help:
+    "재시도해도 바뀌지 않는 Idempotency-Key 헤더를 붙입니다. 서비스가 지원할 때만 켜세요. 켜면 POST·PATCH도 실패 후 재시도하고, 끄면 두 번 보내지 않습니다.",
+  option_json: "JSON",
+  option_text: "텍스트",
+  http_invalid_url:
+    "URL은 포트 443의 https://여야 하며 사용자 정보나 '..'를 포함할 수 없습니다.",
+  http_host_not_allowed:
+    "Atlassian 사이트는 여기서 쓸 수 없습니다. Jira·Confluence 단계를 사용하세요.",
+  http_url_outside_connection: "URL이 연결의 기본 URL 밖에 있습니다.",
+  http_invalid_method: "지원하지 않는 HTTP 메서드입니다.",
+  http_invalid_query:
+    "쿼리 매개변수는 텍스트, 숫자, 불리언 또는 그 목록이어야 합니다.",
+  http_invalid_header: "헤더 이름이나 값이 올바르지 않습니다.",
+  http_secret_header_requires_connection:
+    "Authorization과 쿠키 헤더는 워크플로가 아니라 HTTP 연결에서 와야 합니다.",
+  http_headers_must_be_a_map: "헤더는 맵이어야 합니다.",
+  http_query_must_be_a_map: "쿼리 매개변수는 맵이어야 합니다.",
+  http_body_not_allowed: "GET·HEAD 요청에는 본문을 넣을 수 없습니다.",
+  http_body_must_be_text: "텍스트 본문은 문자열이어야 합니다.",
+  http_body_too_large: "요청 본문이 너무 큽니다(최대 256KB).",
+  http_invalid_body: "본문을 JSON으로 보낼 수 없습니다.",
+  http_unavailable: "서비스에 연결할 수 없거나 서버 오류가 났습니다.",
+  http_unreachable: "요청을 보내지 못했습니다.",
+  http_write_uncertain:
+    "요청이 반영됐는지 알 수 없으며 다시 보내지 않았습니다. 서비스에서 확인하세요.",
+  http_server_error:
+    "서비스가 서버 오류를 반환했습니다. 요청을 다시 보내지 않았습니다.",
+  http_rate_limited: "서비스가 요청 속도를 낮추도록 요청했습니다.",
+  http_access_denied: "서비스가 인증 정보나 권한을 거부했습니다.",
+  http_resource_not_found: "서비스가 404 Not Found를 반환했습니다.",
+  http_request_rejected: "서비스가 요청을 거부했습니다.",
   wrong_connection_type: "선택한 연결이 다른 서비스의 연결입니다.",
   connection_limit_reached:
     "이 워크스페이스의 연결 수가 최대입니다. 연결을 하나 삭제한 뒤 추가하세요.",

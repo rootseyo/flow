@@ -31,7 +31,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | internal/connection | Connection manager: CRUD, secrets, runtime resolution, health and usage |
 | internal/oauth | Client-credentials token cache with cross-process single flight |
 | internal/polling | Engine (dispatch, poll, commit, route) and management (activation, streams, events, usage) |
-| internal/integrations | Registers connector node types (jira.trigger, Jira actions) with the workflow core and runs action handlers |
+| internal/integrations | Registers connector node types (jira.trigger, Jira, Confluence, Gmail and HTTP actions) with the workflow core and runs action handlers |
 | internal/workflow | DSL, registry, CEL, versions, drafts, execution worker |
 | internal/agent | Agent authentication, task assignment, result reporting and command execution |
 | internal/usage | API request metrics and error-to-status mapping |

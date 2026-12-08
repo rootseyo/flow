@@ -37,7 +37,40 @@ const (
 	googleClientID = "test-client.apps.googleusercontent.com"
 	googleSecret   = "google-secret-value"
 	confluenceID   = "8f2b2a5e-6a3e-4c55-9d62-5c0a2a0d1e77"
+	hookHost       = "api.hooks.example.test"
+	hookToken      = "hook-token-value/123"
 )
+
+// hook plays a customer's HTTPS API reached through an http connection.
+func (m *mockServices) hook(w http.ResponseWriter, r *http.Request, body []byte) {
+	if r.URL.Path == "/public/ping" {
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = io.WriteString(w, "pong")
+		return
+	}
+	if !m.bearer(r, hookToken) {
+		m.json(w, 401, nil)
+		return
+	}
+	m.hooks = append(m.hooks, hookRequest{r.Method, r.URL.Path, r.URL.RawQuery, string(body), r.Header.Get("Idempotency-Key"), r.Header.Get("X-Trace")})
+	switch {
+	case r.URL.Path == "/v1":
+		m.json(w, 200, map[string]any{"service": "hooks"})
+	case r.URL.Path == "/v1/items" && r.Method == "POST":
+		if m.hookFails > 0 {
+			m.hookFails--
+			m.json(w, 503, nil)
+			return
+		}
+		var received any
+		_ = json.Unmarshal(body, &received)
+		m.json(w, 201, map[string]any{"id": fmt.Sprintf("h%d", len(m.hooks)), "received": received})
+	case strings.HasPrefix(r.URL.Path, "/v1/items/") && r.Method == "GET":
+		m.json(w, 200, map[string]any{"id": strings.TrimPrefix(r.URL.Path, "/v1/items/"), "state": "open"})
+	default:
+		m.json(w, 404, map[string]string{"error": "not found"})
+	}
+}
 
 // mockServices plays Jira Data Center, Confluence Cloud (with the Atlassian
 // token endpoint) and Google (token endpoint and Gmail).
@@ -58,6 +91,13 @@ type mockServices struct {
 	comments    []map[string]any
 	mails       []string
 	searchStart []int
+	// Generic HTTPS service for http.request.
+	hooks     []hookRequest
+	hookFails int
+}
+
+type hookRequest struct {
+	Method, Path, Query, Body, Key, Trace string
 }
 
 func (m *mockServices) json(w http.ResponseWriter, code int, v any) {
@@ -87,6 +127,8 @@ func (m *mockServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.json(w, 200, map[string]any{"access_token": "conf-access", "token_type": "Bearer", "expires_in": 3600})
 	case host == "api.atlassian.com":
 		m.confluence(w, r, body)
+	case host == hookHost:
+		m.hook(w, r, body)
 	case host == "oauth2.googleapis.com":
 		m.google(w, r, body)
 	case host == "gmail.googleapis.com":
@@ -406,7 +448,7 @@ func TestConnectors(t *testing.T) {
 		}
 	}
 	call("GET", "/api/v1/connectors", nil, 200, &catalogue)
-	if len(catalogue.Items) != 3 || !catalogue.Items[2].Available || catalogue.Items[2].Type != "gmail" {
+	if len(catalogue.Items) != 4 || !catalogue.Items[2].Available || catalogue.Items[2].Type != "gmail" || catalogue.Items[3].Type != "http" {
 		t.Fatalf("connectors: %+v", catalogue)
 	}
 
@@ -570,6 +612,103 @@ func TestConnectors(t *testing.T) {
 		raw := mock.mails[0]
 		if !strings.Contains(raw, "To: a@example.test, b@example.test\r\n") || !strings.Contains(raw, "Subject: =?UTF-8?b?") || strings.Contains(raw, "Bcc") {
 			t.Fatalf("raw message: %s", raw)
+		}
+	})
+
+	t.Run("http request", func(t *testing.T) {
+		// Base URLs must be public HTTPS on port 443 and not Atlassian hosts.
+		for _, site := range []string{"http://" + hookHost, "https://" + hookHost + ":8443", "https://acme.atlassian.net"} {
+			call("POST", "/api/v1/connections", map[string]any{"name": "Bad", "connector": "http", "authType": "http_bearer", "site": site, "token": hookToken}, 422, nil)
+		}
+		call("POST", "/api/v1/connections", map[string]any{"name": "Bad", "connector": "http", "authType": "http_header", "site": "https://" + hookHost, "clientId": "Host", "token": hookToken}, 422, nil)
+		var hooks conn
+		call("POST", "/api/v1/connections", map[string]any{"name": "Hooks", "connector": "http", "authType": "http_bearer", "site": "https://" + hookHost + "/v1/", "token": hookToken}, 201, &hooks)
+		if hooks.Support != "supported" {
+			t.Fatalf("http connection: %+v", hooks)
+		}
+		var stored []byte
+		p.QueryRow(ctx, `SELECT ciphertext FROM credentials WHERE connection_id = $1`, hooks.ID).Scan(&stored)
+		if bytes.Contains(stored, []byte(hookToken)) {
+			t.Fatal("credential stored in plain text")
+		}
+		res := send("GET", "/api/v1/connections/"+hooks.ID, nil)
+		data, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if bytes.Contains(data, []byte(hookToken)) || !bytes.Contains(data, []byte(`"site":"https://`+hookHost+`/v1"`)) {
+			t.Fatalf("connection response: %s", data)
+		}
+		call("POST", "/api/v1/connections/"+hooks.ID+"/test", nil, 200, nil)
+
+		// A POST with values from the input, then a GET that uses the POST's response.
+		result := runManual("HTTP flow", `{"schemaVersion":1,"nodes":[
+			{"id":"start","type":"core.trigger","config":{}},
+			{"id":"post","type":"http.request","config":{"connectionId":"`+hooks.ID+`","method":"POST","url":"'items'",
+				"headers":"{'X-Trace': input.key}","body":"{'key': input.key, 'count': 2}"}},
+			{"id":"get","type":"http.request","config":{"connectionId":"`+hooks.ID+`","method":"GET","url":"'/items/' + nodes.post.body.id",
+				"query":"{'expand': ['a', 'b']}"}},
+			{"id":"open","type":"http.request","config":{"method":"GET","url":"'https://`+hookHost+`/public/ping'"}}],
+			"edges":[{"from":"start","to":"post"},{"from":"post","to":"get"},{"from":"get","to":"open"}]}`, map[string]any{"key": "BF-7"})
+		if result["status"] != "succeeded" {
+			t.Fatalf("http workflow: %v", result)
+		}
+		post, get, open := nodeOutput(result, "post"), nodeOutput(result, "get"), nodeOutput(result, "open")
+		if post["status"] != float64(201) || post["ok"] != true || post["body"].(map[string]any)["received"].(map[string]any)["key"] != "BF-7" {
+			t.Fatalf("post output: %v", post)
+		}
+		if get["body"].(map[string]any)["state"] != "open" || open["body"] != "pong" || post["headers"].(map[string]any)["content-type"] != "application/json" {
+			t.Fatalf("get output: %v %v", get, open)
+		}
+
+		// A failed POST without an idempotency key is not repeated.
+		mock.mu.Lock()
+		mock.hookFails, mock.hooks = 1, nil
+		mock.mu.Unlock()
+		once := runManual("POST once", `{"schemaVersion":1,"nodes":[{"id":"start","type":"core.trigger","config":{}},
+			{"id":"post","type":"http.request","config":{"connectionId":"`+hooks.ID+`","method":"POST","url":"'items'","body":"'x'","bodyType":"text"}}],
+			"edges":[{"from":"start","to":"post"}]}`, nil)
+		if once["status"] != "failed" || once["errorCode"] != "http_server_error" || nodeOutput(once, "post")["status"] != float64(503) {
+			t.Fatalf("POST once: %v", once)
+		}
+		// With an idempotency key it is retried with the same key.
+		mock.mu.Lock()
+		mock.hookFails = 1
+		mock.mu.Unlock()
+		retried := runManual("POST retried", `{"schemaVersion":1,"nodes":[{"id":"start","type":"core.trigger","config":{}},
+			{"id":"post","type":"http.request","config":{"connectionId":"`+hooks.ID+`","method":"POST","url":"'items'","body":"{'a': 1}","sendIdempotencyKey":true}}],
+			"edges":[{"from":"start","to":"post"}]}`, nil)
+		if retried["status"] != "succeeded" {
+			t.Fatalf("POST retried: %v", retried)
+		}
+		// Secrets in node headers, other hosts and private addresses are refused.
+		for name, config := range map[string]string{
+			"http_secret_header_requires_connection": `{"method":"GET","url":"'https://` + hookHost + `/v1'","headers":"{'Authorization': 'Bearer ' + input.key}"}`,
+			"http_url_outside_connection":            `{"connectionId":"` + hooks.ID + `","method":"GET","url":"'https://elsewhere.example.test/v1'"}`,
+			"http_host_not_allowed":                  `{"method":"GET","url":"'https://acme.atlassian.net/rest/api/3/myself'"}`,
+		} {
+			bad := runManual(name, `{"schemaVersion":1,"nodes":[{"id":"start","type":"core.trigger","config":{}},
+				{"id":"req","type":"http.request","config":`+config+`}],"edges":[{"from":"start","to":"req"}]}`, map[string]any{"key": "k"})
+			if bad["status"] != "failed" || bad["errorCode"] != name {
+				t.Fatalf("%s: %v", name, bad)
+			}
+		}
+		// failOnHttpError=false hands any status to the next node.
+		lenient := runManual("Lenient", `{"schemaVersion":1,"nodes":[{"id":"start","type":"core.trigger","config":{}},
+			{"id":"req","type":"http.request","config":{"connectionId":"`+hooks.ID+`","method":"GET","url":"'missing'","failOnHttpError":false}},
+			{"id":"check","type":"core.condition","config":{"expression":"nodes.req.status == 404"}}],
+			"edges":[{"from":"start","to":"req"},{"from":"req","to":"check"}]}`, nil)
+		if lenient["status"] != "succeeded" || nodeOutput(lenient, "req")["status"] != float64(404) {
+			t.Fatalf("lenient: %v", lenient)
+		}
+		mock.mu.Lock()
+		defer mock.mu.Unlock()
+		var posts []hookRequest
+		for _, h := range mock.hooks {
+			if h.Method == "POST" {
+				posts = append(posts, h)
+			}
+		}
+		if len(posts) != 3 || posts[0].Key != "" || posts[1].Body != `{"a":1}` || posts[1].Key == "" || posts[1].Key != posts[2].Key {
+			t.Fatalf("POST requests: %+v", posts)
 		}
 	})
 

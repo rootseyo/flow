@@ -12,6 +12,7 @@ import (
 
 	"github.com/BrightNetworks-kr/B-Flow/connectors/confluence"
 	"github.com/BrightNetworks-kr/B-Flow/connectors/gmail"
+	"github.com/BrightNetworks-kr/B-Flow/connectors/httprequest"
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
@@ -31,6 +32,7 @@ type Service struct {
 	jira       *jira.Client
 	confluence *confluence.Client
 	gmail      *gmail.Client
+	http       *httprequest.Client
 	tokens     *oauth.Manager
 	// Google is BrightFlow's Google OAuth client, used for Gmail connections.
 	// Gmail is unavailable without it.
@@ -50,7 +52,8 @@ type GoogleApp struct{ ClientID, ClientSecret string }
 func New(pool *pgxpool.Pool, cipher *credential.Cipher, client *jira.Client) *Service {
 	return &Service{
 		pool: pool, cipher: cipher, jira: client, tokens: oauth.New(pool, cipher),
-		confluence: confluence.New(client.HTTP()), gmail: gmail.New(client.HTTP()), PublicURL: "http://localhost:8080",
+		confluence: confluence.New(client.HTTP()), gmail: gmail.New(client.HTTP()),
+		http: httprequest.New(client.HTTP()), PublicURL: "http://localhost:8080",
 	}
 }
 
@@ -58,12 +61,17 @@ func New(pool *pgxpool.Pool, cipher *credential.Cipher, client *jira.Client) *Se
 func (s *Service) Confluence() *confluence.Client { return s.confluence }
 func (s *Service) Gmail() *gmail.Client           { return s.gmail }
 
+// HTTPRequest returns the client of the http.request node. It shares the
+// SSRF-restricted transport of the Atlassian connectors.
+func (s *Service) HTTPRequest() *httprequest.Client { return s.http }
+
 // Connectors lists the connector descriptors and whether each can be used here.
 func (s *Service) Connectors() []Descriptor {
 	return []Descriptor{
 		{Descriptor: (jira.Connector{}).Descriptor(), Available: true},
 		{Descriptor: confluence.Descriptor(), Available: true},
 		{Descriptor: gmail.Descriptor(), Available: s.Google != nil},
+		{Descriptor: httprequest.Descriptor(), Available: true},
 	}
 }
 
@@ -143,6 +151,7 @@ func timePointer(value pgtype.Timestamptz) *time.Time {
 func support(connectorType, authType string) string {
 	descriptors := map[string]connector.Descriptor{
 		"jira": (jira.Connector{}).Descriptor(), confluence.Type: confluence.Descriptor(), gmail.Type: gmail.Descriptor(),
+		httprequest.Type: httprequest.Descriptor(),
 	}
 	for _, method := range descriptors[connectorType].AuthMethods {
 		if method.Type == authType {
@@ -211,7 +220,11 @@ func (s *Service) Save(ctx context.Context, actor auth.Identity, id string, inpu
 		return Connection{}, err
 	}
 	create := id == ""
-	if (create || secret != "") && input.Connector != gmail.Type &&
+	if input.Connector == httprequest.Type {
+		if (create || secret != "") && !httprequest.ValidSecret(secret) {
+			return Connection{}, jira.ErrInput(secretCode)
+		}
+	} else if (create || secret != "") && input.Connector != gmail.Type &&
 		(len(secret) < 8 || len(secret) > 4096 || !tokenPattern.MatchString(secret)) {
 		return Connection{}, jira.ErrInput(secretCode)
 	}
@@ -330,6 +343,8 @@ func (s *Service) checkInput(input *Input) (secret, code string, err error) {
 		}
 		input.Email = ""
 		return "", "", nil
+	case httprequest.Type:
+		return checkHTTP(input)
 	}
 	return "", "", jira.ErrInput("invalid_connector")
 }
@@ -381,6 +396,10 @@ func (s *Service) runtime(row dbsql.GetConnectionByIDRow) (Runtime, error) {
 	}
 	if zone, err := time.LoadLocation(row.AccountTimeZone); err == nil && row.AccountTimeZone != "" {
 		runtime.TimeZone = zone
+	}
+	if row.Connector == httprequest.Type {
+		runtime.Auth = httprequest.Auth{Scheme: row.AuthType, Username: row.Email, Header: row.ClientID, Secret: secret}
+		return runtime, nil
 	}
 	switch cfg.AuthType {
 	case jira.OAuthClientCredentials:
@@ -492,6 +511,12 @@ func (s *Service) test(ctx context.Context, rt Runtime) (json.RawMessage, error)
 			return nil, err
 		}
 		return json.Marshal(connector.Identity{AccountID: rt.Config.Email, DisplayName: rt.Config.Email})
+	case httprequest.Type:
+		identity, err := s.http.Test(ctx, rt.Auth, rt.Config.Site)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(identity)
 	}
 	return s.jira.Test(ctx, rt.Config, rt.Auth)
 }
@@ -569,4 +594,36 @@ func redact(data json.RawMessage, token string) json.RawMessage {
 		return json.RawMessage("null")
 	}
 	return masked
+}
+
+// checkHTTP validates an http connection: the base URL is stored as the site,
+// a Basic user name as the email and a custom header name as the client ID.
+// The token, password or header value is the encrypted secret.
+func checkHTTP(input *Input) (secret, code string, err error) {
+	if input.CloudID != "" || input.ClientSecret != "" {
+		return "", "", jira.ErrInput("invalid_connection_auth")
+	}
+	site, err := httprequest.ValidBaseURL(input.Site)
+	if err != nil {
+		return "", "", jira.ErrInput(err.Error())
+	}
+	input.Site = site
+	input.Email, input.ClientID = strings.TrimSpace(input.Email), strings.TrimSpace(input.ClientID)
+	switch input.AuthType {
+	case httprequest.AuthBearer:
+		if input.Email != "" || input.ClientID != "" {
+			return "", "", jira.ErrInput("invalid_connection_auth")
+		}
+	case httprequest.AuthBasic:
+		if !httprequest.ValidUsername(input.Email) || input.ClientID != "" {
+			return "", "", jira.ErrInput("http_invalid_username")
+		}
+	case httprequest.AuthHeader:
+		if !httprequest.ValidHeaderName(input.ClientID) || input.Email != "" {
+			return "", "", jira.ErrInput("http_invalid_header_name")
+		}
+	default:
+		return "", "", jira.ErrInput("invalid_connection_auth")
+	}
+	return input.Token, "http_invalid_secret", nil
 }

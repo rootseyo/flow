@@ -1454,13 +1454,15 @@ components:
         suspended: {type: boolean}
     AuthType:
       type: string
-      enum: [oauth_client_credentials, oauth_authorization_code, api_token, scoped_token, service_account]
+      enum: [oauth_client_credentials, oauth_authorization_code, api_token, scoped_token, service_account, http_bearer, http_basic, http_header]
       description: >-
         oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed
         use is pending Atlassian confirmation. oauth_authorization_code is a Jira Data Center incoming link or a Google
         (Gmail) authorization, completed with POST /api/v1/connections/{id}/authorize. The token types are for internal
-        testing only — Atlassian does not allow third-party products to collect API tokens.
-    ConnectorType: {type: string, enum: [jira, confluence, gmail]}
+        testing only — Atlassian does not allow third-party products to collect API tokens. http_bearer, http_basic and
+        http_header belong to http connections (a customer's own HTTPS service; Atlassian hosts are refused): the
+        secret is sent as token, the Basic user name as email and the custom header name as clientId.
+    ConnectorType: {type: string, enum: [jira, confluence, gmail, http]}
     ConnectionStatus: {type: string, enum: [CONNECTED, DISCONNECTED, AUTHENTICATION_FAILED, PERMISSION_DENIED, TOKEN_EXPIRED, RATE_LIMITED, UNREACHABLE, CONFIGURATION_REQUIRED]}
     MetadataResource: {type: string, enum: [projects, fields, priorities, statuses, issue-types, users, components, versions]}
     ConnectionInput:
@@ -1470,12 +1472,12 @@ components:
         name: {type: string}
         connector: {$ref: '#/components/schemas/ConnectorType'}
         authType: {$ref: '#/components/schemas/AuthType'}
-        site: {type: string, description: Jira Data Center base URL (https, port 443), or a Jira Cloud site for API tokens}
+        site: {type: string, description: 'Jira Data Center base URL (https, port 443), a Jira Cloud site for API tokens, or the base URL of an http connection'}
         cloudId: {type: string}
         email: {type: string}
         clientId: {type: string}
         eventMode: {type: string, enum: [polling], default: polling, description: Webhook and hybrid modes are not available yet}
-        token: {type: string, writeOnly: true, description: API token (internal use only)}
+        token: {type: string, writeOnly: true, description: 'API token (internal use only), or the bearer token, Basic password or header value of an http connection'}
         clientSecret: {type: string, writeOnly: true, description: OAuth client secret}
         revision: {type: integer}
     Connection:

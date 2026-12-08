@@ -82,6 +82,9 @@ export function SchemaForm({
 }) {
   const schema = resolve(root, pointer);
   const properties = Object.entries(schema.properties ?? {});
+  // Node types may label a shared field name differently: "field_<type>_<name>"
+  // (e.g. field_http_request_query) wins over "field_<name>".
+  const scope = (pointer.split("/").pop() ?? "").replace(/Config$/, "");
   if (properties.length === 0) return <p className="hint">{t("no_config")}</p>;
   const set = (name: string, next: unknown) => {
     const copy = { ...value };
@@ -96,8 +99,12 @@ export function SchemaForm({
         // Values the editor manages itself, such as a command approval.
         if (property["x-hidden"]) return null;
         const id = `${prefix}-${name}`;
-        const label = t(`field_${name}`, { defaultValue: name });
-        const help = t(`field_${name}_help`, { defaultValue: "" });
+        const label = t([`field_${scope}_${name}`, `field_${name}`], {
+          defaultValue: name,
+        });
+        const help = t([`field_${scope}_${name}_help`, `field_${name}_help`], {
+          defaultValue: "",
+        });
         const required = schema.required?.includes(name) ?? false;
         const current = value[name];
         let control;
@@ -242,7 +249,9 @@ export function SchemaForm({
               onChange={(e) =>
                 set(
                   name,
-                  e.target.value === "" && !required ? undefined : e.target.value,
+                  e.target.value === "" && !required
+                    ? undefined
+                    : e.target.value,
                 )
               }
             />

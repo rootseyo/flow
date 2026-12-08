@@ -98,6 +98,7 @@ func registerActions() {
 		Action: addComment{}, Expressions: []string{"issue", "text"},
 	})
 	registerMoreActions()
+	registerHTTPAction()
 }
 
 type target struct {

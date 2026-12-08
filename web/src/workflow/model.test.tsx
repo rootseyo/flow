@@ -113,3 +113,56 @@ test("renders a form from the node configuration schema", () => {
   fireEvent.change(maximum, { target: { value: "" } });
   expect(change).toHaveBeenLastCalledWith({ items: "" });
 });
+
+test("labels a shared field name per node type", () => {
+  const root: JSONSchema = {
+    $defs: {
+      http_requestConfig: {
+        type: "object",
+        required: ["method", "url"],
+        properties: {
+          method: { type: "string", enum: ["GET", "POST"], default: "GET" },
+          url: { type: "string" },
+          query: { type: "string" },
+          bodyType: { type: "string", enum: ["json", "text"] },
+          failOnHttpError: { type: "boolean", default: true },
+        },
+      },
+      jira_searchIssuesConfig: {
+        type: "object",
+        properties: { query: { type: "string" } },
+      },
+    },
+  };
+  expect(defaults(root, "#/$defs/http_requestConfig")).toEqual({
+    method: "GET",
+    url: "",
+    failOnHttpError: true,
+  });
+  const props = {
+    root,
+    value: {},
+    onChange: vi.fn(),
+    disabled: false,
+    prefix: "n",
+  };
+  const { unmount } = render(
+    <SchemaForm
+      {...props}
+      pointer="#/$defs/http_requestConfig"
+      t={i18n.getFixedT("ko")}
+    />,
+  );
+  expect(screen.getByLabelText(/쿼리 매개변수/)).toBeTruthy();
+  expect(screen.getByLabelText(/오류 상태면 실패/)).toBeTruthy();
+  expect(screen.getByRole("option", { name: "텍스트" })).toBeTruthy();
+  unmount();
+  render(
+    <SchemaForm
+      {...props}
+      pointer="#/$defs/jira_searchIssuesConfig"
+      t={i18n.getFixedT("en")}
+    />,
+  );
+  expect(screen.getByLabelText(/JQL query/)).toBeTruthy();
+});

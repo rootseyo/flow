@@ -10,12 +10,19 @@ type Page =
   operations["listConnections"]["responses"][200]["content"]["application/json"];
 type TestResult =
   operations["testConnection"]["responses"][200]["content"]["application/json"];
-type Kind = "jira_cloud" | "jira_dc" | "confluence" | "gmail";
-const kinds: readonly Kind[] = ["jira_cloud", "jira_dc", "confluence", "gmail"];
+type Kind = "jira_cloud" | "jira_dc" | "confluence" | "gmail" | "http";
+const kinds: readonly Kind[] = [
+  "jira_cloud",
+  "jira_dc",
+  "confluence",
+  "gmail",
+  "http",
+];
 export const callbackPath = "/api/connections/oauth/callback";
 function kindOf(connection: { connector: string; authType: string }): Kind {
   if (connection.connector === "confluence") return "confluence";
   if (connection.connector === "gmail") return "gmail";
+  if (connection.connector === "http") return "http";
   return connection.authType === "oauth_authorization_code"
     ? "jira_dc"
     : "jira_cloud";
@@ -25,6 +32,7 @@ const kindDefaults: Record<Kind, Pick<Input, "connector" | "authType">> = {
   jira_dc: { connector: "jira", authType: "oauth_authorization_code" },
   confluence: { connector: "confluence", authType: "oauth_client_credentials" },
   gmail: { connector: "gmail", authType: "oauth_authorization_code" },
+  http: { connector: "http", authType: "http_bearer" },
 };
 const empty = (kind: Kind = "jira_cloud"): Input => ({
   name: "",
@@ -43,6 +51,17 @@ const authTypes = [
   "scoped_token",
   "service_account",
 ] as const;
+const httpAuthTypes = ["http_bearer", "http_basic", "http_header"] as const;
+/** The body sent for an HTTP connection: the user name travels as email and the header name as clientId. */
+export function httpBody(input: Input): Input {
+  return {
+    ...input,
+    cloudId: "",
+    clientSecret: "",
+    email: input.authType === "http_basic" ? input.email : "",
+    clientId: input.authType === "http_header" ? input.clientId : "",
+  };
+}
 const oauth = (input: Input) =>
   input.authType === "oauth_client_credentials" ||
   input.authType === "oauth_authorization_code";
@@ -144,18 +163,23 @@ export function Connections({
     e.preventDefault();
     if (!input || busy) return;
     const siteBased = input.authType === "api_token" || kind === "jira_dc";
-    const body: Input = {
-      ...input,
-      site: siteBased ? input.site : "",
-      cloudId: siteBased || kind === "gmail" ? "" : input.cloudId,
-      email:
-        input.authType === "api_token" || input.authType === "scoped_token"
-          ? input.email
-          : "",
-      clientId: oauth(input) && kind !== "gmail" ? input.clientId : "",
-      clientSecret: oauth(input) && kind !== "gmail" ? input.clientSecret : "",
-      token: oauth(input) ? "" : input.token,
-    };
+    const body: Input =
+      kind === "http"
+        ? httpBody(input)
+        : {
+            ...input,
+            site: siteBased ? input.site : "",
+            cloudId: siteBased || kind === "gmail" ? "" : input.cloudId,
+            email:
+              input.authType === "api_token" ||
+              input.authType === "scoped_token"
+                ? input.email
+                : "",
+            clientId: oauth(input) && kind !== "gmail" ? input.clientId : "",
+            clientSecret:
+              oauth(input) && kind !== "gmail" ? input.clientSecret : "",
+            token: oauth(input) ? "" : input.token,
+          };
     void run(async () => {
       const saved = await request<Connection>(
         selected ? "connections/" + selected.id : "connections",
@@ -185,7 +209,9 @@ export function Connections({
         "POST",
       );
       setMessage(
-        t("jira_test_pass", { name: result.displayName || result.accountId }),
+        t(selected.connector === "http" ? "http_test_pass" : "jira_test_pass", {
+          name: result.displayName || result.accountId,
+        }),
       );
       setSelected(await request<Connection>("connections/" + selected.id));
     });
@@ -342,6 +368,7 @@ export function Connections({
               {kind === "confluence" && (
                 <p className="notice">{t("confluence_notice")}</p>
               )}
+              {kind === "http" && <p className="notice">{t("http_notice")}</p>}
               {kind === "jira_cloud" &&
                 (oauth(input) ? (
                   <p className="notice">{t("oauth_pending_notice")}</p>
@@ -364,111 +391,185 @@ export function Connections({
                       onChange={(e) => set("name", e.target.value)}
                     />
                   </label>
-                  {kind === "jira_cloud" && (
-                    <label>
-                      {t("auth_type")}
-                      <select
-                        value={input.authType}
-                        onChange={(e) =>
-                          set("authType", e.target.value as Input["authType"])
-                        }
-                      >
-                        {authTypes.map((type) => (
-                          <option key={type} value={type}>
-                            {t(type)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {kind === "gmail" ? (
-                    selected?.email && (
-                      <p className="hint">
-                        {t("gmail_account", { email: selected.email })}
-                      </p>
-                    )
-                  ) : kind === "jira_dc" ? (
-                    <label>
-                      {t("jira_dc_site")}
-                      <input
-                        type="url"
-                        required
-                        placeholder="https://jira.example.com"
-                        value={input.site}
-                        onChange={(e) => set("site", e.target.value)}
-                      />
-                    </label>
-                  ) : input.authType === "api_token" ? (
-                    <label>
-                      {t("jira_site")}
-                      <input
-                        type="url"
-                        required
-                        placeholder="https://example.atlassian.net"
-                        value={input.site}
-                        onChange={(e) => set("site", e.target.value)}
-                      />
-                    </label>
-                  ) : (
-                    <label>
-                      {t("cloud_id")}
-                      <input
-                        required
-                        value={input.cloudId}
-                        onChange={(e) => set("cloudId", e.target.value)}
-                      />
-                    </label>
-                  )}
-                  {oauth(input) && kind !== "gmail" && (
+                  {kind === "http" ? (
                     <>
                       <label>
-                        {t("client_id")}
+                        {t("http_base_url")}
                         <input
+                          type="url"
                           required
-                          autoComplete="off"
-                          maxLength={128}
-                          value={input.clientId}
-                          onChange={(e) => set("clientId", e.target.value)}
+                          maxLength={500}
+                          placeholder="https://api.example.com/v1"
+                          value={input.site}
+                          onChange={(e) => set("site", e.target.value)}
                         />
                       </label>
                       <label>
-                        {t("client_secret")}
+                        {t("auth_type")}
+                        <select
+                          value={input.authType}
+                          onChange={(e) =>
+                            set("authType", e.target.value as Input["authType"])
+                          }
+                        >
+                          {httpAuthTypes.map((type) => (
+                            <option key={type} value={type}>
+                              {t(type)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {input.authType === "http_basic" && (
+                        <label>
+                          {t("http_username")}
+                          <input
+                            required
+                            autoComplete="off"
+                            maxLength={200}
+                            value={input.email}
+                            onChange={(e) => set("email", e.target.value)}
+                          />
+                        </label>
+                      )}
+                      {input.authType === "http_header" && (
+                        <label>
+                          {t("http_header_name")}
+                          <input
+                            required
+                            autoComplete="off"
+                            maxLength={128}
+                            placeholder="X-API-Key"
+                            value={input.clientId}
+                            onChange={(e) => set("clientId", e.target.value)}
+                          />
+                        </label>
+                      )}
+                      <label>
+                        {t("http_secret")}
                         <input
                           type="password"
                           autoComplete="new-password"
                           required={!selected}
                           maxLength={4096}
-                          value={input.clientSecret}
-                          onChange={(e) => set("clientSecret", e.target.value)}
+                          value={input.token}
+                          onChange={(e) => set("token", e.target.value)}
                         />
                       </label>
                     </>
-                  )}
-                  {(input.authType === "api_token" ||
-                    input.authType === "scoped_token") && (
-                    <label>
-                      {t("email")}
-                      <input
-                        type="email"
-                        autoComplete="off"
-                        required
-                        value={input.email}
-                        onChange={(e) => set("email", e.target.value)}
-                      />
-                    </label>
-                  )}
-                  {!oauth(input) && (
-                    <label>
-                      {t("jira_token")}
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        required={!selected}
-                        maxLength={4096}
-                        value={input.token}
-                        onChange={(e) => set("token", e.target.value)}
-                      />
-                    </label>
+                  ) : (
+                    <>
+                      {kind === "jira_cloud" && (
+                        <label>
+                          {t("auth_type")}
+                          <select
+                            value={input.authType}
+                            onChange={(e) =>
+                              set(
+                                "authType",
+                                e.target.value as Input["authType"],
+                              )
+                            }
+                          >
+                            {authTypes.map((type) => (
+                              <option key={type} value={type}>
+                                {t(type)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      {kind === "gmail" ? (
+                        selected?.email && (
+                          <p className="hint">
+                            {t("gmail_account", { email: selected.email })}
+                          </p>
+                        )
+                      ) : kind === "jira_dc" ? (
+                        <label>
+                          {t("jira_dc_site")}
+                          <input
+                            type="url"
+                            required
+                            placeholder="https://jira.example.com"
+                            value={input.site}
+                            onChange={(e) => set("site", e.target.value)}
+                          />
+                        </label>
+                      ) : input.authType === "api_token" ? (
+                        <label>
+                          {t("jira_site")}
+                          <input
+                            type="url"
+                            required
+                            placeholder="https://example.atlassian.net"
+                            value={input.site}
+                            onChange={(e) => set("site", e.target.value)}
+                          />
+                        </label>
+                      ) : (
+                        <label>
+                          {t("cloud_id")}
+                          <input
+                            required
+                            value={input.cloudId}
+                            onChange={(e) => set("cloudId", e.target.value)}
+                          />
+                        </label>
+                      )}
+                      {oauth(input) && kind !== "gmail" && (
+                        <>
+                          <label>
+                            {t("client_id")}
+                            <input
+                              required
+                              autoComplete="off"
+                              maxLength={128}
+                              value={input.clientId}
+                              onChange={(e) => set("clientId", e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            {t("client_secret")}
+                            <input
+                              type="password"
+                              autoComplete="new-password"
+                              required={!selected}
+                              maxLength={4096}
+                              value={input.clientSecret}
+                              onChange={(e) =>
+                                set("clientSecret", e.target.value)
+                              }
+                            />
+                          </label>
+                        </>
+                      )}
+                      {(input.authType === "api_token" ||
+                        input.authType === "scoped_token") && (
+                        <label>
+                          {t("email")}
+                          <input
+                            type="email"
+                            autoComplete="off"
+                            required
+                            value={input.email}
+                            onChange={(e) => set("email", e.target.value)}
+                          />
+                        </label>
+                      )}
+                      {!oauth(input) && (
+                        <label>
+                          {t("jira_token")}
+                          <input
+                            type="password"
+                            autoComplete="new-password"
+                            required={!selected}
+                            maxLength={4096}
+                            value={input.token}
+                            onChange={(e) => set("token", e.target.value)}
+                          />
+                        </label>
+                      )}
+                    </>
                   )}
                   {selected && kind !== "gmail" && (
                     <small>{t("keep_token")}</small>

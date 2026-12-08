@@ -1329,12 +1329,12 @@ export interface components {
             suspended: boolean;
         };
         /**
-         * @description oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed use is pending Atlassian confirmation. oauth_authorization_code is a Jira Data Center incoming link or a Google (Gmail) authorization, completed with POST /api/v1/connections/{id}/authorize. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens.
+         * @description oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed use is pending Atlassian confirmation. oauth_authorization_code is a Jira Data Center incoming link or a Google (Gmail) authorization, completed with POST /api/v1/connections/{id}/authorize. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens. http_bearer, http_basic and http_header belong to http connections (a customer's own HTTPS service; Atlassian hosts are refused): the secret is sent as token, the Basic user name as email and the custom header name as clientId.
          * @enum {string}
          */
-        AuthType: "oauth_client_credentials" | "oauth_authorization_code" | "api_token" | "scoped_token" | "service_account";
+        AuthType: "oauth_client_credentials" | "oauth_authorization_code" | "api_token" | "scoped_token" | "service_account" | "http_bearer" | "http_basic" | "http_header";
         /** @enum {string} */
-        ConnectorType: "jira" | "confluence" | "gmail";
+        ConnectorType: "jira" | "confluence" | "gmail" | "http";
         /** @enum {string} */
         ConnectionStatus: "CONNECTED" | "DISCONNECTED" | "AUTHENTICATION_FAILED" | "PERMISSION_DENIED" | "TOKEN_EXPIRED" | "RATE_LIMITED" | "UNREACHABLE" | "CONFIGURATION_REQUIRED";
         /** @enum {string} */
@@ -1343,7 +1343,7 @@ export interface components {
             name: string;
             connector?: components["schemas"]["ConnectorType"];
             authType: components["schemas"]["AuthType"];
-            /** @description Jira Data Center base URL (https */
+            /** @description Jira Data Center base URL (https, port 443), a Jira Cloud site for API tokens, or the base URL of an http connection */
             site?: string;
             cloudId?: string;
             email?: string;
@@ -1354,7 +1354,7 @@ export interface components {
              * @enum {string}
              */
             eventMode: "polling";
-            /** @description API token (internal use only) */
+            /** @description API token (internal use only), or the bearer token, Basic password or header value of an http connection */
             token?: string;
             /** @description OAuth client secret */
             clientSecret?: string;
