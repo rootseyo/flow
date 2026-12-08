@@ -54,7 +54,7 @@ export function Invitation({
   const text = t("invitation_body", {
     invitedBy: info.invitedBy || t("someone"),
     workspace: info.workspace,
-    role: info.role,
+    role: t("role_" + info.role, { defaultValue: info.role }),
   });
   if (!identity)
     return (

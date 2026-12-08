@@ -366,7 +366,12 @@ export function App() {
                 <dl>
                   {[
                     ["account", identity.email],
-                    ["role", identity.role],
+                    [
+                      "role",
+                      t("role_" + identity.role, {
+                        defaultValue: identity.role,
+                      }),
+                    ],
                     ["timezone", identity.timezone],
                   ].map(([key, value]) => (
                     <div key={key}>

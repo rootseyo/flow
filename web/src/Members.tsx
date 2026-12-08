@@ -129,11 +129,13 @@ export function Members({
                           }
                         >
                           {roles.map((r) => (
-                            <option key={r}>{r}</option>
+                            <option key={r} value={r}>
+                              {t("role_" + r, { defaultValue: r })}
+                            </option>
                           ))}
                         </select>
                       ) : (
-                        m.role
+                        t("role_" + m.role, { defaultValue: m.role })
                       )}
                     </td>
                     <td>
@@ -172,14 +174,20 @@ export function Members({
                   {t("member_role")}
                   <select
                     value={role}
+                    aria-describedby="role-help"
                     onChange={(e) =>
                       setRole(e.target.value as (typeof roles)[number])
                     }
                   >
                     {roles.map((r) => (
-                      <option key={r}>{r}</option>
+                      <option key={r} value={r}>
+                        {t("role_" + r, { defaultValue: r })}
+                      </option>
                     ))}
                   </select>
+                  <small className="hint" id="role-help">
+                    {t("role_help_" + role, { defaultValue: "" })}
+                  </small>
                 </label>
               </div>
               <div className="actions">
@@ -239,7 +247,9 @@ export function Members({
                       {invitations.map((i) => (
                         <tr key={i.id}>
                           <td>{i.email}</td>
-                          <td>{i.role}</td>
+                          <td>
+                            {t("role_" + i.role, { defaultValue: i.role })}
+                          </td>
                           <td>
                             {new Date(i.expiresAt).toLocaleDateString(lang)}
                           </td>

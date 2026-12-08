@@ -927,6 +927,16 @@ const en = {
   tpl_digest_intro: "These open issues have no assignee:",
   tpl_weekly_title: "Weekly report",
   tpl_weekly_empty: "No issues were completed this week.",
+  // UX bundle 1
+  role_Administrator: "Administrator",
+  role_Operator: "Operator",
+  role_Editor: "Editor",
+  role_Viewer: "Viewer",
+  role_help_Administrator: "Manages connections, members and every workflow.",
+  role_help_Operator:
+    "Runs and turns workflows on or off, but cannot edit them.",
+  role_help_Editor: "Creates, edits, publishes and runs workflows.",
+  role_help_Viewer: "Sees workflows and executions only.",
 };
 const ko: typeof en = {
   agents: "에이전트",
@@ -1847,9 +1857,47 @@ const ko: typeof en = {
   tpl_digest_intro: "담당자가 없는 미완료 이슈입니다:",
   tpl_weekly_title: "주간 보고",
   tpl_weekly_empty: "이번 주에 완료된 이슈가 없습니다.",
+  // UX bundle 1
+  role_Administrator: "관리자",
+  role_Operator: "운영자",
+  role_Editor: "편집자",
+  role_Viewer: "보기 전용",
+  role_help_Administrator: "연결, 멤버, 모든 워크플로를 관리합니다.",
+  role_help_Operator:
+    "워크플로를 실행하고 켜고 끌 수 있지만 편집할 수는 없습니다.",
+  role_help_Editor: "워크플로를 만들고, 편집하고, 게시하고, 실행합니다.",
+  role_help_Viewer: "워크플로와 실행 기록만 봅니다.",
 };
+export function storedLanguage(): "en" | "ko" | null {
+  try {
+    const saved = localStorage.getItem("language");
+    return saved === "en" || saved === "ko" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+export function detectLanguage(): "en" | "ko" {
+  try {
+    const list =
+      typeof navigator !== "undefined"
+        ? navigator.languages && navigator.languages.length > 0
+          ? navigator.languages
+          : navigator.language
+            ? [navigator.language]
+            : []
+        : [];
+    for (const raw of list) {
+      const lower = raw.toLowerCase();
+      if (lower.startsWith("ko")) return "ko";
+      if (lower.startsWith("en")) return "en";
+    }
+  } catch {
+    // Ignore restricted navigator access.
+  }
+  return "en";
+}
 void i18n.init({
-  lng: localStorage.getItem("language") || "en",
+  lng: storedLanguage() ?? detectLanguage(),
   fallbackLng: "en",
   resources: { en: { translation: en }, ko: { translation: ko } },
   initAsync: false,

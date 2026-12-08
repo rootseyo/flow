@@ -324,3 +324,63 @@ test("a signed-in account accepts changed policies before using BrightFlow", asy
     { termsVersion: "2026-12", privacyVersion: "2026-11" },
   ]);
 });
+
+test("members page translates roles in Korean while sending English API values", async () => {
+  const puts: { url: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("auth/me")) {
+        return Response.json({
+          userId: "u1",
+          role: "Administrator",
+          workspace: "Demo",
+          workspaceId: "demo",
+        });
+      }
+      if (url.endsWith("account/workspaces")) {
+        return Response.json({ items: [] });
+      }
+      if (url.endsWith("members/m2") && init?.method === "PUT") {
+        puts.push({ url, body: JSON.parse(String(init.body)) });
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith("members")) {
+        return Response.json({
+          items: [
+            {
+              id: "m1",
+              userId: "u1",
+              name: "Ada",
+              email: "ada@example.test",
+              role: "Administrator",
+              joinedAt: "2026-12-01T00:00:00Z",
+            },
+            {
+              id: "m2",
+              userId: "u2",
+              name: "Bob",
+              email: "bob@example.test",
+              role: "Viewer",
+              joinedAt: "2026-12-02T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.endsWith("invitations")) {
+        return Response.json({ items: [] });
+      }
+      return Response.json({ items: [] });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), {
+    target: { value: "ko" },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: /^구성원$/ }));
+  const select = await screen.findByLabelText("Bob의 역할");
+  expect(screen.getAllByRole("option", { name: "편집자" }).length).toBeGreaterThan(0);
+  fireEvent.change(select, { target: { value: "Editor" } });
+  await vi.waitFor(() => expect(puts).toHaveLength(1));
+  expect(puts[0].body).toEqual({ role: "Editor" });
+});
