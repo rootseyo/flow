@@ -35,7 +35,12 @@ export function Executions({
   const t = i18n.getFixedT(lang);
   const [items, setItems] = useState<Summary[]>([]);
   const [next, setNext] = useState<string | undefined>();
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(() => {
+    const initial = new URLSearchParams(window.location.search).get("status");
+    return initial && (statuses as readonly string[]).includes(initial)
+      ? initial
+      : "";
+  });
   const [workflow, setWorkflow] = useState("");
   const [workflows, setWorkflows] = useState<WorkflowItem[]>([]);
   const [current, setCurrent] = useState<Execution | null>(null);

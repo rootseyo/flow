@@ -27,6 +27,7 @@ import { Invitation, invitationKey } from "./Invitation";
 import { Members } from "./Members";
 import { Overview } from "./Overview";
 import { System } from "./System";
+import { UsageBanner } from "./UsageBanner";
 import { api, ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
 import {
@@ -321,6 +322,9 @@ export function App() {
             </button>
           </div>
         </header>
+        {signedIn && (
+          <UsageBanner lang={lang} workspaceId={identity.workspaceId} />
+        )}
         <section
           id="main-content"
           tabIndex={-1}

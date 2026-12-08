@@ -968,6 +968,21 @@ const en = {
   onboarding_unknown: "Could not check",
   step_state_done: "Done",
   step_state_todo: "To do",
+  usage_warning_executions:
+    "This workspace has used {{used}} of {{limit}} executions this month. Runs stop at the limit.",
+  usage_reached_executions:
+    "The monthly execution limit ({{limit}}) is reached. New events and scheduled runs are skipped until next month.",
+  usage_warning_activeWorkflows:
+    "{{used}} of {{limit}} active workflows are in use.",
+  usage_reached_activeWorkflows:
+    "The active workflow limit ({{limit}}) is reached. Deactivate one to turn on another.",
+  usage_warning_connections: "{{used}} of {{limit}} connections are in use.",
+  usage_reached_connections: "The connection limit ({{limit}}) is reached.",
+  usage_view: "View usage",
+  dismiss: "Dismiss",
+  recent_failures: "Recent failures",
+  recent_failures_empty: "No failed runs in the last 7 days.",
+  see_all: "See all",
 };
 const ko: typeof en = {
   agents: "에이전트",
@@ -1929,6 +1944,21 @@ const ko: typeof en = {
   onboarding_unknown: "확인하지 못함",
   step_state_done: "완료",
   step_state_todo: "할 일",
+  usage_warning_executions:
+    "이번 달 실행 {{limit}}회 중 {{used}}회를 썼습니다. 한도에 닿으면 실행이 멈춥니다.",
+  usage_reached_executions:
+    "월 실행 한도({{limit}}회)에 닿았습니다. 다음 달까지 새 이벤트와 예약 실행은 건너뜁니다.",
+  usage_warning_activeWorkflows:
+    "활성 워크플로 {{limit}}개 중 {{used}}개를 쓰고 있습니다.",
+  usage_reached_activeWorkflows:
+    "활성 워크플로 한도({{limit}}개)에 닿았습니다. 다른 워크플로를 켜려면 하나를 끄세요.",
+  usage_warning_connections: "연결 {{limit}}개 중 {{used}}개를 쓰고 있습니다.",
+  usage_reached_connections: "연결 한도({{limit}}개)에 닿았습니다.",
+  usage_view: "사용량 보기",
+  dismiss: "닫기",
+  recent_failures: "최근 실패",
+  recent_failures_empty: "최근 7일 동안 실패한 실행이 없습니다.",
+  see_all: "모두 보기",
 };
 export function storedLanguage(): "en" | "ko" | null {
   try {

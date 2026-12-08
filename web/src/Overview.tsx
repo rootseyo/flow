@@ -14,6 +14,7 @@ import i18n from "./locale";
 import { navigate } from "./route";
 
 type WorkspaceUsage = components["schemas"]["WorkspaceUsage"];
+type ExecutionSummary = components["schemas"]["ExecutionSummary"];
 type StepState = "loading" | "done" | "todo" | "error";
 
 interface Step {
@@ -72,6 +73,7 @@ export function Overview({
   const [membersState, setMembersState] = useState<StepState>(
     admin ? "loading" : "todo",
   );
+  const [failures, setFailures] = useState<ExecutionSummary[] | null>(null);
 
   useEffect(() => {
     setHidden(readHidden(identity.workspaceId));
@@ -86,7 +88,8 @@ export function Overview({
       request<{ items: unknown[] }>("workflows"),
       request<{ items: unknown[] }>("executions"),
       admin ? request<{ items: unknown[] }>("members") : Promise.resolve(null),
-    ]).then(([usageRes, wfRes, exRes, memRes]) => {
+      request<{ items: ExecutionSummary[] }>("executions?status=failed"),
+    ]).then(([usageRes, wfRes, exRes, memRes, failRes]) => {
       if (cancelled) return;
       if (usageRes.status === "fulfilled") {
         setUsageState({ status: "ok", data: usageRes.value });
@@ -115,6 +118,16 @@ export function Overview({
               : "todo"
             : "error",
         );
+      }
+      if (failRes.status === "fulfilled") {
+        const cutoff = Date.now() - 7 * 86400 * 1000;
+        setFailures(
+          failRes.value.items
+            .filter((item) => Date.parse(item.createdAt) >= cutoff)
+            .slice(0, 5),
+        );
+      } else {
+        setFailures([]);
       }
     });
     return () => {
@@ -305,6 +318,49 @@ export function Overview({
           )}
         </section>
       )}
+
+      <section className="panel checklistPanel">
+        <div className="checklistHeader">
+          <h2>{t("recent_failures")}</h2>
+          <button
+            type="button"
+            className="link"
+            onClick={() =>
+              navigate({ page: "executions" }, { search: "?status=failed" })
+            }
+          >
+            {t("see_all")}
+          </button>
+        </div>
+        {failures === null ? (
+          <p className="hint">{t("loading")}</p>
+        ) : failures.length === 0 ? (
+          <p className="hint">{t("recent_failures_empty")}</p>
+        ) : (
+          <div className="failureList">
+            {failures.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="connectionRow"
+                onClick={() => navigate({ page: "executions", id: item.id })}
+              >
+                <strong>{item.workflowName}</strong>
+                <span>
+                  {item.failedNode
+                    ? t("failed_step", { node: item.failedNode })
+                    : t("status_failed")}
+                  {item.errorCode
+                    ? " · " + t(item.errorCode, { defaultValue: item.errorCode })
+                    : ""}
+                  {" · "}
+                  {new Date(item.createdAt).toLocaleString(lang)}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
 
       <div className="panel">
         <h2>{t("details")}</h2>

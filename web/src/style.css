@@ -395,6 +395,19 @@ dd {
   color: #165b47;
   background: #ddf5e9;
 }
+.warning {
+  padding: 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #6b4700;
+  background: #fff4d6;
+  border: 1px solid #e6c675;
+}
+:root[data-theme="dark"] .warning {
+  color: #fde68a;
+  background: #422c06;
+  border-color: #85580a;
+}
 label > small.error,
 label > .error:not(input):not(select) {
   display: block;
@@ -1649,6 +1662,26 @@ dialog.confirmDialog p {
     grid-column: 2;
     justify-self: start;
   }
+}
+.usageBanner {
+  max-width: 1140px;
+  margin: 16px auto 0;
+  width: calc(100% - 10%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.usageBannerActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.failureList {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
