@@ -493,6 +493,18 @@ label > .error:not(input):not(select) {
 .connectionActions {
   margin-top: 14px;
 }
+.connectionManage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.connectionManage button {
+  justify-content: center;
+  white-space: nowrap;
+}
 .connectionRow {
   display: grid;
   gap: 5px;

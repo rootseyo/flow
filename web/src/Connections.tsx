@@ -673,7 +673,7 @@ export function Connections({
                 </fieldset>
               </form>}
               {selected && (
-                <div className="connectionActions">
+                <div className="connectionActions connectionManage">
                   {selected.authType === "oauth_authorization_code" && (
                     <button
                       className="primary"
