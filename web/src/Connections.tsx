@@ -10,6 +10,7 @@ type Page =
   operations["listConnections"]["responses"][200]["content"]["application/json"];
 type TestResult =
   operations["testConnection"]["responses"][200]["content"]["application/json"];
+type JiraCloudSite = components["schemas"]["JiraCloudSite"];
 type Kind = "jira_cloud" | "jira_dc" | "confluence" | "gmail" | "http";
 const kinds: readonly Kind[] = [
   "jira_cloud",
@@ -111,9 +112,11 @@ export function Connections({
     kinds.filter((k) => k !== "jira_dc"),
   );
   const [jiraAvailable, setJiraAvailable] = useState(false);
+  const [sites, setSites] = useState<JiraCloudSite[]>([]);
   const [newKind, setNewKind] = useState<Kind>("jira_cloud");
   const kind = selected ? kindOf(selected) : newKind;
   const jiraApp = kind === "jira_cloud" && input?.authType === "oauth_authorization_code";
+  const newJiraApp = jiraApp && !selected;
   async function load(next?: string) {
     const data = await request<Page>(
       "connections" + (next ? "?after=" + encodeURIComponent(next) : ""),
@@ -141,13 +144,17 @@ export function Connections({
       await load();
       const connectors = await request<Catalogue>("connectors");
       setOffered(creatableKinds(connectors));
-      setJiraAvailable(connectors.items.some((c) => c.type === "jira" && c.jiraCloudAppAvailable));
+      const hasJiraApp = connectors.items.some((c) => c.type === "jira" && c.jiraCloudAppAvailable);
+      setJiraAvailable(hasJiraApp);
       setGmailAvailable(
         connectors.items.some((c) => c.type === "gmail" && c.available),
       );
       if (returned?.id) {
         select(await request<Connection>("connections/" + returned.id));
         setMessage(t("connection_authorized"));
+      } else if (hasJiraApp) {
+        const pending = await request<{ items: JiraCloudSite[] }>("connections/jira-cloud/sites");
+        setSites(pending.items);
       }
       if (returned?.error) {
         setError(
@@ -219,16 +226,24 @@ export function Connections({
       select(saved);
       setMessage(t("connection_saved"));
       await load();
-      if (jiraApp && !selected) await openAuthorization(saved.id);
     });
   }
-  async function openAuthorization(id: string) {
-    const started = await request<{ url: string }>("connections/" + id + "/authorize", "POST");
+  async function openAuthorization(target: string) {
+    const started = await request<{ url: string }>("connections/" + target + "/authorize", "POST");
     window.location.assign(started.url);
   }
   function authorize() {
     if (!selected) return;
     void run(() => openAuthorization(selected.id));
+  }
+  function pickSite(site: JiraCloudSite) {
+    void run(async () => {
+      const result = await request<{ id: string }>("connections/jira-cloud/sites", "POST", { siteId: site.id });
+      setSites([]);
+      select(await request<Connection>("connections/" + result.id));
+      await load();
+      setMessage(t("connection_authorized"));
+    });
   }
   function check() {
     if (!selected) return;
@@ -343,6 +358,17 @@ export function Connections({
               </button>
             )}
           </section>
+          {!input && sites.length > 0 && (
+            <section className="panel">
+              <h2>{t("jira_cloud_choose_site")}</h2>
+              {sites.map((site) => (
+                <button key={site.id} type="button" className="connectionRow" disabled={busy} onClick={() => pickSite(site)}>
+                  <strong>{site.name}</strong>
+                  <span>{site.url}</span>
+                </button>
+              ))}
+            </section>
+          )}
           {input && (
             <section className="panel">
               <h2>{t(selected ? "edit_connection" : "add_connection")}</h2>
@@ -422,7 +448,7 @@ export function Connections({
                 <p className="notice">{t("confluence_notice")}</p>
               )}
               {kind === "http" && <p className="notice">{t("http_notice")}</p>}
-              {jiraApp && (
+              {jiraApp && (newJiraApp || !jiraAvailable) && (
                 <p className="notice">
                   {t(jiraAvailable ? "jira_cloud_app_notice" : "jira_cloud_not_configured")}
                 </p>
@@ -438,7 +464,13 @@ export function Connections({
                 selected.status !== "CONNECTED" && (
                   <p className="notice warning">{t("authorization_needed")}</p>
                 )}
-              <form onSubmit={save}>
+              {newJiraApp ? (
+                <div className="actions">
+                  <button type="button" className="primary" disabled={busy || !jiraAvailable} onClick={() => void run(() => openAuthorization("jira-cloud"))}>
+                    {t("jira_cloud_connect")}
+                  </button>
+                </div>
+              ) : <form onSubmit={save}>
                 <fieldset disabled={busy}>
                   <label>
                     {t("connection_name")}
@@ -635,11 +667,11 @@ export function Connections({
                   )}
                   <div className="actions">
                     <button className="primary" disabled={jiraApp && !jiraAvailable}>
-                      {t(jiraApp && !selected ? "jira_cloud_connect" : "save_connection")}
+                      {t("save_connection")}
                     </button>
                   </div>
                 </fieldset>
-              </form>
+              </form>}
               {selected && (
                 <div className="connectionActions">
                   {selected.authType === "oauth_authorization_code" && (

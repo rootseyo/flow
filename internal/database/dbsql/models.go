@@ -163,6 +163,16 @@ type EventDelivery struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type JiraCloudAuthorization struct {
+	ID          string
+	StateHash   []byte
+	BindingHash []byte
+	WorkspaceID string
+	UserID      string
+	Ciphertext  []byte
+	ExpiresAt   pgtype.Timestamptz
+}
+
 type LoginCode struct {
 	ChallengeHash []byte
 	UserID        string

@@ -109,7 +109,8 @@ WHERE id = $1;
 -- name: DeleteAccountData :exec
 -- What the cascade would remove on deletion: sign-in identities, mail links and pending authorizations.
 WITH identities AS (DELETE FROM user_identities i WHERE i.user_id = sqlc.arg(user_id)::uuid),
-    tokens AS (DELETE FROM email_tokens t WHERE t.user_id = sqlc.arg(user_id)::uuid)
+    tokens AS (DELETE FROM email_tokens t WHERE t.user_id = sqlc.arg(user_id)::uuid),
+    jira_cloud AS (DELETE FROM jira_cloud_authorizations a WHERE a.user_id = sqlc.arg(user_id)::uuid)
 DELETE FROM connection_authorizations c WHERE c.user_id = sqlc.arg(user_id)::uuid;
 
 -- name: ChangeAccountEmail :execrows

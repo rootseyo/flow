@@ -153,6 +153,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connections/jira-cloud/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Start Atlassian authorization for a new Jira Cloud connection without a name or site URL. Requires Administrator. */
+        post: operations["authorizeNewJiraCloudConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/jira-cloud/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Sites granted to this browser and workspace administrator, or an empty list when no choice is pending. */
+        get: operations["listAuthorizedJiraCloudSites"];
+        put?: never;
+        /** @description Create a connection to a site from the pending authorization. Requires Administrator. */
+        post: operations["selectAuthorizedJiraCloudSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connections/{id}/authorize": {
         parameters: {
             query?: never;
@@ -164,7 +199,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Starts the OAuth 2.0 authorization code flow (PKCE) for a Jira Data Center or Gmail connection. Sets a binding cookie; the browser must open the returned URL and the provider returns to /api/connections/oauth/callback. */
+        /** @description Starts the OAuth 2.0 authorization code flow for an existing Jira Cloud, Jira Data Center or Gmail connection. Sets a binding cookie; the browser must open the returned URL and the provider returns to /api/connections/oauth/callback. */
         post: operations["authorizeConnection"];
         delete?: never;
         options?: never;
@@ -179,7 +214,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Provider redirect. Completes the authorization and redirects to /?connection={id} or /?connection_error={code}. */
+        /** @description Provider redirect. Returns to /?connection={id}, /connections to choose a Jira Cloud site, or /?connection_error={code}. */
         get: operations["connectionOAuthCallback"];
         put?: never;
         post?: never;
@@ -1329,6 +1364,13 @@ export interface components {
             role: string;
             suspended: boolean;
         };
+        JiraCloudSite: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uri */
+            url: string;
+        };
         /**
          * @description oauth_client_credentials is a service account OAuth 2.0 (2LO) credential (Jira Cloud, Confluence Cloud); distributed use is pending Atlassian confirmation. oauth_authorization_code is a server-configured Jira Cloud or Gmail app, or a Jira Data Center incoming link; new Jira Data Center connections are refused with data_center_not_available unless the server sets BRIGHTFLOW_JIRA_DATA_CENTER=allow (ADR 0022). Start authorization with POST /api/v1/connections/{id}/authorize. For Jira Cloud supply the site URL and omit clientId, clientSecret and cloudId. The token types are for internal testing only — Atlassian does not allow third-party products to collect API tokens. http_bearer, http_basic and http_header belong to http connections (a customer's own HTTPS service; Atlassian hosts are refused): the secret is sent as token, the Basic user name as email and the custom header name as clientId.
          * @enum {string}
@@ -2169,6 +2211,95 @@ export interface operations {
                         displayName: string;
                     };
                 };
+            };
+        };
+    };
+    authorizeNewJiraCloudConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Atlassian authorization URL with a browser binding cookie */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                    };
+                };
+            };
+            /** @description Jira Cloud app unavailable */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAuthorizedJiraCloudSites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized Jira Cloud sites */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["JiraCloudSite"][];
+                    };
+                };
+            };
+        };
+    };
+    selectAuthorizedJiraCloudSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    siteId: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Connection created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description Authorization expired or site was not granted */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

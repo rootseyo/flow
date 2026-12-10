@@ -24,8 +24,8 @@ test("manage connections across services and see test results", async ({ page })
   // Gmail needs BrightFlow's Google client, which this fixture does not configure.
   await expect(page.getByRole("radio", { name: /^Gmail/ })).toBeDisabled();
   await expect(page.getByLabel("Client secret")).toHaveCount(0);
-  await page.getByLabel("Connection name").fill("Authorized Jira");
-  await page.getByLabel("Jira Cloud site").fill("https://demo.atlassian.net");
+  await expect(page.getByLabel("Connection name")).toHaveCount(0);
+  await expect(page.getByLabel("Jira Cloud site")).toHaveCount(0);
   const legacyOrigin = new URL(page.url()).origin;
   // Observe the navigation without contacting a real Atlassian tenant.
   await page.route("https://auth.atlassian.com/authorize?**", (route) =>

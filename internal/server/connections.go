@@ -12,6 +12,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
+	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/pkg/connector"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -43,6 +44,9 @@ func (a *api) registerConnections(r chi.Router, service *connection.Service) {
 		})
 		r.Get("/", h.list)
 		r.Post("/", h.save)
+		r.Post("/jira-cloud/authorize", a.authorizeJiraCloud(service))
+		r.Get("/jira-cloud/sites", h.jiraCloudSites)
+		r.Post("/jira-cloud/sites", a.selectJiraCloudSite(service))
 		r.Route("/{id}", func(r chi.Router) {
 			r.Use(validUUID("id", "connection_not_found"))
 			r.Get("/", h.detail)
@@ -195,9 +199,62 @@ func replyJira(w http.ResponseWriter, r *http.Request, code int, value any, err 
 }
 
 const connectionBindingCookie = "brightflow_connect"
+const jiraCloudSiteCookie = "brightflow_jira_sites"
 
 func (a *api) connectionBinding(value string, age int) *http.Cookie {
 	return &http.Cookie{Name: connectionBindingCookie, Value: value, Path: connection.CallbackPath, HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode, MaxAge: age}
+}
+
+func (a *api) jiraCloudSiteBinding(value string, age int) *http.Cookie {
+	return &http.Cookie{Name: jiraCloudSiteCookie, Value: value, Path: "/api/v1/connections/jira-cloud/sites", HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteStrictMode, MaxAge: age}
+}
+
+func (a *api) authorizeJiraCloud(service *connection.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		started, err := service.BeginJiraCloudConnection(r.Context(), actor(r))
+		if err != nil {
+			replyJira(w, r, 200, nil, err)
+			return
+		}
+		http.SetCookie(w, a.jiraCloudSiteBinding("", -1))
+		http.SetCookie(w, a.connectionBinding(started.Binding, 600))
+		respond(w, 200, started)
+	}
+}
+
+func (h jiraRoutes) jiraCloudSites(w http.ResponseWriter, r *http.Request) {
+	items := []connection.JiraCloudSite{}
+	binding, err := r.Cookie(jiraCloudSiteCookie)
+	if err == nil {
+		items, err = h.service.JiraCloudSiteChoices(r.Context(), actor(r), binding.Value)
+		if err != nil {
+			replyJira(w, r, 200, nil, err)
+			return
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	respond(w, 200, map[string]any{"items": items})
+}
+
+func (a *api) selectJiraCloudSite(service *connection.Service) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			SiteID string `json:"siteId"`
+		}
+		if !readJSON(w, r, &body, 1024) {
+			return
+		}
+		binding, err := r.Cookie(jiraCloudSiteCookie)
+		if err != nil {
+			problem(w, 422, "jira_cloud_choice_expired")
+			return
+		}
+		id, err := service.SelectJiraCloudSite(r.Context(), actor(r), binding.Value, body.SiteID)
+		if err == nil {
+			http.SetCookie(w, a.jiraCloudSiteBinding("", -1))
+		}
+		replyJira(w, r, 201, map[string]string{"id": id}, err)
+	}
 }
 
 // authorizeConnection starts the OAuth authorization of a connection. The
@@ -228,13 +285,23 @@ func (a *api) connectionCallback(service *connection.Service) http.HandlerFunc {
 		if binding != nil {
 			value = binding.Value
 		}
-		id, err := service.CompleteAuthorization(r.Context(), query.Get("state"), value, query.Get("code"))
+		id, err := service.CompleteJiraCloudConnection(r.Context(), query.Get("state"), value, query.Get("code"))
+		if errors.Is(err, pgx.ErrNoRows) {
+			id, err = service.CompleteAuthorization(r.Context(), query.Get("state"), value, query.Get("code"))
+		} else if err == nil && id == "" {
+			http.SetCookie(w, a.jiraCloudSiteBinding(value, 600))
+			http.Redirect(w, r, "/connections", http.StatusSeeOther)
+			return
+		}
 		var validation jira.ErrInput
+		var limit quota.Exceeded
 		switch {
 		case err == nil:
 			http.Redirect(w, r, "/?connection="+url.QueryEscape(id), http.StatusSeeOther)
 		case errors.As(err, &validation):
 			http.Redirect(w, r, "/?connection_error="+url.QueryEscape(validation.Error()), http.StatusSeeOther)
+		case errors.As(err, &limit):
+			http.Redirect(w, r, "/?connection_error="+url.QueryEscape(limit.Code), http.StatusSeeOther)
 		default:
 			if !errors.Is(err, connection.ErrAuthorizationFailed) {
 				slog.Error("Connection authorization failed", "error_type", fmt.Sprintf("%T", err), "request_id", middleware.GetReqID(r.Context()))

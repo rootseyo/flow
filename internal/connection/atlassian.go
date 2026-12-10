@@ -39,34 +39,60 @@ func AtlassianFromEnvironment() (*AtlassianApp, error) {
 	return &AtlassianApp{ClientID: id, ClientSecret: strings.TrimSpace(string(data))}, nil
 }
 
-func (s *Service) jiraCloudID(ctx context.Context, site, token string) (string, error) {
+type JiraCloudSite struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+func (s *Service) jiraCloudSites(ctx context.Context, token string) ([]JiraCloudSite, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, atlassianResources, nil)
 	if err != nil {
-		return "", ErrAuthorizationFailed
+		return nil, ErrAuthorizationFailed
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
 	resp, err := s.jira.HTTP().Do(req)
 	if err != nil {
-		return "", ErrAuthorizationFailed
+		return nil, ErrAuthorizationFailed
 	}
 	defer resp.Body.Close()
 	var resources []struct {
-		ID     string   `json:"id"`
-		URL    string   `json:"url"`
+		JiraCloudSite
 		Scopes []string `json:"scopes"`
 	}
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(resp.Body, 256<<10)).Decode(&resources) != nil {
-		return "", ErrAuthorizationFailed
+		return nil, ErrAuthorizationFailed
 	}
+	sites := []JiraCloudSite{}
+	seen := make(map[string]bool)
 	for _, resource := range resources {
 		host, err := jira.CloudSite(resource.URL)
-		if err != nil || host != site || !slices.Contains(resource.Scopes, "read:jira-work") {
+		if err != nil || !slices.Contains(resource.Scopes, "read:jira-work") {
 			continue
 		}
-		cfg := jira.Config{AuthType: jira.OAuthAuthorizationCode, Site: site, CloudID: resource.ID}
-		if _, err := cfg.BaseURL(); err == nil {
-			return resource.ID, nil
+		cfg := jira.Config{AuthType: jira.OAuthAuthorizationCode, Site: host, CloudID: resource.ID}
+		id := strings.ToLower(resource.ID)
+		if _, err := cfg.BaseURL(); err == nil && !seen[id] {
+			seen[id] = true
+			name := strings.TrimSpace(resource.Name)
+			if name == "" {
+				name = strings.TrimPrefix(host, "https://")
+			}
+			sites = append(sites, JiraCloudSite{ID: id, Name: name, URL: host})
+		}
+	}
+	return sites, nil
+}
+
+func (s *Service) jiraCloudID(ctx context.Context, site, token string) (string, error) {
+	sites, err := s.jiraCloudSites(ctx, token)
+	if err != nil {
+		return "", err
+	}
+	for _, candidate := range sites {
+		if candidate.URL == site {
+			return candidate.ID, nil
 		}
 	}
 	return "", jira.ErrInput("jira_cloud_site_not_granted")

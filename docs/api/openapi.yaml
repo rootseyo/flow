@@ -167,12 +167,55 @@ paths:
                 properties:
                   accountId: {type: string}
                   displayName: {type: string}
+  /api/v1/connections/jira-cloud/authorize:
+    post:
+      operationId: authorizeNewJiraCloudConnection
+      description: Start Atlassian authorization for a new Jira Cloud connection without a name or site URL. Requires Administrator.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Atlassian authorization URL with a browser binding cookie
+          content:
+            application/json:
+              schema: {type: object, required: [url], properties: {url: {type: string, format: uri}}}
+        '422': {description: Jira Cloud app unavailable}
+  /api/v1/connections/jira-cloud/sites:
+    get:
+      operationId: listAuthorizedJiraCloudSites
+      description: Sites granted to this browser and workspace administrator, or an empty list when no choice is pending.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Authorized Jira Cloud sites
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/JiraCloudSite'}}
+    post:
+      operationId: selectAuthorizedJiraCloudSite
+      description: Create a connection to a site from the pending authorization. Requires Administrator.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [siteId], properties: {siteId: {type: string, format: uuid}}}
+      responses:
+        '201':
+          description: Connection created
+          content:
+            application/json:
+              schema: {type: object, required: [id], properties: {id: {type: string, format: uuid}}}
+        '422': {description: Authorization expired or site was not granted}
   /api/v1/connections/{id}/authorize:
     parameters: [{$ref: '#/components/parameters/ConnectionId'}]
     post:
       operationId: authorizeConnection
       description: >-
-        Starts the OAuth 2.0 authorization code flow (PKCE) for a Jira Data Center or Gmail connection. Sets a binding
+        Starts the OAuth 2.0 authorization code flow for an existing Jira Cloud, Jira Data Center or Gmail connection. Sets a binding
         cookie; the browser must open the returned URL and the provider returns to /api/connections/oauth/callback.
       security: [{session: []}]
       responses:
@@ -185,7 +228,7 @@ paths:
   /api/connections/oauth/callback:
     get:
       operationId: connectionOAuthCallback
-      description: Provider redirect. Completes the authorization and redirects to /?connection={id} or /?connection_error={code}.
+      description: Provider redirect. Returns to /?connection={id}, /connections to choose a Jira Cloud site, or /?connection_error={code}.
       parameters:
         - {name: state, in: query, schema: {type: string}}
         - {name: code, in: query, schema: {type: string}}
@@ -1476,6 +1519,13 @@ components:
         name: {type: string}
         role: {type: string}
         suspended: {type: boolean}
+    JiraCloudSite:
+      type: object
+      required: [id, name, url]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        url: {type: string, format: uri}
     AuthType:
       type: string
       enum: [oauth_client_credentials, oauth_authorization_code, api_token, scoped_token, service_account, http_bearer, http_basic, http_header]

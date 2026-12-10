@@ -188,7 +188,8 @@ func (q *Queries) DeleteAccount(ctx context.Context, id string) error {
 
 const deleteAccountData = `-- name: DeleteAccountData :exec
 WITH identities AS (DELETE FROM user_identities i WHERE i.user_id = $1::uuid),
-    tokens AS (DELETE FROM email_tokens t WHERE t.user_id = $1::uuid)
+    tokens AS (DELETE FROM email_tokens t WHERE t.user_id = $1::uuid),
+    jira_cloud AS (DELETE FROM jira_cloud_authorizations a WHERE a.user_id = $1::uuid)
 DELETE FROM connection_authorizations c WHERE c.user_id = $1::uuid
 `
 

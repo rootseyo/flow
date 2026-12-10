@@ -35,6 +35,7 @@ import (
 const (
 	cloudClientID     = "fixture-jira-cloud-app"
 	cloudClientSecret = "fixture-jira-cloud-secret"
+	secondJiraCloudID = "95f5323d-c605-4a27-ab66-91bab7782562"
 	dcHost            = "jira.example.test"
 	dcClientID        = "0123456789abcdef0123456789abcdef"
 	dcClientSecret    = "dc-secret-value-123456"
@@ -126,14 +127,18 @@ func (m *mockServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Content-Type") == "application/json" {
 			var grant map[string]string
 			_ = json.Unmarshal(body, &grant)
-			validGrant := grant["grant_type"] == "authorization_code" && grant["code"] == "jira-cloud-code" &&
+			validGrant := grant["grant_type"] == "authorization_code" && (grant["code"] == "jira-cloud-code" || grant["code"] == "jira-cloud-multi") &&
 				grant["redirect_uri"] == "http://localhost:8080/api/connections/oauth/callback"
 			validRefresh := grant["grant_type"] == "refresh_token" && grant["refresh_token"] == "jira-cloud-refresh"
 			if grant["client_id"] != cloudClientID || grant["client_secret"] != cloudClientSecret || (!validGrant && !validRefresh) {
 				m.json(w, 401, nil)
 				return
 			}
-			m.json(w, 200, map[string]any{"access_token": "jira-cloud-access", "refresh_token": "jira-cloud-refresh", "token_type": "Bearer", "expires_in": 3600})
+			access := "jira-cloud-access"
+			if grant["code"] == "jira-cloud-multi" {
+				access = "jira-cloud-multi-access"
+			}
+			m.json(w, 200, map[string]any{"access_token": access, "refresh_token": "jira-cloud-refresh", "token_type": "Bearer", "expires_in": 3600})
 			return
 		}
 		form, _ := url.ParseQuery(string(body))
@@ -143,16 +148,21 @@ func (m *mockServices) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		m.json(w, 200, map[string]any{"access_token": "conf-access", "token_type": "Bearer", "expires_in": 3600})
 	case host == "api.atlassian.com" && r.URL.Path == "/oauth/token/accessible-resources":
-		if !m.bearer(r, "jira-cloud-access") {
+		multi := m.bearer(r, "jira-cloud-multi-access")
+		if !multi && !m.bearer(r, "jira-cloud-access") {
 			m.json(w, 401, nil)
 			return
 		}
-		m.json(w, 200, []map[string]any{
+		sites := []map[string]any{
 			{"id": confluenceID, "url": "https://confluence.atlassian.net", "scopes": []string{"read:confluence-content.all"}},
-			{"id": mockCloud, "url": "https://acme.atlassian.net", "scopes": []string{"read:jira-work"}},
-		})
-	case host == "api.atlassian.com" && r.URL.Path == "/ex/jira/"+mockCloud+"/rest/api/3/myself":
-		if !m.bearer(r, "jira-cloud-access") {
+			{"id": mockCloud, "name": "Acme Jira", "url": "https://acme.atlassian.net", "scopes": []string{"read:jira-work"}},
+		}
+		if multi {
+			sites = append(sites, map[string]any{"id": secondJiraCloudID, "name": "Engineering Jira", "url": "https://engineering.atlassian.net", "scopes": []string{"read:jira-work"}})
+		}
+		m.json(w, 200, sites)
+	case host == "api.atlassian.com" && (r.URL.Path == "/ex/jira/"+mockCloud+"/rest/api/3/myself" || r.URL.Path == "/ex/jira/"+secondJiraCloudID+"/rest/api/3/myself"):
+		if !m.bearer(r, "jira-cloud-access") && !m.bearer(r, "jira-cloud-multi-access") {
 			m.json(w, 401, nil)
 			return
 		}
@@ -415,8 +425,8 @@ func TestConnectors(t *testing.T) {
 		Support  string `json:"support"`
 		Revision int64  `json:"revision"`
 	}
-	// authorize runs the browser part of the authorization code flow and returns the callback redirect.
-	authorize := func(id, provider, code string, tamper bool) string {
+	// consent runs the browser part of the authorization code flow.
+	consent := func(id, provider, code string, tamper bool) (string, *http.Response) {
 		t.Helper()
 		res := send("POST", "/api/v1/connections/"+id+"/authorize", nil)
 		defer res.Body.Close()
@@ -455,7 +465,11 @@ func TestConnectors(t *testing.T) {
 		if back.StatusCode != http.StatusSeeOther {
 			t.Fatalf("callback: %d", back.StatusCode)
 		}
-		return started.URL + " -> " + back.Header.Get("Location")
+		return started.URL, back
+	}
+	authorize := func(id, provider, code string, tamper bool) string {
+		started, back := consent(id, provider, code, tamper)
+		return started + " -> " + back.Header.Get("Location")
 	}
 	runManual := func(name string, definition string, input map[string]any) map[string]any {
 		t.Helper()
@@ -548,6 +562,73 @@ func TestConnectors(t *testing.T) {
 		}
 		if _, err := fresh.Test(ctx, connection.Ref{ID: cloud.ID, Workspace: actor.WorkspaceID}); err != nil {
 			t.Fatal(err)
+		}
+	})
+
+	t.Run("jira cloud consent before creating a connection", func(t *testing.T) {
+		if got := authorize("jira-cloud", "jira-cloud", "jira-cloud-code", true); !strings.HasSuffix(got, "connection_error=authorization_failed") {
+			t.Fatal("accepted OAuth state with a different browser binding")
+		}
+		_, back := consent("jira-cloud", "jira-cloud", "jira-cloud-code", false)
+		location := back.Header.Get("Location")
+		if !strings.HasPrefix(location, "/?connection=") {
+			t.Fatalf("expected a single site connection, got %s", location)
+		}
+		var saved connection.Connection
+		call("GET", "/api/v1/connections/"+strings.TrimPrefix(location, "/?connection="), nil, 200, &saved)
+		if saved.Name != "Acme Jira" || saved.CloudID != mockCloud || saved.Status != "CONNECTED" {
+			t.Fatal("the single site did not become a named connection")
+		}
+
+		_, back = consent("jira-cloud", "jira-cloud", "jira-cloud-multi", false)
+		if back.Header.Get("Location") != "/connections" {
+			t.Fatal("multiple sites should require a choice")
+		}
+		var binding *http.Cookie
+		for _, cookie := range back.Cookies() {
+			if cookie.Name == "brightflow_jira_sites" && cookie.HttpOnly {
+				binding = cookie
+			}
+		}
+		if binding == nil {
+			t.Fatal("site choice is not bound to the browser")
+		}
+		const sitesPath = "/api/v1/connections/jira-cloud/sites"
+		var options struct{ Items []connection.JiraCloudSite }
+		call("GET", sitesPath, nil, 200, &options)
+		if len(options.Items) != 0 {
+			t.Fatal("site choices were exposed without the binding")
+		}
+		res := send("GET", sitesPath, nil, binding)
+		if err := json.NewDecoder(res.Body).Decode(&options); err != nil {
+			res.Body.Close()
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 200 || len(options.Items) != 2 || options.Items[1].ID != secondJiraCloudID {
+			t.Fatalf("unexpected site choices: %+v", options.Items)
+		}
+		res = send("POST", sitesPath, map[string]string{"siteId": confluenceID}, binding)
+		res.Body.Close()
+		if res.StatusCode != 422 {
+			t.Fatal("an ungranted site was accepted")
+		}
+		pick := map[string]string{"siteId": secondJiraCloudID}
+		res = send("POST", sitesPath, pick, binding)
+		var created struct{ ID string }
+		err := json.NewDecoder(res.Body).Decode(&created)
+		res.Body.Close()
+		if err != nil || res.StatusCode != 201 || created.ID == "" {
+			t.Fatalf("select site: %d, %v", res.StatusCode, err)
+		}
+		call("GET", "/api/v1/connections/"+created.ID, nil, 200, &saved)
+		if saved.Name != "Engineering Jira" || saved.Site != "https://engineering.atlassian.net" || saved.Status != "CONNECTED" {
+			t.Fatal("the selected site did not become a named connection")
+		}
+		res = send("POST", sitesPath, pick, binding)
+		res.Body.Close()
+		if res.StatusCode != 422 {
+			t.Fatal("a saved site choice was replayed")
 		}
 	})
 

@@ -70,12 +70,7 @@ func (s *Service) BeginAuthorization(ctx context.Context, actor auth.Identity, i
 				return Authorization{}, jira.ErrInput("jira_cloud_not_configured")
 			}
 			endpoint = atlassianAuthorize
-			query.Set("client_id", s.Atlassian.ClientID)
-			query.Set("scope", atlassianScopes)
-			query.Set("audience", "api.atlassian.com")
-			query.Set("prompt", "consent")
-			query.Del("code_challenge")
-			query.Del("code_challenge_method")
+			query = s.jiraCloudAuthorizationQuery(state)
 			break
 		}
 		endpoint = config(row).OAuthURL() + "/authorize"

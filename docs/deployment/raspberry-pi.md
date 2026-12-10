@@ -134,3 +134,5 @@ Opening sign-up:
 Register BrightFlow's OAuth 2.0 (3LO) app in the Atlassian developer console and enable sharing for the intended users. Configure the Jira scopes `read:jira-user`, `read:jira-work` and `write:jira-work`. Register `https://app.brightnetworks.kr/api/connections/oauth/callback` as the callback URL, or use the configured `BRIGHTFLOW_PUBLIC_URL` with the same callback path for another deployment. The consent request also asks for `offline_access` to refresh credentials for polling.
 
 Set `BRIGHTFLOW_ATLASSIAN_CLIENT_ID` and `BRIGHTFLOW_ATLASSIAN_CLIENT_SECRET_FILE` for the application and any roles that run Jira jobs. For Docker Compose, mount the secret file read-only at that container path using a local Compose override. See [Atlassian's OAuth 3LO documentation](https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/).
+
+Administrators start from Connections → Jira Cloud → Connect on Atlassian. BrightFlow names the connection after the granted site. If Atlassian returns several Jira sites, the administrator chooses which one to connect after returning to BrightFlow.
