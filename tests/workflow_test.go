@@ -420,8 +420,8 @@ func TestWorkflowEngine(t *testing.T) {
 
 	t.Run("list_search_pagination_and_rename", func(t *testing.T) {
 		var page workflow.WorkflowPage
-		call("GET", "/api/v1/workflows", nil, 200, &page)
-		if len(page.Items) == 0 || page.Items[0].LastExecution == nil || page.Items[0].LastExecution.Status != "succeeded" {
+		call("GET", "/api/v1/workflows?q="+url.QueryEscape(created.Name), nil, 200, &page)
+		if len(page.Items) != 1 || page.Items[0].ID != created.ID || page.Items[0].LastExecution == nil || page.Items[0].LastExecution.Status != "succeeded" {
 			t.Fatalf("expected lastExecution on listed workflow, got %+v", page.Items)
 		}
 		target := page.Items[0]

@@ -709,7 +709,8 @@ func TestPollingEngine(t *testing.T) {
 		t.Fatalf("unexpected event history (%d)", len(history.Items))
 	}
 	var usage struct{ Items []polling.UsageRow }
-	call("GET", "/api/v1/api-usage?hours=1", nil, 200, &usage)
+	// Include the preceding hourly bucket if the fixture crossed an hour boundary.
+	call("GET", "/api/v1/api-usage?hours=2", nil, 200, &usage)
 	kinds := map[string]int64{}
 	for _, row := range usage.Items {
 		kinds[row.Kind] += row.Requests
