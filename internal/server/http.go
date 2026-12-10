@@ -166,7 +166,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 		r.Get(p, spa)
 	}
 	r.Get("/assets/*", files.ServeHTTP)
-	for _, file := range []string{"/legal.css", "/favicon.ico", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/manifest.webmanifest"} {
+	for _, file := range []string{"/legal.css", "/favicon.ico", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/manifest.webmanifest", "/og-image.png", "/robots.txt", "/sitemap.xml"} {
 		r.Get(file, files.ServeHTTP)
 	}
 	// Policy pages are static documents linked from sign-up (BRIGHTFLOW_TERMS_URL, BRIGHTFLOW_PRIVACY_URL).

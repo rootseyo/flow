@@ -143,7 +143,7 @@ func TestFoundation(t *testing.T) {
 			t.Fatalf("%s: unexpected page", path)
 		}
 	}
-	for _, file := range []string{"/legal.css", "/favicon.ico", "/icon.svg", "/apple-touch-icon.png", "/manifest.webmanifest"} {
+	for _, file := range []string{"/legal.css", "/favicon.ico", "/icon.svg", "/apple-touch-icon.png", "/manifest.webmanifest", "/og-image.png", "/robots.txt", "/sitemap.xml"} {
 		check("GET", file, nil, nil, "", 200)
 	}
 	check("GET", "/terms.html", nil, nil, "", 404)

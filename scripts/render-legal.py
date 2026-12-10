@@ -16,6 +16,15 @@ HEAD = """<!doctype html>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
+    <meta name="description" content="BrightNetworks가 운영하는 워크플로 자동화 서비스 BrightFlow의 {label}입니다." />
+    <link rel="canonical" href="https://app.brightnetworks.kr/{name}" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="BrightFlow" />
+    <meta property="og:title" content="{title}" />
+    <meta property="og:url" content="https://app.brightnetworks.kr/{name}" />
+    <meta property="og:image" content="https://app.brightnetworks.kr/og-image.png" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="/legal.css" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -44,7 +53,7 @@ def render(name):
         f'          <a href="/{page}"{" aria-current=\"page\"" if page == name else ""}>{label}</a>'
         for page, label in PAGES.items()
     )
-    out = [HEAD.format(title=html.escape(title), name=name, nav=nav), f"      <h1>{html.escape(title)}</h1>"]
+    out = [HEAD.format(title=html.escape(title), name=name, label=PAGES[name], nav=nav), f"      <h1>{html.escape(title)}</h1>"]
     i = 1
     while i < len(lines):
         line = lines[i].strip()

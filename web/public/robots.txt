@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /$
+Allow: /terms
+Allow: /privacy
+Allow: /og-image.png
+Disallow: /
+
+Sitemap: https://app.brightnetworks.kr/sitemap.xml
