@@ -1768,6 +1768,35 @@ dialog.confirmDialog p {
   font-size: 13px;
   font-weight: 600;
 }
+
+/* Event sources */
+.eventSourcesPage > .panel {
+  margin-bottom: 22px;
+}
+.eventSourcesPage .panel > h2 {
+  margin-bottom: 10px;
+}
+.eventSourcesPage .panel > .hint {
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.eventSourcesPage h3 {
+  margin: 22px 0 10px;
+}
+.eventSourcesPage form.notice.warning {
+  margin-top: 18px;
+  padding: 16px 18px;
+}
+.eventSourcesPage .nodeResults li {
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+}
+.eventSourcesPage .nodeResults li > div {
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

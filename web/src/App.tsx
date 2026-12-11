@@ -224,7 +224,9 @@ export function App() {
     { page: "executions", name: "execution_history", icon: History },
     { page: "events", name: "event_sources", icon: Radio },
     { page: "agents", name: "agents", icon: Server },
-    { page: "system", name: "system_health", icon: Activity },
+    ...(identity?.selfHosted
+      ? [{ page: "system" as const, name: "system_health", icon: Activity }]
+      : []),
     { page: "members", name: "members", icon: Users },
     ...(identity?.role === "Administrator"
       ? [{ page: "connections" as const, name: "connections", icon: Plug }]
@@ -323,7 +325,11 @@ export function App() {
           </div>
         </header>
         {signedIn && (
-          <UsageBanner lang={lang} workspaceId={identity.workspaceId} />
+          <UsageBanner
+            lang={lang}
+            workspaceId={identity.workspaceId}
+            selfHosted={identity.selfHosted}
+          />
         )}
         <section
           id="main-content"
@@ -392,7 +398,7 @@ export function App() {
             />
           ) : page === "agents" ? (
             <Agents key={identity.workspaceId} lang={lang} identity={identity} back={home} />
-          ) : page === "system" ? (
+          ) : page === "system" && identity.selfHosted ? (
             <System lang={lang} back={home} />
           ) : page === "events" ? (
             <EventSources lang={lang} role={identity.role} back={home} />

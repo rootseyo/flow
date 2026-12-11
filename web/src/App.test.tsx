@@ -476,3 +476,54 @@ test("deep link URL opens Executions and sidebar click updates location.pathname
   await screen.findByRole("heading", { name: "Demo" });
   expect(window.location.pathname).toBe("/");
 });
+
+test("hides System health menu on hosted servers and falls back from /system", async () => {
+  window.history.pushState(null, "", "/system");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("auth/me")) {
+        return Response.json({
+          userId: "u1",
+          role: "Administrator",
+          workspace: "Demo",
+          workspaceId: "demo",
+          selfHosted: false,
+        });
+      }
+      return Response.json({ items: [] });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), {
+    target: { value: "en" },
+  });
+  await screen.findByRole("heading", { name: "Demo" });
+  expect(
+    screen.queryByRole("button", { name: /^System health$/ }),
+  ).toBeNull();
+});
+
+test("shows System health menu on self-hosted servers", async () => {
+  window.history.pushState(null, "", "/");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("auth/me")) {
+        return Response.json({
+          userId: "u1",
+          role: "Administrator",
+          workspace: "Demo",
+          workspaceId: "demo",
+          selfHosted: true,
+        });
+      }
+      return Response.json({ items: [] });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), {
+    target: { value: "en" },
+  });
+  await screen.findByRole("button", { name: /^System health$/ });
+});

@@ -2060,6 +2060,8 @@ export interface operations {
                         role: "Administrator" | "Operator" | "Editor" | "Viewer";
                         /** @description The account has not accepted the published terms and privacy policy versions. Until it accepts them (POST /api/v1/account/policies), other signed-in endpoints except reading and deleting the account answer 403 policies_acceptance_required. */
                         policiesPending: boolean;
+                        /** @description True when running as a self-hosted installation rather than the hosted SaaS. */
+                        selfHosted?: boolean;
                     };
                 };
             };

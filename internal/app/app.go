@@ -245,7 +245,7 @@ func Run(ctx context.Context, args []string) error {
 		manager.Limits = limits
 		workflows := workflow.New(pool, jobs)
 		workflows.Limits = limits
-		options = append(options, server.WithLimits(limits))
+		options = append(options, server.WithLimits(limits), server.WithHosted(operatorAddr != ""))
 		downloadDir := os.Getenv("BRIGHTFLOW_AGENT_DOWNLOAD_DIR")
 		if downloadDir == "" {
 			if binary, err := os.Executable(); err == nil {

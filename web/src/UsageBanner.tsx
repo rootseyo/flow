@@ -84,9 +84,11 @@ export function pickHighestUsage(usage: WorkspaceUsage): {
 export function UsageBanner({
   lang,
   workspaceId,
+  selfHosted,
 }: {
   lang: string;
   workspaceId: string;
+  selfHosted?: boolean;
 }) {
   const t = i18n.getFixedT(lang);
   const [usage, setUsage] = useState<WorkspaceUsage | null>(null);
@@ -132,7 +134,7 @@ export function UsageBanner({
         <button
           type="button"
           className="secondary"
-          onClick={() => navigate({ page: "system" })}
+          onClick={() => navigate({ page: selfHosted ? "system" : "home" })}
         >
           {t("usage_view")}
         </button>

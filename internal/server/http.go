@@ -46,7 +46,8 @@ type api struct {
 	// usage limits reported by /api/v1/workspace/usage (ADR 0017); enforced by the services.
 	usage quota.Limits
 	// hsts is the Strict-Transport-Security value; empty sends none.
-	hsts string
+	hsts   string
+	hosted bool
 }
 
 // Option configures optional server features.
@@ -54,6 +55,9 @@ type Option func(*api)
 
 // WithLimits reports the installation's per-workspace usage limits.
 func WithLimits(limits quota.Limits) Option { return func(a *api) { a.usage = limits } }
+
+// WithHosted marks the server as a hosted SaaS installation (disables self-hosted-only UI).
+func WithHosted(hosted bool) Option { return func(a *api) { a.hosted = hosted } }
 
 // WithHSTS sends Strict-Transport-Security with maxAge on every response.
 // Zero sends no header, which keeps plain-HTTP development working.
@@ -422,7 +426,8 @@ func (a *api) me(w http.ResponseWriter, r *http.Request) {
 	respond(w, 200, struct {
 		auth.Identity
 		PoliciesPending bool `json:"policiesPending"`
-	}{id, a.accounts.PoliciesPending(id)})
+		SelfHosted      bool `json:"selfHosted"`
+	}{id, a.accounts.PoliciesPending(id), !a.hosted})
 }
 func (a *api) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(cookieName); err == nil {

@@ -85,7 +85,7 @@ export function EventSources({
     }, done);
 
   return (
-    <>
+    <div className="eventSourcesPage">
       <button className="secondary" onClick={back}>
         <ArrowLeft size={15} />
         {t("overview")}
@@ -116,7 +116,7 @@ export function EventSources({
           </button>
         </div>
         {streams.length === 0 ? (
-          <p className="hint">{t(busy ? "working" : "no_streams")}</p>
+          <p className={busy ? "hint" : "empty"}>{t(busy ? "working" : "no_streams")}</p>
         ) : (
           <div className="tableWrap">
             <table>
@@ -312,7 +312,7 @@ export function EventSources({
       <div className="columns runColumns">
         <section className="panel">
           <h2>{t("event_history")}</h2>
-          {events.length === 0 && <p className="hint">{t("no_events")}</p>}
+          {events.length === 0 && <p className="empty">{t("no_events")}</p>}
           <ol className="nodeResults">
             {events.map((e) => (
               <li key={e.id}>
@@ -349,7 +349,7 @@ export function EventSources({
           <h2>{t("api_usage")}</h2>
           <p className="hint">{t("api_usage_note")}</p>
           {usage.length === 0 ? (
-            <p className="hint">{t("no_usage")}</p>
+            <p className="empty">{t("no_usage")}</p>
           ) : (
             <div className="tableWrap">
               <table>
@@ -380,6 +380,6 @@ export function EventSources({
           )}
         </section>
       </div>
-    </>
+    </div>
   );
 }
