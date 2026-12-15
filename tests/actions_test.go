@@ -293,4 +293,49 @@ func TestJiraActions(t *testing.T) {
 	if mock.writes.Load() == 0 {
 		t.Fatal("no writes observed")
 	}
+
+	// A permanent action failure on a step that continues on error takes the
+	// error branch, which sees the code, and the execution succeeds (ADR 0025).
+	var fallback workflow.Workflow
+	call("POST", "/api/v1/workflows", map[string]any{"name": "Fallback", "definition": json.RawMessage(`{"schemaVersion": 1, "nodes": [
+	  {"id": "start", "type": "core.trigger", "config": {}},
+	  ` + action("move", "jira.transitionIssue", `"targetStatus": "'Nowhere'"`)[:len(action("move", "jira.transitionIssue", `"targetStatus": "'Nowhere'"`))-1] + `, "onError": "continue"},
+	  ` + action("after", "jira.addComment", `"text": "'Moved ' + input.resourceKey"`) + `,
+	  ` + action("explain", "jira.addComment", `"text": "'Could not move: ' + nodes.move.error"`) + `
+	], "edges": [{"from": "start", "to": "move"}, {"from": "move", "to": "after"}, {"from": "move", "to": "explain", "when": "error"}]}`)}, 201, &fallback)
+	comments := len(issue("DEV-9").Comments)
+	call("POST", "/api/v1/workflows/"+fallback.ID+"/versions/1/executions", map[string]any{"input": map[string]any{"resourceKey": "DEV-9"}}, 202, &manual)
+	settle()
+	var moveStatus, moveBranch, moveOutput string
+	p.QueryRow(ctx, `SELECT x.status, n.status, n.branch, n.output::text FROM workflow_executions x JOIN workflow_node_executions n ON n.execution_id = x.id
+		WHERE x.id = $1 AND n.node_id = 'move'`, manual.ID).Scan(&status, &moveStatus, &moveBranch, &moveOutput)
+	if status != "succeeded" || moveStatus != "failed" || moveBranch != "error" || !strings.Contains(moveOutput, `"error":"transition_unavailable"`) {
+		t.Fatalf("continue on error: execution %s, move %s/%s %s", status, moveStatus, moveBranch, moveOutput)
+	}
+	if got := issue("DEV-9").Comments; len(got) != comments+1 || !strings.Contains(fmt.Sprint(got[len(got)-1]), "Could not move: transition_unavailable") {
+		t.Fatalf("error branch comment missing: %v", got)
+	}
+	if scalar(`SELECT count(*) FROM workflow_node_executions WHERE execution_id = $1 AND node_id = 'after' AND status = 'skipped'`, manual.ID) != 1 {
+		t.Fatal("the normal path must be skipped after a handled failure")
+	}
+	var history struct {
+		Items []struct {
+			ID         string `json:"id"`
+			FailedNode string `json:"failedNode"`
+		} `json:"items"`
+	}
+	call("GET", "/api/v1/executions?workflowId="+fallback.ID, nil, 200, &history)
+	if len(history.Items) != 1 || history.Items[0].FailedNode != "" {
+		t.Fatalf("a handled failure must not be reported as the failed step: %+v", history.Items)
+	}
+	// Migrations 00025 and 00026 roll back with a handled failure stored and apply again.
+	if err := database.MigrateTo(ctx, p, 24); err != nil {
+		t.Fatal(err)
+	}
+	if scalar(`SELECT count(*) FROM workflow_node_executions WHERE branch = 'error'`) != 0 {
+		t.Fatal("rollback must clear the error branch")
+	}
+	if err := database.Migrate(ctx, p); err != nil {
+		t.Fatal(err)
+	}
 }

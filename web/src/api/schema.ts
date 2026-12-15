@@ -1457,12 +1457,20 @@ export interface components {
                 config: {
                     [key: string]: unknown;
                 };
+                /**
+                 * @description stop (default) ends the execution when the step fails. continue records the failure as the step's result ({error, detail}), follows only its error edges and lets the execution go on (ADR 0025).
+                 * @enum {string}
+                 */
+                onError?: "stop" | "continue";
             }[];
             edges: {
                 from: string;
                 to: string;
-                /** @enum {string} */
-                when?: "true" | "false";
+                /**
+                 * @description error is allowed only from a step that continues on error
+                 * @enum {string}
+                 */
+                when?: "true" | "false" | "error";
             }[];
         };
         NodeType: {
@@ -1729,10 +1737,13 @@ export interface components {
             position: number;
             /** @enum {string} */
             status: "succeeded" | "failed" | "skipped";
-            /** @description JSON output of a succeeded node */
+            /** @description JSON output of a succeeded node, or {error, detail} of a failed step that continued */
             output?: unknown;
-            /** @enum {string} */
-            branch?: "true" | "false";
+            /**
+             * @description error marks a failure handled by onError continue
+             * @enum {string}
+             */
+            branch?: "true" | "false" | "error";
             /** @description Stable code, e.g. expression_failed, expression_budget_exceeded, loop_limit_exceeded, invalid_node_output, or an action code such as transition_unavailable, jira_access_denied, action_outcome_uncertain. */
             errorCode?: string;
             /** Format: date-time */

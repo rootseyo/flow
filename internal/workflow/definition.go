@@ -17,7 +17,12 @@ type Node struct {
 	ID     string         `json:"id"`
 	Type   string         `json:"type"`
 	Config map[string]any `json:"config"`
+	// OnError is "stop" (default) or "continue" (ADR 0025).
+	OnError string `json:"onError,omitempty"`
 }
+
+// errorBranch is the branch a node with onError "continue" takes when it fails.
+const errorBranch = "error"
 
 type edge struct {
 	From string `json:"from"`
@@ -26,11 +31,14 @@ type edge struct {
 }
 
 type compiledNode struct {
-	id        string
-	evaluate  evaluateNode
-	action    ActionHandler
-	incoming  []edge
-	ancestors []string
+	id       string
+	evaluate evaluateNode
+	action   ActionHandler
+	// continueOnError records a failure as the node's result and lets the
+	// execution go on; only the node's "error" edges are followed.
+	continueOnError bool
+	incoming        []edge
+	ancestors       []string
 }
 
 type ValidationError string
@@ -67,8 +75,9 @@ func compileDefinition(document json.RawMessage) ([]compiledNode, error) {
 	var graph definition
 	for _, entry := range root["nodes"].([]any) {
 		n := entry.(map[string]any)
+		onError, _ := n["onError"].(string)
 		graph.Nodes = append(graph.Nodes, Node{
-			ID: n["id"].(string), Type: n["type"].(string), Config: n["config"].(map[string]any),
+			ID: n["id"].(string), Type: n["type"].(string), Config: n["config"].(map[string]any), OnError: onError,
 		})
 	}
 	for _, entry := range root["edges"].([]any) {
@@ -94,8 +103,12 @@ func compileDefinition(document json.RawMessage) ([]compiledNode, error) {
 			}
 			trigger = node.ID
 		}
+		continueOnError := node.OnError == "continue"
+		if continueOnError && typ.Trigger {
+			return nil, fmt.Errorf("node %q: a trigger cannot continue on error", node.ID)
+		}
 		types[node.ID] = typ
-		nodes[node.ID] = compiledNode{id: node.ID, evaluate: evaluator, action: typ.action}
+		nodes[node.ID] = compiledNode{id: node.ID, evaluate: evaluator, action: typ.action, continueOnError: continueOnError}
 	}
 	if trigger == "" {
 		return nil, fmt.Errorf("workflow requires exactly one trigger")
@@ -112,7 +125,11 @@ func compileDefinition(document json.RawMessage) ([]compiledNode, error) {
 		if e.To == trigger || e.From == e.To {
 			return nil, fmt.Errorf("invalid edge %q -> %q", e.From, e.To)
 		}
-		if e.When != "" && !slices.Contains(from.Branches, e.When) {
+		if e.When == errorBranch {
+			if !nodes[e.From].continueOnError {
+				return nil, fmt.Errorf("node %q must continue on error to have an error branch", e.From)
+			}
+		} else if e.When != "" && !slices.Contains(from.Branches, e.When) {
 			return nil, fmt.Errorf("node %q cannot emit branch %q", e.From, e.When)
 		}
 		if seen[e] {

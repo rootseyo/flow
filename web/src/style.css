@@ -692,6 +692,14 @@ h2.spaced {
   opacity: 0.55;
   border-left-color: var(--muted);
 }
+.react-flow__handle.errorHandle {
+  background: #c2413b;
+}
+.errorHandle .handleLabel {
+  left: 12px;
+  top: 0;
+  color: #c2413b;
+}
 .handleLabel {
   position: absolute;
   left: 10px;

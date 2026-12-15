@@ -63,6 +63,19 @@ test("build, validate, publish and run a workflow visually", async ({
   await expect(page.locator(".edgeList")).toContainText("escalate (true)");
   await expect(page.locator(".edgeList")).toContainText("backlog (false)");
 
+  // A step that continues on error gets an error branch; stopping again removes it.
+  await node("escalate").click();
+  await page.getByLabel("If this step fails").selectOption("continue");
+  await expect(node("escalate").locator(".errorHandle")).toHaveCount(1);
+  await page.getByLabel("Connect to").selectOption("backlog");
+  await page.getByLabel("Branch").selectOption("error");
+  await page.getByRole("button", { name: "Add connection" }).click();
+  await expect(page.locator(".edgeList")).toContainText("backlog (error)");
+  await expect(page.locator(".react-flow__edge")).toHaveCount(4);
+  await page.getByLabel("If this step fails").selectOption("stop");
+  await expect(page.locator(".react-flow__edge")).toHaveCount(3);
+  await expect(node("escalate").locator(".errorHandle")).toHaveCount(0);
+
   // Rearrange on the canvas; the layout is saved with the draft.
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByRole("status")).toHaveText("Draft saved.");

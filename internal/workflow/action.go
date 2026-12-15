@@ -194,5 +194,6 @@ func (c *checkpoint) completeAction(ctx context.Context, q *dbsql.Queries, p *pe
 	}); err != nil {
 		return false, err
 	}
+	c.handleFailure(p.node, &entry)
 	return c.record(ctx, q, entry, started)
 }

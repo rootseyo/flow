@@ -12,6 +12,7 @@ import {
   Background,
   Controls,
   Handle,
+  useUpdateNodeInternals,
   Position,
   ReactFlow,
   applyEdgeChanges,
@@ -41,11 +42,14 @@ import { ApiError, request } from "../api/client";
 import i18n from "../locale";
 import { setNavigationGuard } from "../route";
 import {
+  ERROR_BRANCH,
   ID_PATTERN,
+  isBranch,
   isTrigger,
   connectionProblem,
   fromDefinition,
   renameNode,
+  setOnError,
   terminal,
   toDefinition,
   toFlowEdge,
@@ -55,6 +59,7 @@ import {
   type Definition,
   type Execution,
   type NodeType,
+  type OnError,
   type StepNode,
 } from "./model";
 import { ExecutionDetail } from "./ExecutionDetail";
@@ -99,6 +104,13 @@ function summary(config: Record<string, unknown>) {
 function StepCard({ id, data, selected }: NodeProps<StepNode>) {
   const { t, types } = useContext(EditorContext)!;
   const branches = types.find((n) => n.type === data.type)?.branches ?? [];
+  // The error handle appears and disappears with the policy; React Flow only
+  // draws edges to handles it has measured.
+  const updateNodeInternals = useUpdateNodeInternals();
+  useEffect(
+    () => updateNodeInternals(id),
+    [id, data.onError, updateNodeInternals],
+  );
   return (
     <div
       className={
@@ -132,6 +144,17 @@ function StepCard({ id, data, selected }: NodeProps<StepNode>) {
         ))
       ) : (
         <Handle id="out" type="source" position={Position.Right} />
+      )}
+      {data.onError === "continue" && (
+        <Handle
+          id={ERROR_BRANCH}
+          type="source"
+          position={Position.Bottom}
+          className="errorHandle"
+          aria-label={t("branch_error")}
+        >
+          <span className="handleLabel">{t("branch_error")}</span>
+        </Handle>
       )}
     </div>
   );
@@ -283,10 +306,7 @@ export function Editor({
     setDirty(true);
   }
   const onConnect = (c: Connection) => {
-    const when =
-      c.sourceHandle === "true" || c.sourceHandle === "false"
-        ? c.sourceHandle
-        : undefined;
+    const when = isBranch(c.sourceHandle) ? c.sourceHandle : undefined;
     connect(c.source, c.target, when);
   };
 
@@ -768,6 +788,12 @@ export function Editor({
                 return true;
               }}
               onConnect={(target, when) => connect(selected.id, target, when)}
+              onOnError={(policy) => {
+                const next = setOnError(nodes, edges, selected.id, policy);
+                setNodes(next.nodes);
+                setEdges(next.edges);
+                setDirty(true);
+              }}
               onDisconnect={(id) => {
                 setEdges((es) => es.filter((e) => e.id !== id));
                 setDirty(true);
@@ -906,6 +932,7 @@ function Inspector({
   onDisconnect,
   onDelete,
   onType,
+  onOnError,
   options,
 }: {
   node: StepNode;
@@ -920,10 +947,19 @@ function Inspector({
   onDisconnect: (id: string) => void;
   onDelete: () => void;
   onType: (type: NodeType) => void;
+  onOnError: (policy: OnError) => void;
   options: Record<string, Option[]>;
 }) {
   const type = schema.nodeTypes.find((n) => n.type === node.data.type);
-  const branches = (type?.branches ?? []) as Branch[];
+  const continues = node.data.onError === "continue";
+  const typeBranches = (type?.branches ?? []) as Branch[];
+  // Branch choices for a new edge; "" is the normal output of a step without branches.
+  const branches: (Branch | "")[] = continues
+    ? [
+        ...(typeBranches.length > 0 ? typeBranches : ([""] as const)),
+        ERROR_BRANCH,
+      ]
+    : typeBranches;
   const [id, setId] = useState(node.id);
   const [idError, setIdError] = useState(false);
   const targets = nodes.filter(
@@ -931,6 +967,7 @@ function Inspector({
   );
   const [target, setTarget] = useState(targets[0]?.id ?? "");
   const [when, setWhen] = useState<Branch | "">(branches[0] ?? "");
+  const selectedWhen = branches.includes(when) ? when : (branches[0] ?? "");
   const outgoing = edges.filter((e) => e.source === node.id);
   function rename() {
     const ok = ID_PATTERN.test(id) && onRename(id);
@@ -995,6 +1032,24 @@ function Inspector({
       {node.data.type === "jira.trigger" && (
         <TestTrigger config={node.data.config} t={t} disabled={disabled} />
       )}
+      {!isTrigger(node.data.type) && (
+        <div className="field">
+          <label htmlFor="node-on-error">{t("on_error")}</label>
+          <select
+            id="node-on-error"
+            value={continues ? "continue" : "stop"}
+            disabled={disabled}
+            aria-describedby="node-on-error-help"
+            onChange={(e) => onOnError(e.target.value as OnError)}
+          >
+            <option value="stop">{t("on_error_stop")}</option>
+            <option value="continue">{t("on_error_continue")}</option>
+          </select>
+          <small id="node-on-error-help" className="hint">
+            {t(continues ? "on_error_continue_help" : "on_error_stop_help")}
+          </small>
+        </div>
+      )}
       <h3>{t("connections_out")}</h3>
       {outgoing.length === 0 && (
         <p className="hint">{t("no_connections_out")}</p>
@@ -1039,12 +1094,16 @@ function Inspector({
               <label htmlFor="edge-branch">{t("branch")}</label>
               <select
                 id="edge-branch"
-                value={when}
-                onChange={(e) => setWhen(e.target.value as Branch)}
+                value={selectedWhen}
+                onChange={(e) => setWhen(e.target.value as Branch | "")}
               >
                 {branches.map((b) => (
                   <option key={b} value={b}>
-                    {b}
+                    {b === ""
+                      ? t("branch_normal")
+                      : b === ERROR_BRANCH
+                        ? t("branch_error")
+                        : b}
                   </option>
                 ))}
               </select>
@@ -1052,7 +1111,7 @@ function Inspector({
           )}
           <button
             className="secondary"
-            onClick={() => onConnect(target, when || undefined)}
+            onClick={() => onConnect(target, selectedWhen || undefined)}
           >
             <Plus size={14} />
             {t("add_edge")}

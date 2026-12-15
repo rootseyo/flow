@@ -670,6 +670,16 @@ const en = {
   failure_alerts_unavailable:
     "This server cannot send email, so no alerts are delivered.",
   failure_alerts_last: "Last alert sent {{time}}",
+  on_error: "If this step fails",
+  on_error_stop: "Stop the run",
+  on_error_continue: "Continue the run",
+  on_error_stop_help: "The run ends as failed at this step.",
+  on_error_continue_help:
+    "The failure is recorded and the run goes on. Only steps connected to the error branch run next; they can read nodes.<step>.error.",
+  branch_error: "error",
+  branch_normal: "normal",
+  edge_error_branch:
+    "Set “If this step fails” to “Continue the run” before connecting the error branch.",
   members: "Members",
   members_sub:
     "People in this workspace and their roles. Administrators invite members and change roles.",
@@ -1684,6 +1694,16 @@ const ko: typeof en = {
   failure_alerts_unavailable:
     "이 서버는 이메일을 보낼 수 없어 알림이 발송되지 않습니다.",
   failure_alerts_last: "마지막 알림 발송: {{time}}",
+  on_error: "이 단계가 실패하면",
+  on_error_stop: "실행 중단",
+  on_error_continue: "실행 계속",
+  on_error_stop_help: "실행이 이 단계에서 실패로 끝납니다.",
+  on_error_continue_help:
+    "실패를 기록하고 실행을 이어 갑니다. 다음에는 오류 분기에 연결된 단계만 실행되며, nodes.<단계>.error로 오류 코드를 읽을 수 있습니다.",
+  branch_error: "오류",
+  branch_normal: "일반",
+  edge_error_branch:
+    "오류 분기를 연결하려면 먼저 '이 단계가 실패하면'을 '실행 계속'으로 설정하세요.",
   members: "구성원",
   members_sub:
     "이 워크스페이스의 사람과 역할입니다. 관리자는 구성원을 초대하고 역할을 바꿀 수 있습니다.",

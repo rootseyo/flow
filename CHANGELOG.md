@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a per-step error policy: a step can continue the run when it fails and route to an error branch that reads `nodes.<step>.error` (`onError`, `when: "error"`, migration 00026). See ADR 0025.
 - Added failure alerts: Administrators get one email digest about every five minutes listing failed runs with links, switchable on the Members page (`GET`/`PUT /api/v1/workspace/notifications`, migration 00025). Requires SMTP or Resend. See ADR 0024.
 - Added URL deep-link routing (`/workflows`, `/workflows/{id}`, `/executions`, `/executions/{id}`, `/events`, `/agents`, `/system`, `/members`, `/connections`, `/account`) with browser back/forward support and unsaved-change guards.
 - Added an Overview getting-started checklist and recent-failures card, plus a workspace usage limit warning banner at 80% and 100%.

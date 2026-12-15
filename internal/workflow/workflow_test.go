@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 )
 
 // runInMemory follows the worker's step semantics without PostgreSQL.
@@ -30,6 +32,9 @@ func runInMemory(t *testing.T, document string, input string) ([]string, map[str
 			status = succeeded
 			if code != "" {
 				status = failed
+				entry := dbsql.SaveWorkflowNodeExecutionParams{Status: status, ErrorCode: code, Output: output}
+				run.handleFailure(node, &entry)
+				branch, output = entry.Branch, entry.Output
 			}
 		}
 		if err := run.addResult(node.id, status, branch, output); err != nil {
@@ -38,7 +43,7 @@ func runInMemory(t *testing.T, document string, input string) ([]string, map[str
 		order = append(order, node.id)
 		statuses[node.id], outputs[node.id] = status+code, string(output)
 		run.next++
-		if status == failed {
+		if status == failed && !handled(status, branch) {
 			break
 		}
 	}
@@ -217,5 +222,72 @@ func TestPermanentFailureKeepsItsDetail(t *testing.T) {
 	// Retried failures carry no output.
 	if outcome := classify(&ActionError{Code: "busy", Detail: detail}, 1); outcome.output != nil {
 		t.Fatalf("retryable failure kept output: %+v", outcome)
+	}
+}
+
+const continueOnError = `{
+  "schemaVersion": 1,
+  "nodes": [
+    {"id": "start", "type": "core.trigger", "config": {}},
+    {"id": "read", "type": "core.transform", "config": {"expression": "input.missing.value"}, "onError": "continue"},
+    {"id": "use", "type": "core.transform", "config": {"expression": "nodes.read"}},
+    {"id": "recover", "type": "core.transform", "config": {"expression": "{'failed': nodes.read.error}"}},
+    {"id": "after", "type": "core.transform", "config": {"expression": "'done'"}}
+  ],
+  "edges": [
+    {"from": "start", "to": "read"},
+    {"from": "read", "to": "use"},
+    {"from": "read", "to": "recover", "when": "error"},
+    {"from": "use", "to": "after"},
+    {"from": "recover", "to": "after"}
+  ]
+}`
+
+func TestContinueOnError(t *testing.T) {
+	order, statuses, outputs := runInMemory(t, continueOnError, `{}`)
+	if got := strings.Join(order, ","); got != "start,read,use,recover,after" {
+		t.Fatalf("unexpected order %s", got)
+	}
+	if !strings.HasPrefix(statuses["read"], failed) || statuses["use"] != skipped || statuses["recover"] != succeeded || statuses["after"] != succeeded {
+		t.Fatalf("statuses %v", statuses)
+	}
+	if !strings.Contains(outputs["read"], `"error"`) || !strings.Contains(outputs["recover"], `"failed"`) {
+		t.Fatalf("outputs %v", outputs)
+	}
+	// Without a failure the error branch is skipped and the normal path runs.
+	_, statuses, _ = runInMemory(t, continueOnError, `{"missing": {"value": 1}}`)
+	if statuses["read"] != succeeded || statuses["use"] != succeeded || statuses["recover"] != skipped || statuses["after"] != succeeded {
+		t.Fatalf("statuses without failure %v", statuses)
+	}
+	// The default still stops the execution at the failure.
+	stop := strings.Replace(strings.Replace(continueOnError, `, "onError": "continue"`, "", 1), `,
+    {"from": "read", "to": "recover", "when": "error"}`, "", 1)
+	stop = strings.Replace(stop, `{"from": "recover", "to": "after"}`, `{"from": "start", "to": "recover"}`, 1)
+	order, _, _ = runInMemory(t, stop, `{}`)
+	if got := strings.Join(order, ","); got != "start,read" {
+		t.Fatalf("stop: unexpected order %s", got)
+	}
+}
+
+func TestErrorBranchValidation(t *testing.T) {
+	for name, document := range map[string]string{
+		"error edge without continue": `{"schemaVersion": 1, "nodes": [
+		  {"id": "start", "type": "core.trigger", "config": {}},
+		  {"id": "a", "type": "core.transform", "config": {"expression": "1"}},
+		  {"id": "b", "type": "core.transform", "config": {"expression": "2"}}],
+		  "edges": [{"from": "start", "to": "a"}, {"from": "a", "to": "b", "when": "error"}]}`,
+		"trigger continues": `{"schemaVersion": 1, "nodes": [
+		  {"id": "start", "type": "core.trigger", "config": {}, "onError": "continue"}], "edges": []}`,
+		"unknown policy": `{"schemaVersion": 1, "nodes": [
+		  {"id": "start", "type": "core.trigger", "config": {}},
+		  {"id": "a", "type": "core.transform", "config": {"expression": "1"}, "onError": "retry"}],
+		  "edges": [{"from": "start", "to": "a"}]}`,
+	} {
+		if err := Validate(json.RawMessage(document)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if err := Validate(json.RawMessage(continueOnError)); err != nil {
+		t.Fatal(err)
 	}
 }

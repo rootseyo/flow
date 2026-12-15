@@ -4,6 +4,7 @@ import {
   connectionProblem,
   fromDefinition,
   renameNode,
+  setOnError,
   toDefinition,
   toLayout,
   uniqueId,
@@ -165,4 +166,53 @@ test("labels a shared field name per node type", () => {
     />,
   );
   expect(screen.getByLabelText(/JQL query/)).toBeTruthy();
+});
+
+test("onError and error edges round-trip and are guarded", () => {
+  const definition = {
+    schemaVersion: 1 as const,
+    nodes: [
+      { id: "start", type: "core.trigger", config: {} },
+      {
+        id: "call",
+        type: "http.request",
+        config: { url: "'https://example.com'" },
+        onError: "continue" as const,
+      },
+      { id: "ok", type: "core.transform", config: { expression: "1" } },
+      { id: "oops", type: "core.transform", config: { expression: "2" } },
+    ],
+    edges: [
+      { from: "start", to: "call" },
+      { from: "call", to: "ok" },
+      { from: "call", to: "oops", when: "error" as const },
+    ],
+  };
+  const { nodes, edges } = fromDefinition(definition, undefined);
+  expect(nodes.find((n) => n.id === "call")?.data.onError).toBe("continue");
+  expect(nodes.find((n) => n.id === "ok")?.data.onError).toBeUndefined();
+  expect(toDefinition(nodes, edges)).toEqual(definition);
+
+  // An error edge needs a source that continues on error.
+  expect(connectionProblem(nodes, edges, "ok", "oops", "error")).toBe(
+    "edge_error_branch",
+  );
+  expect(connectionProblem(nodes, edges, "call", "ok", "error")).toBe("");
+
+  // Renaming keeps the error branch.
+  const renamed = renameNode(nodes, edges, "call", "fetch")!;
+  expect(
+    renamed.edges.some(
+      (e) => e.source === "fetch" && e.sourceHandle === "error",
+    ),
+  ).toBe(true);
+
+  // Stopping on error again drops the policy and the step's error edges.
+  const stopped = setOnError(nodes, edges, "call", "stop");
+  const back = toDefinition(stopped.nodes, stopped.edges);
+  expect(back.nodes.find((n) => n.id === "call")).not.toHaveProperty("onError");
+  expect(back.edges).toEqual([
+    { from: "start", to: "call" },
+    { from: "call", to: "ok" },
+  ]);
 });

@@ -122,7 +122,7 @@ SELECT x.id, x.workflow_id, w.name AS workflow_name, x.version, x.status, x.erro
     coalesce(e.connector, '')::text AS trigger_connector, coalesce(e.type, '')::text AS trigger_type,
     coalesce(e.resource_key, '')::text AS trigger_resource,
     coalesce((SELECT n.node_id FROM workflow_node_executions n
-        WHERE n.execution_id = x.id AND n.status = 'failed' ORDER BY n.position LIMIT 1), '')::text AS failed_node
+        WHERE n.execution_id = x.id AND n.status = 'failed' AND COALESCE(n.branch, '') <> 'error' ORDER BY n.position LIMIT 1), '')::text AS failed_node
 FROM workflow_executions x
 JOIN workflows w ON w.workspace_id = x.workspace_id AND w.id = x.workflow_id
 LEFT JOIN normalized_events e ON e.id = x.event_id

@@ -162,6 +162,7 @@ func (c *checkpoint) step(ctx context.Context, q *dbsql.Queries, id string) (boo
 		entry.Status = succeeded
 		if entry.ErrorCode != "" {
 			entry.Status = failed
+			c.handleFailure(node, &entry)
 		}
 	}
 	entry.FinishedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
@@ -178,7 +179,7 @@ func (c *checkpoint) record(ctx context.Context, q *dbsql.Queries, entry dbsql.S
 	}
 	c.next++
 	status := running
-	if entry.Status == failed {
+	if entry.Status == failed && entry.Branch != errorBranch {
 		status = failed
 	} else if c.next == len(c.plan) {
 		status = succeeded
@@ -193,6 +194,9 @@ func (c *checkpoint) shouldRun(node compiledNode) bool {
 	for _, edge := range node.incoming {
 		source := c.results[edge.From]
 		if source.status == succeeded && (edge.When == "" || edge.When == source.branch) {
+			return true
+		}
+		if edge.When == errorBranch && handled(source.status, source.branch) {
 			return true
 		}
 	}
@@ -224,7 +228,7 @@ func (c *checkpoint) evaluate(ctx context.Context, node compiledNode) (json.RawM
 func (c *checkpoint) variables(node compiledNode) map[string]any {
 	nodes := make(map[string]any, len(node.ancestors))
 	for _, id := range node.ancestors {
-		if result := c.results[id]; result.status == succeeded {
+		if result := c.results[id]; result.status == succeeded || handled(result.status, result.branch) {
 			nodes[id] = result.value
 		}
 	}
@@ -233,7 +237,7 @@ func (c *checkpoint) variables(node compiledNode) map[string]any {
 
 func (c *checkpoint) addResult(id, status, branch string, output []byte) error {
 	var value any
-	if status == succeeded {
+	if status == succeeded || handled(status, branch) {
 		var err error
 		value, err = asCELValue(output)
 		if err != nil {
@@ -243,4 +247,26 @@ func (c *checkpoint) addResult(id, status, branch string, output []byte) error {
 	c.results[id] = nodeResult{status: status, branch: branch, value: value}
 	c.stored += len(output)
 	return nil
+}
+
+// handled reports a failure recorded as the result of a node that continues on error.
+func handled(status, branch string) bool { return status == failed && branch == errorBranch }
+
+// handleFailure turns a failed entry into the node's result when the node
+// continues on error (ADR 0025): the error branch is taken and the output is
+// {"error": code, "detail": earlier output}, so later steps can inspect it.
+// The node keeps its failed status in the execution history.
+func (c *checkpoint) handleFailure(node compiledNode, entry *dbsql.SaveWorkflowNodeExecutionParams) {
+	if !node.continueOnError || entry.Status != failed {
+		return
+	}
+	value := map[string]any{"error": entry.ErrorCode}
+	if len(entry.Output) > 0 {
+		value["detail"] = json.RawMessage(entry.Output)
+	}
+	output, err := json.Marshal(value)
+	if err != nil || len(output) > maxOutputBytes || len(output)+c.stored > maxStoredBytes {
+		output, _ = json.Marshal(map[string]any{"error": entry.ErrorCode})
+	}
+	entry.Branch, entry.Output = errorBranch, output
 }

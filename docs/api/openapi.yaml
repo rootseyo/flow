@@ -1629,6 +1629,12 @@ components:
               id: {type: string}
               type: {type: string}
               config: {type: object, additionalProperties: true}
+              onError:
+                type: string
+                enum: [stop, continue]
+                description: >-
+                  stop (default) ends the execution when the step fails. continue records the failure as the step's
+                  result ({error, detail}), follows only its error edges and lets the execution go on (ADR 0025).
         edges:
           type: array
           items:
@@ -1637,7 +1643,7 @@ components:
             properties:
               from: {type: string}
               to: {type: string}
-              when: {type: string, enum: ['true', 'false']}
+              when: {type: string, enum: ['true', 'false', 'error'], description: error is allowed only from a step that continues on error}
     NodeType:
       type: object
       required: [type, configSchema, branches, trigger]
@@ -1894,8 +1900,8 @@ components:
         nodeId: {type: string}
         position: {type: integer}
         status: {type: string, enum: [succeeded, failed, skipped]}
-        output: {description: JSON output of a succeeded node}
-        branch: {type: string, enum: ['true', 'false']}
+        output: {description: 'JSON output of a succeeded node, or {error, detail} of a failed step that continued'}
+        branch: {type: string, enum: ['true', 'false', 'error'], description: error marks a failure handled by onError continue}
         errorCode:
           type: string
           description: >-

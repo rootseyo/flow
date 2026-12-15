@@ -7,13 +7,21 @@ export type NodeExecution = components["schemas"]["NodeExecution"];
 export type Layout = components["schemas"]["WorkflowLayout"];
 
 export type Config = Record<string, unknown>;
-export type StepData = { type: string; config: Config; status?: string };
+/** "continue" lets the run go on when the step fails (ADR 0025). */
+export type OnError = "stop" | "continue";
+export type StepData = {
+  type: string;
+  config: Config;
+  status?: string;
+  onError?: OnError;
+};
 export type StepNode = Node<StepData, "step">;
-export type Branch = "true" | "false";
+export type Branch = "true" | "false" | "error";
+export const ERROR_BRANCH = "error" as const;
 
 export type Definition = {
   schemaVersion: 1;
-  nodes: { id: string; type: string; config: Config }[];
+  nodes: { id: string; type: string; config: Config; onError?: OnError }[];
   edges: { from: string; to: string; when?: Branch }[];
 };
 
@@ -33,8 +41,8 @@ export function starter(): Definition {
   };
 }
 
-const isBranch = (value: unknown): value is Branch =>
-  value === "true" || value === "false";
+export const isBranch = (value: unknown): value is Branch =>
+  value === "true" || value === "false" || value === ERROR_BRANCH;
 
 export function edgeId(source: string, target: string, when?: string) {
   return `${source}->${target}${when ? ":" + when : ""}`;
@@ -102,7 +110,11 @@ export function fromDefinition(
       type: "step",
       position: layout?.nodes?.[n.id] ?? fallback[n.id],
       deletable: !isTrigger(n.type),
-      data: { type: String(n.type), config: { ...(n.config ?? {}) } },
+      data: {
+        type: String(n.type),
+        config: { ...(n.config ?? {}) },
+        ...(n.onError === "continue" ? { onError: "continue" as const } : {}),
+      },
     })),
     edges: definition.edges.map((e) =>
       toFlowEdge(e.from, e.to, isBranch(e.when) ? e.when : undefined),
@@ -117,6 +129,9 @@ export function toDefinition(nodes: StepNode[], edges: Edge[]): Definition {
       id: n.id,
       type: n.data.type,
       config: n.data.config,
+      ...(n.data.onError === "continue"
+        ? { onError: "continue" as const }
+        : {}),
     })),
     edges: edges.map((e) => {
       const when = e.sourceHandle;
@@ -150,6 +165,11 @@ export function connectionProblem(
   const to = nodes.find((n) => n.id === target);
   if (!to || !nodes.some((n) => n.id === source)) return "edge_unknown";
   if (isTrigger(to.data.type)) return "edge_trigger";
+  if (
+    when === ERROR_BRANCH &&
+    nodes.find((n) => n.id === source)?.data.onError !== "continue"
+  )
+    return "edge_error_branch";
   const handle = when || "out";
   if (
     edges.some(
@@ -201,4 +221,28 @@ export function renameNode(
 
 export function terminal(execution: Execution | null | undefined) {
   return execution?.status === "succeeded" || execution?.status === "failed";
+}
+
+/** Sets a step's error policy. Stopping again removes its error edges. */
+export function setOnError(
+  nodes: StepNode[],
+  edges: Edge[],
+  id: string,
+  onError: OnError,
+): { nodes: StepNode[]; edges: Edge[] } {
+  return {
+    nodes: nodes.map((n) => {
+      if (n.id !== id) return n;
+      const data = { ...n.data };
+      if (onError === "continue") data.onError = "continue";
+      else delete data.onError;
+      return { ...n, data };
+    }),
+    edges:
+      onError === "continue"
+        ? edges
+        : edges.filter(
+            (e) => !(e.source === id && e.sourceHandle === ERROR_BRANCH),
+          ),
+  };
 }

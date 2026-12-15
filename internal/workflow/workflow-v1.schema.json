@@ -29,7 +29,8 @@
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "type": {"type": "string", "minLength": 1, "maxLength": 80},
-        "config": {"type": "object"}
+        "config": {"type": "object"},
+        "onError": {"type": "string", "enum": ["stop", "continue"], "default": "stop"}
       }
     },
     "edge": {
@@ -39,7 +40,7 @@
       "properties": {
         "from": {"$ref": "#/$defs/id"},
         "to": {"$ref": "#/$defs/id"},
-        "when": {"type": "string", "enum": ["true", "false"]}
+        "when": {"type": "string", "enum": ["true", "false", "error"]}
       }
     },
     "triggerConfig": {
