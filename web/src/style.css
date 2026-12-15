@@ -1826,3 +1826,20 @@ dialog.confirmDialog p {
   overflow-wrap: anywhere;
   flex: 1 1 280px;
 }
+
+.testInput .actions {
+  justify-content: flex-start;
+  margin: 4px 0;
+}
+.fieldPaths ul {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+}
+.fieldPaths li {
+  overflow-wrap: anywhere;
+  padding: 2px 0;
+}

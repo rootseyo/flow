@@ -458,6 +458,34 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/WorkflowDraft'}
         '409': {description: Another editor saved the draft first}
+  /api/v1/workflows/{id}/sample-inputs:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      operationId: getSampleInputs
+      description: >-
+        Inputs for a test run: the input of the workflow's latest run started by an event (latest), and an example
+        event of the given trigger type (example; absent for manual triggers and unknown types). Example identifiers
+        are placeholders.
+      security: [{session: []}]
+      parameters:
+        - {name: trigger, in: query, required: false, schema: {type: string, maxLength: 100}}
+      responses:
+        '200':
+          description: Sample inputs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  latest:
+                    type: object
+                    required: [executionId, createdAt, input]
+                    properties:
+                      executionId: {type: string, format: uuid}
+                      createdAt: {type: string, format: date-time}
+                      input: {type: object, additionalProperties: true}
+                  example: {type: object, additionalProperties: true}
+        '404': {description: workflow_not_found}
   /api/v1/workflows/{id}/executions:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     get:

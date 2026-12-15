@@ -109,7 +109,7 @@ var once sync.Once
 func Register() {
 	once.Do(func() {
 		workflow.Register(workflow.Extension{
-			Type: JiraTrigger, Schema: JiraTriggerSchema, Trigger: true,
+			Type: JiraTrigger, Schema: JiraTriggerSchema, Trigger: true, Sample: jiraSample(),
 			Validate: func(config map[string]any) error {
 				_, err := ParseTrigger(config)
 				return err
@@ -117,7 +117,7 @@ func Register() {
 		})
 		registerActions()
 		workflow.Register(workflow.Extension{
-			Type: schedule.TriggerType, Schema: ScheduleSchema, Trigger: true,
+			Type: schedule.TriggerType, Schema: ScheduleSchema, Trigger: true, Sample: scheduleSample(),
 			Validate: func(config map[string]any) error {
 				spec, _ := config["cron"].(string)
 				zone, _ := config["timeZone"].(string)
@@ -125,7 +125,7 @@ func Register() {
 				return err
 			},
 		})
-		workflow.Register(workflow.Extension{Type: webhook.TriggerType, Schema: webhook.Schema, Trigger: true})
+		workflow.Register(workflow.Extension{Type: webhook.TriggerType, Schema: webhook.Schema, Trigger: true, Sample: webhookSample()})
 	})
 }
 

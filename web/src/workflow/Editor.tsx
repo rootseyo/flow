@@ -71,6 +71,7 @@ import {
   type Option,
 } from "./SchemaForm";
 import { ActivationPanel, TestTrigger } from "./Activation";
+import { TestInput } from "./TestInput";
 
 type Workflow = components["schemas"]["Workflow"];
 type Draft = components["schemas"]["WorkflowDraft"];
@@ -845,6 +846,17 @@ export function Editor({
                   )}
                 </select>
                 <label htmlFor="run-input">{t("run_input")}</label>
+                <TestInput
+                  base={base}
+                  trigger={
+                    nodes.find((n) => isTrigger(n.data.type))?.data.type ?? ""
+                  }
+                  input={runInput}
+                  disabled={busy}
+                  onLoad={setRunInput}
+                  t={t}
+                  lang={lang}
+                />
                 <textarea
                   id="run-input"
                   className="code"

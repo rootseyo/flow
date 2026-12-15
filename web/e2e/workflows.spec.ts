@@ -223,5 +223,20 @@ test("build, validate, publish and run a workflow visually", async ({
   await expect(node("webhook").locator(".react-flow__handle.target")).toHaveCount(0);
   await page.getByRole("button", { name: "Validate" }).click();
   await expect(page.getByRole("status")).toHaveText("The workflow is valid.");
+
+  // Test inputs: no event yet, then the trigger's example and its fields.
+  await page.getByRole("button", { name: "Load latest event" }).click();
+  await expect(
+    page.getByText("No event has started this workflow yet."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Load example" }).click();
+  await expect(page.getByText(/Loaded an example event/)).toBeVisible();
+  await expect(page.getByLabel("Input JSON")).toHaveValue(/"webhook\.received"/);
+  await page.getByText(/fields you can use in expressions/).click();
+  await expect(page.getByText("input.payload.body.build.branch")).toBeVisible();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.locator("section[aria-live=polite]")).toContainText(
+    "Succeeded",
+  );
   expect(policyErrors).toEqual([]);
 });

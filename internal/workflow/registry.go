@@ -32,6 +32,9 @@ type Extension struct {
 	Schema   json.RawMessage
 	Branches []string
 	Trigger  bool
+	// Sample is an example execution input of a trigger, shown in the editor
+	// to test a workflow before real events arrive. It may be nil.
+	Sample json.RawMessage
 	// Validate performs checks the schema cannot express. It may be nil.
 	Validate func(config map[string]any) error
 	// Action makes the node side-effecting. Expressions lists the configuration
@@ -81,6 +84,7 @@ type nodeType struct {
 	build  func(map[string]any) (evaluateNode, error)
 	action ActionHandler
 	admin  func(map[string]any) bool
+	sample json.RawMessage
 }
 
 type registry struct {
@@ -151,6 +155,7 @@ func newRegistry(extra []Extension) registry {
 			NodeType: NodeType{e.Type, "#/$defs/" + definitionName(e.Type), append([]string{}, e.Branches...), e.Trigger},
 			action:   e.Action,
 			admin:    e.AdministratorOnly,
+			sample:   e.Sample,
 			build: func(config map[string]any) (evaluateNode, error) {
 				if validate != nil {
 					if err := validate(config); err != nil {
@@ -168,6 +173,16 @@ func newRegistry(extra []Extension) registry {
 }
 
 func Schema() json.RawMessage { return bytes.Clone(current().document) }
+
+// SampleInput returns the example execution input of a trigger type.
+func SampleInput(typ string) (json.RawMessage, bool) {
+	for _, node := range current().nodes {
+		if node.Type == typ && node.Trigger && node.sample != nil {
+			return bytes.Clone(node.sample), true
+		}
+	}
+	return nil, false
+}
 
 func NodeTypes() []NodeType {
 	r := current()

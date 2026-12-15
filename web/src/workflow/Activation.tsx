@@ -13,7 +13,7 @@ type Preview = {
   sample?: { key: string; summary: string; status: string; updated: string }[];
 };
 
-function errorCode(e: unknown) {
+export function errorCode(e: unknown) {
   const code = e instanceof ApiError ? e.message : "failed";
   return i18n.exists(code) ? code : "failed";
 }

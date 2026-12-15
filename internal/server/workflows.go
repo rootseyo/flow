@@ -101,6 +101,7 @@ func (a *api) registerWorkflows(r chi.Router, service *workflow.Service) {
 			r.Get("/draft", h.draft)
 			r.Put("/draft", requireRole(publishers, h.saveDraft))
 			r.Get("/executions", h.executions)
+			r.Get("/sample-inputs", h.sampleInputs)
 			r.Post("/versions", requireRole(publishers, h.publish))
 			r.Get("/versions/{version}", h.version)
 			r.Post("/versions/{version}/executions", requireRole(runners, h.execute))
@@ -209,6 +210,16 @@ func (h workflowRoutes) execute(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.Execute(r.Context(), actor(r), chi.URLParam(r, "id"), version, body.Input)
 	replyWorkflow(w, r, 202, data, err, "version_not_found")
+}
+
+func (h workflowRoutes) sampleInputs(w http.ResponseWriter, r *http.Request) {
+	trigger := r.URL.Query().Get("trigger")
+	if len(trigger) > 100 {
+		problem(w, 400, "invalid_trigger")
+		return
+	}
+	data, err := h.service.SampleInputs(r.Context(), actor(r).WorkspaceID, chi.URLParam(r, "id"), trigger)
+	replyWorkflow(w, r, 200, data, err, "workflow_not_found")
 }
 
 func (h workflowRoutes) execution(w http.ResponseWriter, r *http.Request) {

@@ -386,6 +386,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows/{id}/sample-inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        /** @description Inputs for a test run: the input of the workflow's latest run started by an event (latest), and an example event of the given trigger type (example; absent for manual triggers and unknown types). Example identifiers are placeholders. */
+        get: operations["getSampleInputs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows/{id}/executions": {
         parameters: {
             query?: never;
@@ -2793,6 +2812,50 @@ export interface operations {
             };
             /** @description Another editor saved the draft first */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getSampleInputs: {
+        parameters: {
+            query?: {
+                trigger?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sample inputs */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        latest?: {
+                            /** Format: uuid */
+                            executionId: string;
+                            /** Format: date-time */
+                            createdAt: string;
+                            input: {
+                                [key: string]: unknown;
+                            };
+                        };
+                        example?: {
+                            [key: string]: unknown;
+                        };
+                    };
+                };
+            };
+            /** @description workflow_not_found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

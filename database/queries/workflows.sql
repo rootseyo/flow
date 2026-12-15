@@ -135,3 +135,9 @@ WHERE x.workspace_id = $1
        OR (x.created_at, x.id) < (sqlc.narg(before_created)::timestamptz, sqlc.narg(before_id)::uuid))
 ORDER BY x.created_at DESC, x.id DESC
 LIMIT 51;
+
+-- name: LatestEventInput :one
+-- The input of the workflow's most recent run started by an event.
+SELECT id, input, created_at FROM workflow_executions
+WHERE workspace_id = $1 AND workflow_id = $2 AND event_id IS NOT NULL
+ORDER BY created_at DESC, id DESC LIMIT 1;

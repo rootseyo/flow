@@ -162,3 +162,34 @@ func (s *Service) ListExecutions(ctx context.Context, workspace, id string) ([]E
 	}
 	return result, nil
 }
+
+// SampleInputs are inputs the editor offers for a test run: the input of the
+// workflow's latest event-started run, and the example of a trigger type.
+type SampleInputs struct {
+	Latest  *LatestInput    `json:"latest,omitempty"`
+	Example json.RawMessage `json:"example,omitempty"`
+}
+
+type LatestInput struct {
+	ExecutionID string          `json:"executionId"`
+	CreatedAt   time.Time       `json:"createdAt"`
+	Input       json.RawMessage `json:"input"`
+}
+
+func (s *Service) SampleInputs(ctx context.Context, workspace, id, trigger string) (SampleInputs, error) {
+	q := dbsql.New(s.pool)
+	if _, err := q.GetWorkflow(ctx, dbsql.GetWorkflowParams{WorkspaceID: workspace, ID: id}); err != nil {
+		return SampleInputs{}, err
+	}
+	var result SampleInputs
+	if example, ok := SampleInput(trigger); ok {
+		result.Example = example
+	}
+	row, err := q.LatestEventInput(ctx, dbsql.LatestEventInputParams{WorkspaceID: workspace, WorkflowID: id})
+	if err == nil {
+		result.Latest = &LatestInput{ExecutionID: row.ID, CreatedAt: row.CreatedAt.Time, Input: row.Input}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return SampleInputs{}, err
+	}
+	return result, nil
+}

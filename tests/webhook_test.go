@@ -135,7 +135,7 @@ func TestWebhookTrigger(t *testing.T) {
 	definition := func(tag string) json.RawMessage {
 		return json.RawMessage(`{"schemaVersion": 1, "nodes": [
 		  {"id": "hook", "type": "core.webhook", "config": {}},
-		  {"id": "read", "type": "core.transform", "config": {"expression": "{'tag': '` + tag + `', 'type': input.type, 'source': input.source, 'name': input.payload.body.name, 'headers': input.payload.headers, 'query': input.payload.query}"}}
+		  {"id": "read", "type": "core.transform", "config": {"expression": "{'tag': '` + tag + `', 'type': input.type, 'source': input.source, 'name': has(input.payload.body.name) ? input.payload.body.name : '', 'headers': input.payload.headers, 'query': input.payload.query}"}}
 		], "edges": [{"from": "hook", "to": "read"}]}`)
 	}
 
@@ -186,6 +186,35 @@ func TestWebhookTrigger(t *testing.T) {
 	if activation.LastReceivedAt == nil {
 		t.Fatal("lastReceivedAt not recorded")
 	}
+
+	// Test inputs (TASKS: test trigger): the latest event-started run and the
+	// trigger's example. A manual run is not an event.
+	call("POST", "/api/v1/workflows/"+w.ID+"/versions/1/executions", map[string]any{"input": map[string]any{"manual": true}}, 202, nil)
+	var samples struct {
+		Latest *struct {
+			ExecutionID string          `json:"executionId"`
+			Input       json.RawMessage `json:"input"`
+		} `json:"latest"`
+		Example json.RawMessage `json:"example"`
+	}
+	call("GET", "/api/v1/workflows/"+w.ID+"/sample-inputs?trigger=core.webhook", nil, 200, &samples)
+	if samples.Latest == nil || samples.Latest.ExecutionID != got.result.ExecutionID || !strings.Contains(string(samples.Latest.Input), `"build-42"`) ||
+		!strings.Contains(string(samples.Example), `"webhook.received"`) {
+		t.Fatalf("sample inputs: %+v %s", samples.Latest, samples.Example)
+	}
+	// The example runs as a manual input.
+	var run workflow.Execution
+	call("POST", "/api/v1/workflows/"+w.ID+"/versions/1/executions", map[string]any{"input": samples.Example}, 202, &run)
+	if out := output(run.ID); !strings.Contains(out, `"x-request-id":"b7c1e2"`) {
+		t.Fatalf("example run output: %s", out)
+	}
+	samples.Latest, samples.Example = nil, nil
+	call("GET", "/api/v1/workflows/"+w.ID+"/sample-inputs?trigger=core.trigger", nil, 200, &samples)
+	if samples.Example != nil || samples.Latest == nil {
+		t.Fatalf("manual trigger samples: %+v %s", samples.Latest, samples.Example)
+	}
+	call("GET", "/api/v1/workflows/00000000-0000-0000-0000-000000000000/sample-inputs", nil, 404, nil)
+	call("GET", "/api/v1/workflows/"+w.ID+"/sample-inputs?trigger="+strings.Repeat("x", 101), nil, 400, nil)
 
 	// The same Idempotency-Key starts one run.
 	first := send(srv.URL, path, "application/json", `{"name": "once"}`, map[string]string{"Idempotency-Key": "delivery-7"})
@@ -264,7 +293,7 @@ func TestWebhookTrigger(t *testing.T) {
 		t.Fatalf("rotation audit entries: %d", n)
 	}
 
-	// The monthly execution limit: the request is kept as a suppressed delivery.
+	// The monthly execution limit (manual runs above count too): the request is kept as a suppressed delivery.
 	for scalar(`SELECT count(*) FROM workflow_executions`) < 8 {
 		if got := send(srv.URL, path, "application/json", `{"name": "fill"}`, nil); got.status != 202 {
 			t.Fatalf("filling the limit: %d %s", got.status, got.body)

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added test inputs to the run panel: load the latest event that started the workflow or an example event for its trigger, and see the fields available to expressions.
 - Added the webhook trigger: a workflow can start from `POST /api/hooks/{token}` with a JSON body, with a secret URL shown once at activation, URL rotation, Idempotency-Key deduplication, credential headers removed, a per-URL rate limit and an optional separate listener (`BRIGHTFLOW_WEBHOOK_ADDR`). Migration 00027. See ADR 0026.
 - Added a per-step error policy: a step can continue the run when it fails and route to an error branch that reads `nodes.<step>.error` (`onError`, `when: "error"`, migration 00026). See ADR 0025.
 - Added failure alerts: Administrators get one email digest about every five minutes listing failed runs with links, switchable on the Members page (`GET`/`PUT /api/v1/workspace/notifications`, migration 00025). Requires SMTP or Resend. See ADR 0024.

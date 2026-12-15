@@ -462,6 +462,31 @@ func (q *Queries) InterruptWorkflowExecution(ctx context.Context, arg InterruptW
 	return err
 }
 
+const latestEventInput = `-- name: LatestEventInput :one
+SELECT id, input, created_at FROM workflow_executions
+WHERE workspace_id = $1 AND workflow_id = $2 AND event_id IS NOT NULL
+ORDER BY created_at DESC, id DESC LIMIT 1
+`
+
+type LatestEventInputParams struct {
+	WorkspaceID string
+	WorkflowID  string
+}
+
+type LatestEventInputRow struct {
+	ID        string
+	Input     []byte
+	CreatedAt pgtype.Timestamptz
+}
+
+// The input of the workflow's most recent run started by an event.
+func (q *Queries) LatestEventInput(ctx context.Context, arg LatestEventInputParams) (LatestEventInputRow, error) {
+	row := q.db.QueryRow(ctx, latestEventInput, arg.WorkspaceID, arg.WorkflowID)
+	var i LatestEventInputRow
+	err := row.Scan(&i.ID, &i.Input, &i.CreatedAt)
+	return i, err
+}
+
 const listWorkflowExecutions = `-- name: ListWorkflowExecutions :many
 SELECT id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id, trigger_kind FROM workflow_executions WHERE workspace_id = $1 AND workflow_id = $2
 ORDER BY created_at DESC, id DESC LIMIT 20

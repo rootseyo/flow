@@ -261,6 +261,16 @@ const en = {
   run_workflow: "Run workflow",
   run_version: "Version",
   run_input: "Input JSON",
+  sample_load_latest: "Load latest event",
+  sample_load_example: "Load example",
+  sample_latest_loaded:
+    "Loaded the input of the latest event-started run ({{at}}). Running it again can repeat its actions.",
+  sample_example_loaded:
+    "Loaded an example event. Its IDs are placeholders, so actions on Jira issues will fail or reach other items; check the input first.",
+  sample_no_latest: "No event has started this workflow yet.",
+  sample_no_example: "This trigger has no example. Enter the input yourself.",
+  sample_fields_one: "{{count}} field you can use in expressions",
+  sample_fields_other: "{{count}} fields you can use in expressions",
   run_started: "Execution queued.",
   invalid_input_json: "Input must be a JSON object.",
   executions: "Recent executions",
@@ -1305,6 +1315,16 @@ const ko: typeof en = {
   run_workflow: "워크플로 실행",
   run_version: "버전",
   run_input: "입력 JSON",
+  sample_load_latest: "최근 이벤트 불러오기",
+  sample_load_example: "예시 불러오기",
+  sample_latest_loaded:
+    "이벤트로 시작된 최근 실행의 입력을 불러왔습니다 ({{at}}). 다시 실행하면 그 액션이 반복될 수 있습니다.",
+  sample_example_loaded:
+    "예시 이벤트를 불러왔습니다. ID는 예시 값이라 Jira 이슈 액션은 실패하거나 다른 항목에 적용될 수 있으니 입력을 먼저 확인하세요.",
+  sample_no_latest: "아직 이 워크플로를 시작한 이벤트가 없습니다.",
+  sample_no_example: "이 트리거에는 예시가 없습니다. 입력을 직접 작성하세요.",
+  sample_fields_one: "식에서 쓸 수 있는 필드 {{count}}개",
+  sample_fields_other: "식에서 쓸 수 있는 필드 {{count}}개",
   run_started: "실행을 대기열에 넣었습니다.",
   invalid_input_json: "입력은 JSON 객체여야 합니다.",
   executions: "최근 실행",
