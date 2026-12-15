@@ -396,6 +396,25 @@ export function Connections({
                         : "—"}
                     </dd>
                   </div>
+                  {selected.rateLimitedUntil && (
+                    <div data-testid="rate-limit">
+                      <dt>{t("connection_paused_until")}</dt>
+                      <dd>
+                        {new Date(selected.rateLimitedUntil).toLocaleString(
+                          lang,
+                        )}{" "}
+                        <span className="hint">
+                          (
+                          {t(
+                            selected.rateLimitReason
+                              ? "rate_limit_reason_" + selected.rateLimitReason
+                              : "rate_limit_reason_unknown",
+                          )}
+                          )
+                        </span>
+                      </dd>
+                    </div>
+                  )}
                   {selected.accountTimeZone && (
                     <div>
                       <dt>{t("account_time_zone")}</dt>
@@ -403,6 +422,13 @@ export function Connections({
                     </div>
                   )}
                 </dl>
+              )}
+              {selected?.nearLimitAt && (
+                <p className="notice warning" data-testid="near-limit">
+                  {t("connection_near_limit", {
+                    at: new Date(selected.nearLimitAt).toLocaleString(lang),
+                  })}
+                </p>
               )}
               {!selected && (
                 <div

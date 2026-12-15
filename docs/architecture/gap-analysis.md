@@ -76,7 +76,7 @@ Initial review on 2026-11-25. The service-account OAuth and 3LO guidance was rec
 | Item | Class | Notes | Status |
 | --- | --- | --- | --- |
 | API request metrics | ADD | Hourly counters per connection and request kind. | Done |
-| Rate limiting | REFACTOR | `Retry-After` honoured per connection (pauses polling for that connection), exponential backoff with jitter, per-connection concurrency cap. Circuit breaker and request budgets open. | Partial |
+| Rate limiting | REFACTOR | `Retry-After` and `X-RateLimit-Reset` honoured; quota 429s pause the connection, burst and per-issue 429s only the failing request; `X-RateLimit-NearLimit` slows polling (ADR 0027); exponential backoff with jitter, per-connection concurrency cap. Circuit breaker and request budgets open. | Partial |
 | Polling management page, event history, API usage | ADD | | Done (basic) |
 | Full navigation (Executions, Connectors, Schedules, Templates, Administration…) | ADD | Only pages with working backends are added. Executions and System health are in place. Deep links for top-level pages, workflows and executions. | Partial |
 | Tailwind CSS, shadcn/ui, TanStack Query | REQUIRES_VERIFICATION | Listed in the revised stack but not used today; migrating the existing UI is a separate decision. | Open |

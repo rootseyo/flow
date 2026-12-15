@@ -115,8 +115,15 @@ type Connection struct {
 	LastTestedAt    *time.Time `json:"lastTestedAt,omitempty"`
 	LastSuccessAt   *time.Time `json:"lastSuccessAt,omitempty"`
 	LastError       string     `json:"lastError,omitempty"`
-	Revision        int64      `json:"revision"`
-	CreatedAt       time.Time  `json:"createdAt"`
+	// RateLimitedUntil is set while every request of the connection waits for
+	// a quota; RateLimitReason names the limit when Jira said which one.
+	RateLimitedUntil *time.Time `json:"rateLimitedUntil,omitempty"`
+	RateLimitReason  string     `json:"rateLimitReason,omitempty"`
+	// NearLimitAt is when Jira last reported that less than 20% of the quota
+	// remained, within the last hour.
+	NearLimitAt *time.Time `json:"nearLimitAt,omitempty"`
+	Revision    int64      `json:"revision"`
+	CreatedAt   time.Time  `json:"createdAt"`
 }
 type Input struct {
 	Name string `json:"name"`
@@ -186,12 +193,20 @@ func config(row dbsql.Connection) jira.Config {
 }
 
 func entity(row dbsql.Connection) Connection {
-	return Connection{
+	c := Connection{
 		ID: row.ID, Name: row.Name, Connector: row.Connector, Config: config(row), EventMode: row.EventMode,
 		Status: row.Status, Support: support(row.Connector, row.AuthType), AccountTimeZone: row.AccountTimeZone,
 		LastTestedAt: timePointer(row.LastTestedAt), LastSuccessAt: timePointer(row.LastSuccessAt),
 		LastError: row.LastError, Revision: row.Revision, CreatedAt: row.CreatedAt.Time,
 	}
+	now := time.Now()
+	if row.RateLimitedUntil.Valid && row.RateLimitedUntil.Time.After(now) {
+		c.RateLimitedUntil, c.RateLimitReason = &row.RateLimitedUntil.Time, row.RateLimitReason
+	}
+	if row.NearLimitAt.Valid && now.Sub(row.NearLimitAt.Time) < time.Hour {
+		c.NearLimitAt = &row.NearLimitAt.Time
+	}
+	return c
 }
 
 func (s *Service) List(ctx context.Context, workspace, after string) (Page, error) {
@@ -484,6 +499,11 @@ func (s *Service) resolve(ctx context.Context, ref Ref) (Runtime, error) {
 func (s *Service) Observe(ctx context.Context, connectionID, kind string, started time.Time, err error) {
 	q := dbsql.New(s.pool)
 	usage.Record(ctx, q, connectionID, kind, started, err)
+	if connector.FeedbackFrom(ctx).NearLimit() {
+		if markErr := q.MarkNearLimit(context.WithoutCancel(ctx), connectionID); markErr != nil {
+			slog.Warn("Could not record the rate-limit warning")
+		}
+	}
 	status := usage.Status(err)
 	if err == nil {
 		status = "CONNECTED"
@@ -495,13 +515,20 @@ func (s *Service) Observe(ctx context.Context, connectionID, kind string, starte
 	var classified connector.ClassifiedError
 	if errors.As(err, &classified) {
 		params.LastError = strings.ToLower(string(classified.Class()))
-		if classified.Class() == connector.ErrRateLimited {
-			// Pause every request for this connection until the requested time has passed.
+		var limit connector.RateLimitError
+		scoped := errors.As(err, &limit)
+		if classified.Class() == connector.ErrRateLimited && (!scoped || limit.PausesConnection()) {
+			// A quota (or an unexplained limit): pause every request for this
+			// connection until the requested time has passed. Burst and
+			// per-item limits only delay the request that hit them (ADR 0027).
 			wait := max(classified.RetryAfter(), time.Second)
 			if classified.RetryAfter() == 0 {
 				wait = time.Minute
 			}
 			params.RateLimitedUntil = pgtype.Timestamptz{Time: time.Now().Add(wait), Valid: true}
+			if scoped {
+				params.RateLimitReason = limit.RateLimitReason()
+			}
 		}
 	}
 	if recordErr := q.RecordConnectionOutcome(context.WithoutCancel(ctx), params); recordErr != nil {

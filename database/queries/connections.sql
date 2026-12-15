@@ -63,11 +63,18 @@ WHERE id = $1;
 
 -- name: RecordConnectionOutcome :exec
 UPDATE connections
-SET status = sqlc.arg(status)::text,
+SET status = CASE WHEN sqlc.arg(status)::text = 'CONNECTED' AND rate_limited_until > now() THEN status ELSE sqlc.arg(status)::text END,
     last_error = sqlc.arg(last_error)::text,
     last_success_at = CASE WHEN sqlc.arg(status)::text = 'CONNECTED' THEN now() ELSE last_success_at END,
-    rate_limited_until = sqlc.narg(rate_limited_until)
+    -- A request that was already in flight must not lift an active pause.
+    rate_limit_reason = CASE WHEN sqlc.narg(rate_limited_until)::timestamptz IS NOT NULL THEN sqlc.arg(rate_limit_reason)::text
+        WHEN rate_limited_until > now() THEN rate_limit_reason ELSE '' END,
+    rate_limited_until = CASE WHEN sqlc.narg(rate_limited_until)::timestamptz IS NOT NULL THEN sqlc.narg(rate_limited_until)::timestamptz
+        WHEN rate_limited_until > now() THEN rate_limited_until END
 WHERE id = $1;
+
+-- name: MarkNearLimit :exec
+UPDATE connections SET near_limit_at = now() WHERE id = $1;
 
 -- name: LockOAuthToken :one
 INSERT INTO oauth_tokens (connection_id) VALUES ($1)

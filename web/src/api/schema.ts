@@ -1500,6 +1500,21 @@ export interface components {
             /** Format: date-time */
             lastSuccessAt?: string;
             lastError?: string;
+            /**
+             * Format: date-time
+             * @description Every request of the connection waits until then (a Jira quota or an unexplained limit)
+             */
+            rateLimitedUntil?: string;
+            /**
+             * @description Jira's RateLimit-Reason when it gave one
+             * @enum {string}
+             */
+            rateLimitReason?: "jira-quota-global-based" | "jira-quota-tenant-based";
+            /**
+             * Format: date-time
+             * @description Jira last reported less than 20% of the quota left (within the last hour); polling slows down
+             */
+            nearLimitAt?: string;
             revision: number;
             /** Format: date-time */
             createdAt: string;

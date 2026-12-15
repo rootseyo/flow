@@ -170,3 +170,63 @@ test("the add form has no Jira Data Center choice by default", async () => {
   ).toBeTruthy();
   expect(screen.queryByRole("radio", { name: /^Jira Data Center/ })).toBeNull();
 });
+
+test("shows a Jira quota pause and the near-limit warning", async () => {
+  const base = {
+    connector: "jira",
+    authType: "oauth_3lo",
+    site: "https://demo.atlassian.net",
+    cloudId: "c1",
+    email: "",
+    clientId: "",
+    eventMode: "polling",
+    support: "supported",
+    revision: 1,
+    createdAt: "2026-12-08T00:00:00Z",
+  };
+  const items = [
+    {
+      ...base,
+      id: "6cf75a2c-00c3-4f2c-a627-2514fcb6cfa1",
+      name: "Paused site",
+      status: "RATE_LIMITED",
+      rateLimitedUntil: "2026-12-15T15:00:00Z",
+      rateLimitReason: "jira-quota-tenant-based",
+    },
+    {
+      ...base,
+      id: "6cf75a2c-00c3-4f2c-a627-2514fcb6cfa2",
+      name: "Busy site",
+      status: "CONNECTED",
+      nearLimitAt: "2026-12-15T14:20:00Z",
+    },
+  ];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            url.endsWith("connectors")
+              ? { items: [{ type: "jira", available: true }] }
+              : url.includes("/connections/")
+                ? items.find((i) => url.endsWith(i.id))
+                : { items },
+          ),
+        ),
+      ),
+    ),
+  );
+  render(<Connections lang="en" back={() => {}} />);
+  fireEvent.click(await screen.findByRole("button", { name: /Paused site/ }));
+  const pause = await screen.findByTestId("rate-limit");
+  expect(pause.textContent).toContain(
+    "Hourly Jira API quota for this site used up",
+  );
+  expect(screen.queryByTestId("near-limit")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Busy site/ }));
+  expect((await screen.findByTestId("near-limit")).textContent).toContain(
+    "less than 20% of the hourly quota",
+  );
+  expect(screen.queryByTestId("rate-limit")).toBeNull();
+});

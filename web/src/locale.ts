@@ -523,6 +523,14 @@ const en = {
   connections_unhealthy:
     "Some connections are not healthy. Test them in Connections.",
   connections_rate_limited: "Jira is limiting requests for some connections.",
+  connections_near_limit:
+    "Some connections used more than 80% of their Jira hourly quota. Polling slows down until the quota resets.",
+  connection_paused_until: "Paused until",
+  "rate_limit_reason_jira-quota-global-based": "Hourly Jira API quota for BrightFlow used up",
+  "rate_limit_reason_jira-quota-tenant-based": "Hourly Jira API quota for this site used up",
+  rate_limit_reason_unknown: "Jira asked to wait",
+  connection_near_limit:
+    "Jira reported less than 20% of the hourly quota left at {{at}}. Polling slows down until the quota resets.",
   value_latencyMs: "Latency (ms)",
   value_schemaVersion: "Schema version",
   value_workersOnline: "Workers online",
@@ -1572,6 +1580,14 @@ const ko: typeof en = {
   connections_unhealthy:
     "정상이 아닌 연결이 있습니다. 연결 화면에서 테스트하세요.",
   connections_rate_limited: "Jira가 일부 연결의 요청을 제한하고 있습니다.",
+  connections_near_limit:
+    "일부 연결이 Jira 시간당 할당량의 80% 이상을 사용했습니다. 할당량이 초기화될 때까지 폴링 간격을 늘립니다.",
+  connection_paused_until: "일시 중지 종료",
+  "rate_limit_reason_jira-quota-global-based": "BrightFlow의 Jira API 시간당 할당량 소진",
+  "rate_limit_reason_jira-quota-tenant-based": "이 사이트의 Jira API 시간당 할당량 소진",
+  rate_limit_reason_unknown: "Jira가 대기를 요청함",
+  connection_near_limit:
+    "{{at}}에 Jira가 시간당 할당량이 20% 미만 남았다고 알렸습니다. 할당량이 초기화될 때까지 폴링 간격을 늘립니다.",
   value_latencyMs: "응답 시간(ms)",
   value_schemaVersion: "스키마 버전",
   value_workersOnline: "워커 동작",

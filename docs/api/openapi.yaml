@@ -1688,6 +1688,9 @@ components:
         lastTestedAt: {type: string, format: date-time}
         lastSuccessAt: {type: string, format: date-time}
         lastError: {type: string}
+        rateLimitedUntil: {type: string, format: date-time, description: Every request of the connection waits until then (a Jira quota or an unexplained limit)}
+        rateLimitReason: {type: string, enum: [jira-quota-global-based, jira-quota-tenant-based], description: Jira's RateLimit-Reason when it gave one}
+        nearLimitAt: {type: string, format: date-time, description: 'Jira last reported less than 20% of the quota left (within the last hour); polling slows down'}
         revision: {type: integer}
         createdAt: {type: string, format: date-time}
     WorkflowDefinition:

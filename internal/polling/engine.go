@@ -141,6 +141,8 @@ type run struct {
 	requests  int
 	resources []connector.Resource
 	truncated bool
+	// feedback holds signals from this run's requests, such as Jira's quota warning.
+	feedback *connector.Feedback
 }
 
 // Poll reads one window of a leased stream and commits its results atomically.
@@ -156,7 +158,8 @@ func (e *Engine) Poll(ctx context.Context, client *river.Client[pgx.Tx], args Po
 	if err != nil {
 		return err
 	}
-	r := &run{stream: stream, started: e.now()}
+	ctx, feedback := connector.WithFeedback(ctx)
+	r := &run{stream: stream, started: e.now(), feedback: feedback}
 	r.end = r.started
 	checkpoint := stream.StartedAt.Time
 	if stream.Checkpoint.Valid {
@@ -277,6 +280,11 @@ func (e *Engine) commit(ctx context.Context, client *river.Client[pgx.Tx], r *ru
 		status := "succeeded"
 		if r.truncated {
 			delay, status = 1, "truncated"
+		}
+		if r.feedback.NearLimit() {
+			// Less than 20% of the hourly quota remains: spread the remaining
+			// requests out instead of running into a pause (ADR 0027).
+			delay = int32(min(time.Duration(r.stream.IntervalSeconds)*2*time.Second, max(e.opts.MaxBackoff, time.Duration(r.stream.IntervalSeconds)*time.Second)).Seconds())
 		}
 		if err := q.CompletePoll(ctx, dbsql.CompletePollParams{
 			ID: r.stream.ID, LeaseToken: lease, Checkpoint: timestamp(next), DelaySeconds: delay,

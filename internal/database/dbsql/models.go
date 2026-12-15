@@ -110,6 +110,8 @@ type Connection struct {
 	LastError        string
 	RateLimitedUntil pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	RateLimitReason  string
+	NearLimitAt      pgtype.Timestamptz
 }
 
 type ConnectionAuthorization struct {

@@ -106,7 +106,7 @@ func (q *Queries) ClearOAuthToken(ctx context.Context, connectionID string) erro
 
 const createConnection = `-- name: CreateConnection :one
 INSERT INTO connections(id, workspace_id, name, auth_type, site, cloud_id, email, client_id, event_mode, connector)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at, rate_limit_reason, near_limit_at
 `
 
 type CreateConnectionParams struct {
@@ -156,6 +156,8 @@ func (q *Queries) CreateConnection(ctx context.Context, arg CreateConnectionPara
 		&i.LastError,
 		&i.RateLimitedUntil,
 		&i.UpdatedAt,
+		&i.RateLimitReason,
+		&i.NearLimitAt,
 	)
 	return i, err
 }
@@ -212,7 +214,7 @@ func (q *Queries) DeleteExpiredConnectionAuthorizations(ctx context.Context) err
 }
 
 const getConnection = `-- name: GetConnection :one
-SELECT id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at FROM connections WHERE workspace_id = $1 AND id = $2
+SELECT id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at, rate_limit_reason, near_limit_at FROM connections WHERE workspace_id = $1 AND id = $2
 `
 
 type GetConnectionParams struct {
@@ -243,12 +245,14 @@ func (q *Queries) GetConnection(ctx context.Context, arg GetConnectionParams) (C
 		&i.LastError,
 		&i.RateLimitedUntil,
 		&i.UpdatedAt,
+		&i.RateLimitReason,
+		&i.NearLimitAt,
 	)
 	return i, err
 }
 
 const getConnectionByID = `-- name: GetConnectionByID :one
-SELECT c.id, c.workspace_id, c.name, c.auth_type, c.site, c.cloud_id, c.email, c.revision, c.created_at, c.connector, c.client_id, c.event_mode, c.status, c.account_time_zone, c.last_tested_at, c.last_success_at, c.last_error, c.rate_limited_until, c.updated_at, s.key_version, s.ciphertext
+SELECT c.id, c.workspace_id, c.name, c.auth_type, c.site, c.cloud_id, c.email, c.revision, c.created_at, c.connector, c.client_id, c.event_mode, c.status, c.account_time_zone, c.last_tested_at, c.last_success_at, c.last_error, c.rate_limited_until, c.updated_at, c.rate_limit_reason, c.near_limit_at, s.key_version, s.ciphertext
 FROM connections c JOIN credentials s ON s.connection_id = c.id WHERE c.id = $1
 `
 
@@ -272,6 +276,8 @@ type GetConnectionByIDRow struct {
 	LastError        string
 	RateLimitedUntil pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	RateLimitReason  string
+	NearLimitAt      pgtype.Timestamptz
 	KeyVersion       int32
 	Ciphertext       []byte
 }
@@ -299,6 +305,8 @@ func (q *Queries) GetConnectionByID(ctx context.Context, id string) (GetConnecti
 		&i.LastError,
 		&i.RateLimitedUntil,
 		&i.UpdatedAt,
+		&i.RateLimitReason,
+		&i.NearLimitAt,
 		&i.KeyVersion,
 		&i.Ciphertext,
 	)
@@ -331,7 +339,7 @@ func (q *Queries) GetConnectionMetadata(ctx context.Context, arg GetConnectionMe
 }
 
 const getConnectionSecret = `-- name: GetConnectionSecret :one
-SELECT c.id, c.workspace_id, c.name, c.auth_type, c.site, c.cloud_id, c.email, c.revision, c.created_at, c.connector, c.client_id, c.event_mode, c.status, c.account_time_zone, c.last_tested_at, c.last_success_at, c.last_error, c.rate_limited_until, c.updated_at, s.key_version, s.ciphertext
+SELECT c.id, c.workspace_id, c.name, c.auth_type, c.site, c.cloud_id, c.email, c.revision, c.created_at, c.connector, c.client_id, c.event_mode, c.status, c.account_time_zone, c.last_tested_at, c.last_success_at, c.last_error, c.rate_limited_until, c.updated_at, c.rate_limit_reason, c.near_limit_at, s.key_version, s.ciphertext
 FROM connections c JOIN credentials s ON s.connection_id = c.id
 WHERE c.workspace_id = $1 AND c.id = $2
 `
@@ -361,6 +369,8 @@ type GetConnectionSecretRow struct {
 	LastError        string
 	RateLimitedUntil pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	RateLimitReason  string
+	NearLimitAt      pgtype.Timestamptz
 	KeyVersion       int32
 	Ciphertext       []byte
 }
@@ -388,6 +398,8 @@ func (q *Queries) GetConnectionSecret(ctx context.Context, arg GetConnectionSecr
 		&i.LastError,
 		&i.RateLimitedUntil,
 		&i.UpdatedAt,
+		&i.RateLimitReason,
+		&i.NearLimitAt,
 		&i.KeyVersion,
 		&i.Ciphertext,
 	)
@@ -453,7 +465,7 @@ func (q *Queries) ListConnectionOptions(ctx context.Context, workspaceID string)
 }
 
 const listConnections = `-- name: ListConnections :many
-SELECT id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at FROM connections WHERE workspace_id = $1
+SELECT id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at, rate_limit_reason, near_limit_at FROM connections WHERE workspace_id = $1
 AND id > $2::uuid ORDER BY id LIMIT 51
 `
 
@@ -491,6 +503,8 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 			&i.LastError,
 			&i.RateLimitedUntil,
 			&i.UpdatedAt,
+			&i.RateLimitReason,
+			&i.NearLimitAt,
 		); err != nil {
 			return nil, err
 		}
@@ -536,6 +550,15 @@ type MarkConnectionAuthorizedParams struct {
 
 func (q *Queries) MarkConnectionAuthorized(ctx context.Context, arg MarkConnectionAuthorizedParams) error {
 	_, err := q.db.Exec(ctx, markConnectionAuthorized, arg.ID, arg.Email)
+	return err
+}
+
+const markNearLimit = `-- name: MarkNearLimit :exec
+UPDATE connections SET near_limit_at = now() WHERE id = $1
+`
+
+func (q *Queries) MarkNearLimit(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, markNearLimit, id)
 	return err
 }
 
@@ -613,10 +636,14 @@ func (q *Queries) RecordAPIRequest(ctx context.Context, arg RecordAPIRequestPara
 
 const recordConnectionOutcome = `-- name: RecordConnectionOutcome :exec
 UPDATE connections
-SET status = $2::text,
+SET status = CASE WHEN $2::text = 'CONNECTED' AND rate_limited_until > now() THEN status ELSE $2::text END,
     last_error = $3::text,
     last_success_at = CASE WHEN $2::text = 'CONNECTED' THEN now() ELSE last_success_at END,
-    rate_limited_until = $4
+    -- A request that was already in flight must not lift an active pause.
+    rate_limit_reason = CASE WHEN $4::timestamptz IS NOT NULL THEN $5::text
+        WHEN rate_limited_until > now() THEN rate_limit_reason ELSE '' END,
+    rate_limited_until = CASE WHEN $4::timestamptz IS NOT NULL THEN $4::timestamptz
+        WHEN rate_limited_until > now() THEN rate_limited_until END
 WHERE id = $1
 `
 
@@ -625,6 +652,7 @@ type RecordConnectionOutcomeParams struct {
 	Status           string
 	LastError        string
 	RateLimitedUntil pgtype.Timestamptz
+	RateLimitReason  string
 }
 
 func (q *Queries) RecordConnectionOutcome(ctx context.Context, arg RecordConnectionOutcomeParams) error {
@@ -633,6 +661,7 @@ func (q *Queries) RecordConnectionOutcome(ctx context.Context, arg RecordConnect
 		arg.Status,
 		arg.LastError,
 		arg.RateLimitedUntil,
+		arg.RateLimitReason,
 	)
 	return err
 }
@@ -714,7 +743,7 @@ const updateConnection = `-- name: UpdateConnection :one
 UPDATE connections SET name=$3, auth_type=$4, site=$5, cloud_id=$6, email=$7, client_id=$9, event_mode=$10,
     revision=revision+1, updated_at=now(),
     status=CASE WHEN $11::boolean THEN 'CONFIGURATION_REQUIRED' ELSE status END
-WHERE workspace_id=$1 AND id=$2 AND revision=$8 RETURNING id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at
+WHERE workspace_id=$1 AND id=$2 AND revision=$8 RETURNING id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at, rate_limit_reason, near_limit_at
 `
 
 type UpdateConnectionParams struct {
@@ -766,6 +795,8 @@ func (q *Queries) UpdateConnection(ctx context.Context, arg UpdateConnectionPara
 		&i.LastError,
 		&i.RateLimitedUntil,
 		&i.UpdatedAt,
+		&i.RateLimitReason,
+		&i.NearLimitAt,
 	)
 	return i, err
 }

@@ -60,7 +60,7 @@ func (q *Queries) CreateJiraCloudAuthorization(ctx context.Context, arg CreateJi
 const createJiraCloudConnection = `-- name: CreateJiraCloudConnection :one
 INSERT INTO connections (id, workspace_id, name, auth_type, site, cloud_id, event_mode, connector)
 VALUES ($1, $2, $3, 'oauth_authorization_code', $4, $5, 'polling', 'jira')
-ON CONFLICT (workspace_id, name) DO NOTHING RETURNING id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at
+ON CONFLICT (workspace_id, name) DO NOTHING RETURNING id, workspace_id, name, auth_type, site, cloud_id, email, revision, created_at, connector, client_id, event_mode, status, account_time_zone, last_tested_at, last_success_at, last_error, rate_limited_until, updated_at, rate_limit_reason, near_limit_at
 `
 
 type CreateJiraCloudConnectionParams struct {
@@ -100,6 +100,8 @@ func (q *Queries) CreateJiraCloudConnection(ctx context.Context, arg CreateJiraC
 		&i.LastError,
 		&i.RateLimitedUntil,
 		&i.UpdatedAt,
+		&i.RateLimitReason,
+		&i.NearLimitAt,
 	)
 	return i, err
 }

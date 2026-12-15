@@ -22,5 +22,5 @@ SELECT count(*)::int AS schedules,
 FROM schedule_subscriptions WHERE sqlc.narg(workspace_id)::uuid IS NULL OR workspace_id = sqlc.narg(workspace_id)::uuid;
 
 -- name: ConnectionHealth :many
-SELECT id, name, status, last_error, rate_limited_until, last_success_at FROM connections
+SELECT id, name, status, last_error, rate_limited_until, last_success_at, near_limit_at FROM connections
 WHERE sqlc.narg(workspace_id)::uuid IS NULL OR workspace_id = sqlc.narg(workspace_id)::uuid ORDER BY name LIMIT 1000;

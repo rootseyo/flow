@@ -27,6 +27,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
+	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/integrations"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
@@ -66,6 +67,8 @@ type mockJira struct {
 	searchCalls atomic.Int32
 	failPage    int // 1-based page that returns 500 on the next search
 	rateLimit   bool
+	limitReason string // RateLimit-Reason of the 429
+	nearLimit   bool   // send X-RateLimit-NearLimit: true
 	forbidden   bool
 	// Write failure injection, consumed once each.
 	commentFailAfterApply int // apply the comment, then answer 500
@@ -129,8 +132,11 @@ func (m *mockJira) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	m.mu.Lock()
-	valid, forbidden, limited := m.tokens[token], m.forbidden, m.rateLimit
+	valid, forbidden, limited, reason, near := m.tokens[token], m.forbidden, m.rateLimit, m.limitReason, m.nearLimit
 	m.mu.Unlock()
+	if near {
+		w.Header().Set("X-RateLimit-NearLimit", "true")
+	}
 	if !valid {
 		w.WriteHeader(401)
 		return
@@ -141,6 +147,9 @@ func (m *mockJira) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if limited {
 		w.Header().Set("Retry-After", "2")
+		if reason != "" {
+			w.Header().Set("RateLimit-Reason", reason)
+		}
 		w.WriteHeader(429)
 		return
 	}
@@ -650,6 +659,66 @@ func TestPollingEngine(t *testing.T) {
 	poll()
 	if scalar(`SELECT count(*) FROM polling_streams WHERE status = 'active'`) != 1 {
 		t.Fatal("polling did not resume after the rate limit")
+	}
+
+	// Rate-limit reasons (ADR 0027). A burst limit delays only the stream; the
+	// connection stays available.
+	limit := func(reason string) {
+		mock.mu.Lock()
+		mock.rateLimit, mock.limitReason = reason != "", reason
+		mock.mu.Unlock()
+	}
+	connID := conn.ID
+	limit(jira.ReasonBurst)
+	poll()
+	if scalar(`SELECT count(*) FROM connections WHERE rate_limited_until > now()`) != 0 ||
+		scalar(`SELECT count(*) FROM polling_streams WHERE status = 'failing' AND next_poll_at >= now() + interval '1 second'`) != 1 {
+		t.Fatal("a burst limit must back off the stream without pausing the connection")
+	}
+	limit("")
+	poll()
+	// A quota pauses the connection, shows the reason, and a request that was
+	// already in flight cannot lift the pause.
+	limit(jira.ReasonQuotaTenant)
+	poll()
+	conn = connection.Connection{}
+	call("GET", "/api/v1/connections/"+connID, nil, 200, &conn)
+	if conn.Status != "RATE_LIMITED" || conn.RateLimitedUntil == nil || conn.RateLimitReason != jira.ReasonQuotaTenant {
+		t.Fatalf("quota pause: %+v", conn)
+	}
+	if err := dbsql.New(p).RecordConnectionOutcome(ctx, dbsql.RecordConnectionOutcomeParams{ID: connID, Status: "CONNECTED"}); err != nil {
+		t.Fatal(err)
+	}
+	if scalar(`SELECT count(*) FROM connections WHERE rate_limited_until > now() AND status = 'RATE_LIMITED' AND rate_limit_reason = 'jira-quota-tenant-based'`) != 1 {
+		t.Fatal("an in-flight success lifted the quota pause")
+	}
+	limit("")
+	p.Exec(ctx, `UPDATE connections SET rate_limited_until = now() - interval '1 second'`)
+	poll()
+	conn = connection.Connection{}
+	call("GET", "/api/v1/connections/"+connID, nil, 200, &conn)
+	if conn.Status != "CONNECTED" || conn.RateLimitedUntil != nil || conn.RateLimitReason != "" || conn.NearLimitAt != nil {
+		t.Fatalf("after the quota: %+v", conn)
+	}
+	// Near the quota, polling slows down to twice its interval and the connection says so.
+	interval := scalar(`SELECT interval_seconds FROM polling_streams`)
+	mock.mu.Lock()
+	mock.nearLimit = true
+	mock.mu.Unlock()
+	poll()
+	if scalar(`SELECT count(*) FROM polling_streams WHERE next_poll_at > now() + make_interval(secs => $1)`, interval+interval/2) != 1 {
+		t.Fatal("polling did not slow down near the quota")
+	}
+	call("GET", "/api/v1/connections/"+connID, nil, 200, &conn)
+	if conn.NearLimitAt == nil {
+		t.Fatal("near-limit time not shown")
+	}
+	mock.mu.Lock()
+	mock.nearLimit = false
+	mock.mu.Unlock()
+	poll()
+	if scalar(`SELECT count(*) FROM polling_streams WHERE next_poll_at <= now() + make_interval(secs => $1)`, interval) != 1 {
+		t.Fatal("polling did not return to its interval")
 	}
 
 	// Restart: the real dispatcher and River workers pick up from the stored checkpoint.

@@ -206,10 +206,13 @@ func (s *Service) connections(ctx context.Context, workspace string, now time.Ti
 	if err != nil {
 		return Check{}, err
 	}
-	unhealthy, limited := 0, 0
+	unhealthy, limited, near := 0, 0, 0
 	for _, row := range rows {
 		if row.RateLimitedUntil.Valid && row.RateLimitedUntil.Time.After(now) {
 			limited++
+		}
+		if row.NearLimitAt.Valid && now.Sub(row.NearLimitAt.Time) < time.Hour {
+			near++
 		}
 		switch row.Status {
 		case "CONNECTED", "CONFIGURATION_REQUIRED", "RATE_LIMITED":
@@ -218,13 +221,15 @@ func (s *Service) connections(ctx context.Context, workspace string, now time.Ti
 		}
 	}
 	c := Check{Name: "connections", Status: OK, Values: map[string]any{
-		"connections": len(rows), "unhealthy": unhealthy, "rateLimited": limited,
+		"connections": len(rows), "unhealthy": unhealthy, "rateLimited": limited, "nearLimit": near,
 	}}
 	switch {
 	case unhealthy > 0:
 		c.Status, c.Reason = Warning, "connections_unhealthy"
 	case limited > 0:
 		c.Status, c.Reason = Warning, "connections_rate_limited"
+	case near > 0:
+		c.Status, c.Reason = Warning, "connections_near_limit"
 	}
 	return c, nil
 }

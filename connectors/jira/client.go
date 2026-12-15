@@ -158,7 +158,11 @@ func (e ErrInput) Error() string { return string(e) }
 type UpstreamError struct {
 	Status          int
 	RetryAfterValue string
-	Uncertain       bool
+	// Reason is the RateLimit-Reason of a 429, when it is a documented value.
+	Reason string
+	// ResetValue is the X-RateLimit-Reset of a 429 (RFC 3339), used when Retry-After is absent.
+	ResetValue string
+	Uncertain  bool
 	// OAuth is set when the token endpoint rejected the client credentials.
 	OAuth bool
 }
@@ -185,18 +189,53 @@ func (e *UpstreamError) Class() connector.ErrorClass {
 	}
 }
 
-// RetryAfter returns the minimum wait Jira requested, or zero.
+// RetryAfter returns the minimum wait Jira requested, or zero. Retry-After
+// comes first; a 429 without it falls back to X-RateLimit-Reset.
 func (e *UpstreamError) RetryAfter() time.Duration {
-	if e.RetryAfterValue == "" {
-		return 0
-	}
 	if seconds, err := strconv.ParseUint(e.RetryAfterValue, 10, 32); err == nil {
 		return time.Duration(seconds) * time.Second
 	}
 	if date, err := http.ParseTime(e.RetryAfterValue); err == nil {
 		return max(time.Until(date), 0)
 	}
+	if reset, err := time.Parse(time.RFC3339, e.ResetValue); err == nil {
+		return max(time.Until(reset), 0)
+	}
 	return 0
+}
+
+// Documented RateLimit-Reason values
+// (https://developer.atlassian.com/cloud/jira/platform/rate-limiting/).
+const (
+	ReasonQuotaGlobal = "jira-quota-global-based"
+	ReasonQuotaTenant = "jira-quota-tenant-based"
+	ReasonBurst       = "jira-burst-based"
+	ReasonPerIssue    = "jira-per-issue-on-write"
+)
+
+// RateLimitReason implements connector.RateLimitError.
+func (e *UpstreamError) RateLimitReason() string { return e.Reason }
+
+// PausesConnection implements connector.RateLimitError. Atlassian asks to
+// pause all requests on a quota limit; a burst limit affects one endpoint and
+// a per-issue limit one issue. An unknown or missing reason is treated as a quota.
+func (e *UpstreamError) PausesConnection() bool {
+	return e.Reason != ReasonBurst && e.Reason != ReasonPerIssue
+}
+
+func rateLimitReason(value string) string {
+	switch value {
+	case ReasonQuotaGlobal, ReasonQuotaTenant, ReasonBurst, ReasonPerIssue:
+		return value
+	}
+	return ""
+}
+
+func rateLimitReset(value string) string {
+	if reset, err := time.Parse(time.RFC3339, value); err == nil {
+		return reset.UTC().Format(time.RFC3339)
+	}
+	return ""
 }
 
 type Client struct{ http *http.Client }
@@ -326,9 +365,17 @@ func (c *Client) send(ctx context.Context, auth connector.AuthProvider, method, 
 		return nil, &UpstreamError{Uncertain: write}
 	}
 	defer resp.Body.Close()
+	if strings.EqualFold(resp.Header.Get("X-RateLimit-NearLimit"), "true") {
+		connector.ReportNearLimit(ctx)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponse))
-		return nil, &UpstreamError{Status: resp.StatusCode, RetryAfterValue: retryAfter(resp.Header.Get("Retry-After")), Uncertain: write && resp.StatusCode >= 500}
+		failure := &UpstreamError{Status: resp.StatusCode, RetryAfterValue: retryAfter(resp.Header.Get("Retry-After")), Uncertain: write && resp.StatusCode >= 500}
+		if resp.StatusCode == 429 {
+			failure.Reason = rateLimitReason(resp.Header.Get("RateLimit-Reason"))
+			failure.ResetValue = rateLimitReset(resp.Header.Get("X-RateLimit-Reset"))
+		}
+		return nil, failure
 	}
 	if resp.StatusCode == 204 {
 		return json.RawMessage("{}"), nil

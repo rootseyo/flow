@@ -115,7 +115,8 @@ Polling, events and routing
 - [x] Backoff with jitter, `Retry-After` pause per connection, stream failure tracking and run history.
 - [x] `jira.trigger` node, activation with confirmation for historical sync, Test JQL preview.
 - [x] Poller role and River dispatcher; restart resumes from the checkpoint.
-- [ ] Changelog-based change events, comment events, `RateLimit-*` header handling, circuit breaker.
+- [ ] Changelog-based change events, comment events, circuit breaker.
+- [x] Jira rate-limit headers (ADR 0027, migration 00028): `RateLimit-Reason` (quota pauses the connection, burst and per-issue limits delay only the stream or action), `X-RateLimit-Reset` when `Retry-After` is absent, `X-RateLimit-NearLimit` slows polling to twice its interval; an in-flight success cannot lift a pause; the connection shows the pause end, its reason and the near-limit warning; System health warns. Verified by TestRateLimitHeaders (every documented reason, reset-only wait, unknown reason, 503, near-limit on success and failure), TestPollingEngine (burst does not pause the connection, quota pause with reason survives a concurrent success, slowdown and return to the interval; both fail when the feature is disabled) and Connections.test.tsx. Not verified: against a real Atlassian site (Atlassian asks not to test rate limits on cloud tenants), the near-limit signal for actions (not collected), the health warning in the browser.
 - [ ] Webhook gateway and hybrid mode (Phase 6).
 
 Workflow and UI

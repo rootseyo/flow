@@ -12,7 +12,7 @@ import (
 )
 
 const connectionHealth = `-- name: ConnectionHealth :many
-SELECT id, name, status, last_error, rate_limited_until, last_success_at FROM connections
+SELECT id, name, status, last_error, rate_limited_until, last_success_at, near_limit_at FROM connections
 WHERE $1::uuid IS NULL OR workspace_id = $1::uuid ORDER BY name LIMIT 1000
 `
 
@@ -23,6 +23,7 @@ type ConnectionHealthRow struct {
 	LastError        string
 	RateLimitedUntil pgtype.Timestamptz
 	LastSuccessAt    pgtype.Timestamptz
+	NearLimitAt      pgtype.Timestamptz
 }
 
 func (q *Queries) ConnectionHealth(ctx context.Context, workspaceID pgtype.UUID) ([]ConnectionHealthRow, error) {
@@ -41,6 +42,7 @@ func (q *Queries) ConnectionHealth(ctx context.Context, workspaceID pgtype.UUID)
 			&i.LastError,
 			&i.RateLimitedUntil,
 			&i.LastSuccessAt,
+			&i.NearLimitAt,
 		); err != nil {
 			return nil, err
 		}
