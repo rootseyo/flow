@@ -1075,6 +1075,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspace/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Failure email setting of the caller's workspace (ADR 0024). When on, Administrators with a verified address receive one digest about every five minutes listing executions that failed since the last one. */
+        get: operations["getWorkspaceNotifications"];
+        /** @description Turns failure emails on or off. Turning them on does not report failures from while they were off. */
+        put: operations["setWorkspaceNotifications"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/executions/{id}": {
         parameters: {
             query?: never;
@@ -1587,6 +1605,17 @@ export interface components {
             connections: number;
             activeWorkflows: number;
             monthlyExecutions: number;
+        };
+        WorkspaceNotifications: {
+            /** @description Email Administrators about failed executions */
+            failureEmail: boolean;
+            /** @description False when the installation cannot send email */
+            emailAvailable: boolean;
+            /**
+             * Format: date-time
+             * @description When the last digest was sent
+             */
+            lastSentAt?: string;
         };
         WorkspaceUsage: {
             limits: components["schemas"]["UsageLimits"];
@@ -4236,6 +4265,66 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WorkspaceUsage"];
                 };
+            };
+        };
+    };
+    getWorkspaceNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceNotifications"];
+                };
+            };
+        };
+    };
+    setWorkspaceNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    failureEmail: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated setting */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceNotifications"];
+                };
+            };
+            /** @description invalid_json */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description permission_denied (Administrators only) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

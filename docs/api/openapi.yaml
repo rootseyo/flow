@@ -1204,6 +1204,41 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/WorkspaceUsage'}
+  /api/v1/workspace/notifications:
+    get:
+      operationId: getWorkspaceNotifications
+      description: >-
+        Failure email setting of the caller's workspace (ADR 0024). When on, Administrators with a verified
+        address receive one digest about every five minutes listing executions that failed since the last one.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Current setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceNotifications'}
+    put:
+      operationId: setWorkspaceNotifications
+      description: Turns failure emails on or off. Turning them on does not report failures from while they were off.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [failureEmail]
+              properties:
+                failureEmail: {type: boolean}
+      responses:
+        '200':
+          description: Updated setting
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceNotifications'}
+        '400': {description: invalid_json}
+        '403': {description: permission_denied (Administrators only)}
   /api/v1/executions/{id}:
     parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
     get:
@@ -1727,6 +1762,13 @@ components:
         connections: {type: integer, minimum: 0}
         activeWorkflows: {type: integer, minimum: 0}
         monthlyExecutions: {type: integer, minimum: 0}
+    WorkspaceNotifications:
+      type: object
+      required: [failureEmail, emailAvailable]
+      properties:
+        failureEmail: {type: boolean, description: Email Administrators about failed executions}
+        emailAvailable: {type: boolean, description: False when the installation cannot send email}
+        lastSentAt: {type: string, format: date-time, description: When the last digest was sent}
     WorkspaceUsage:
       type: object
       required: [limits, connections, activeWorkflows, monthlyExecutions]

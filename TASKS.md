@@ -168,6 +168,7 @@ Hosted operation readiness (backlog 2026-11-28, see IMPLEMENTATION_PLAN.md)
   - i18n browser language detection & role translations: `locale.test.ts`, `App.test.tsx`.
   - Accessibility (skip link, `prefers-reduced-motion`, `ConfirmDialog`): `ConfirmDialog.test.tsx`, `App.test.tsx`, `Agents.test.tsx`, `navigation.spec.ts`.
   - Template connection error label overlap CSS fix: `navigation.spec.ts`.
+- [x] Failure alerts (ADR 0024, migration 00025): a periodic job emails one digest per workspace to verified, active Administrators listing failures since the last digest; per-workspace setting on the Members page with audit entries. Verified by TestFailureNotifications (recipients exclude Editors and unverified Administrators; one digest for three failures; nothing repeated; a mail outage keeps the cursor and the failure is sent once afterwards; off sends nothing; turning back on does not report the backlog; suspended workspace skipped; Editors get 403), the notify unit test (subject and body, line breaks removed from names, time zone, overflow count) and FailureAlerts.test.tsx. Not verified: delivery through real SMTP or Resend, the panel in the browser e2e test, and the periodic River schedule itself (the test calls the notifier directly).
 - [ ] Legal review of the terms and privacy policy.
 - [ ] Test trigger: load a sample event and preview the payload.
 - [ ] Observability: OpenTelemetry and alerting.

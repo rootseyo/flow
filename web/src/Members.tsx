@@ -4,6 +4,7 @@ import i18n from "./locale";
 import { ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
 import { useConfirm } from "./ConfirmDialog";
+import { FailureAlerts } from "./FailureAlerts";
 
 type Member = components["schemas"]["Member"];
 type Invitation = components["schemas"]["Invitation"];
@@ -281,6 +282,7 @@ export function Members({
                 </div>
               )}
             </section>
+            <FailureAlerts lang={lang} />
           </>
         )}
       </div>

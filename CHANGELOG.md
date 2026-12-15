@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added failure alerts: Administrators get one email digest about every five minutes listing failed runs with links, switchable on the Members page (`GET`/`PUT /api/v1/workspace/notifications`, migration 00025). Requires SMTP or Resend. See ADR 0024.
 - Added URL deep-link routing (`/workflows`, `/workflows/{id}`, `/executions`, `/executions/{id}`, `/events`, `/agents`, `/system`, `/members`, `/connections`, `/account`) with browser back/forward support and unsaved-change guards.
 - Added an Overview getting-started checklist and recent-failures card, plus a workspace usage limit warning banner at 80% and 100%.
 - Added active/off status badges, trigger kind, last execution status, alphabetical search (`q`, cursor pagination), and inline workflow renaming (`PATCH /api/v1/workflows/{id}`).

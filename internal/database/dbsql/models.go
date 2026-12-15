@@ -430,6 +430,14 @@ type WorkspaceMember struct {
 	Role        string
 }
 
+type WorkspaceNotification struct {
+	WorkspaceID           string
+	FailureEmail          bool
+	FailuresReportedUntil pgtype.Timestamptz
+	LastSentAt            pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
+}
+
 type WorkspaceUsage struct {
 	WorkspaceID string
 	Period      pgtype.Date

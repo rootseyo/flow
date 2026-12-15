@@ -25,6 +25,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
 	"github.com/BrightNetworks-kr/B-Flow/internal/integrations"
+	"github.com/BrightNetworks-kr/B-Flow/internal/notify"
 	"github.com/BrightNetworks-kr/B-Flow/internal/operator"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
@@ -191,9 +192,16 @@ func Run(ctx context.Context, args []string) error {
 		if err != nil || pollers < 1 {
 			return errors.New("invalid BRIGHTFLOW_POLL_WORKERS")
 		}
+		// Failure digests need a mailer; without SMTP or Resend they are off (ADR 0024).
+		var notifier *notify.Notifier
+		if accountConfig, err := accounts.FromEnvironment(); err == nil {
+			if mailer := accountConfig.Mailer(); mailer != nil {
+				notifier = &notify.Notifier{Pool: pool, Mailer: mailer, PublicURL: accountConfig.PublicURL}
+			}
+		}
 		client, err := queue.New(pool, queue.Config{
 			Workers: count, Workflows: mode != "poller", Polling: mode != "worker", PollingWorkers: pollers, Engine: engine,
-			EventRetention: time.Duration(retention) * 24 * time.Hour, Limits: limits,
+			EventRetention: time.Duration(retention) * 24 * time.Hour, Limits: limits, Notifier: notifier,
 		})
 		if err != nil {
 			return err

@@ -663,6 +663,13 @@ const en = {
   same_email: "That is already your email address.",
   shared_workspace:
     "Other members still use your workspace. Remove them or hand it over before deleting your account.",
+  failure_alerts: "Failure alerts",
+  failure_alerts_email: "Email administrators when a run fails",
+  failure_alerts_help:
+    "Administrators with a verified address get one summary about every five minutes listing the runs that failed since the last one.",
+  failure_alerts_unavailable:
+    "This server cannot send email, so no alerts are delivered.",
+  failure_alerts_last: "Last alert sent {{time}}",
   members: "Members",
   members_sub:
     "People in this workspace and their roles. Administrators invite members and change roles.",
@@ -1670,6 +1677,13 @@ const ko: typeof en = {
   same_email: "이미 사용 중인 내 이메일 주소입니다.",
   shared_workspace:
     "다른 구성원이 아직 워크스페이스를 쓰고 있습니다. 구성원을 정리하거나 넘긴 뒤 계정을 삭제하세요.",
+  failure_alerts: "실패 알림",
+  failure_alerts_email: "실행이 실패하면 관리자에게 이메일 보내기",
+  failure_alerts_help:
+    "이메일이 확인된 관리자는 약 5분마다 그사이 실패한 실행을 모은 요약 메일을 한 통 받습니다.",
+  failure_alerts_unavailable:
+    "이 서버는 이메일을 보낼 수 없어 알림이 발송되지 않습니다.",
+  failure_alerts_last: "마지막 알림 발송: {{time}}",
   members: "구성원",
   members_sub:
     "이 워크스페이스의 사람과 역할입니다. 관리자는 구성원을 초대하고 역할을 바꿀 수 있습니다.",
