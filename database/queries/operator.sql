@@ -11,7 +11,8 @@ SELECT
     (SELECT count(*) FROM users WHERE email_verified_at IS NULL AND deleted_at IS NULL)::int AS unverified_users,
     (SELECT count(*) FROM users WHERE last_login_at > sqlc.arg(active_since)::timestamptz)::int AS active_users,
     (SELECT count(*) FROM workflows)::int AS workflows,
-    ((SELECT count(*) FROM polling_subscriptions) + (SELECT count(*) FROM schedule_subscriptions))::int AS active_triggers;
+    ((SELECT count(*) FROM polling_subscriptions) + (SELECT count(*) FROM schedule_subscriptions)
+     + (SELECT count(*) FROM webhook_subscriptions))::int AS active_triggers;
 
 -- name: OperatorSignupsDaily :many
 SELECT to_char(created_at AT TIME ZONE sqlc.arg(zone)::text, 'YYYY-MM-DD')::text AS day, count(*)::int AS signups

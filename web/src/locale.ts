@@ -680,6 +680,19 @@ const en = {
   branch_normal: "normal",
   edge_error_branch:
     "Set “If this step fails” to “Continue the run” before connecting the error branch.",
+  type_core_webhook: "Webhook",
+  start_webhook: "Webhook",
+  option_webhook_received: "Webhook request",
+  active_webhook:
+    "Active: version {{version}}, webhook URL ending in …{{hint}}. Last request: {{last}}.",
+  webhook_never: "none yet",
+  webhook_url_once:
+    "Copy this URL now. It is shown only once; anyone who has it can start this workflow.",
+  webhook_usage:
+    "Send POST with a JSON body (up to 48 KiB). The body is input.payload.body; headers and query parameters are input.payload.headers and input.payload.query. Requests with the same Idempotency-Key header start one run.",
+  webhook_rotate: "Create new URL",
+  webhook_rotate_confirm:
+    "The current URL stops working at once. Senders must be updated with the new URL.",
   members: "Members",
   members_sub:
     "People in this workspace and their roles. Administrators invite members and change roles.",
@@ -1015,6 +1028,7 @@ const en = {
   workflow_off: "Off",
   trigger_kind_schedule: "Schedule",
   trigger_kind_polling: "Jira events",
+  trigger_kind_webhook: "Webhook",
   last_run: "{{status}} · {{time}}",
   never_run: "Never run",
   search_workflows: "Search workflows",
@@ -1704,6 +1718,19 @@ const ko: typeof en = {
   branch_normal: "일반",
   edge_error_branch:
     "오류 분기를 연결하려면 먼저 '이 단계가 실패하면'을 '실행 계속'으로 설정하세요.",
+  type_core_webhook: "웹훅",
+  start_webhook: "웹훅",
+  option_webhook_received: "웹훅 요청",
+  active_webhook:
+    "활성: 버전 {{version}}, …{{hint}}로 끝나는 웹훅 URL. 마지막 요청: {{last}}.",
+  webhook_never: "아직 없음",
+  webhook_url_once:
+    "지금 이 URL을 복사하세요. 한 번만 표시되며, URL을 가진 사람은 누구나 이 워크플로를 시작할 수 있습니다.",
+  webhook_usage:
+    "JSON 본문(최대 48 KiB)으로 POST 요청을 보내세요. 본문은 input.payload.body, 헤더와 쿼리 파라미터는 input.payload.headers와 input.payload.query로 들어옵니다. Idempotency-Key 헤더가 같은 요청은 한 번만 실행됩니다.",
+  webhook_rotate: "새 URL 만들기",
+  webhook_rotate_confirm:
+    "지금 URL은 바로 사용할 수 없게 됩니다. 요청을 보내는 쪽에 새 URL을 알려야 합니다.",
   members: "구성원",
   members_sub:
     "이 워크스페이스의 사람과 역할입니다. 관리자는 구성원을 초대하고 역할을 바꿀 수 있습니다.",
@@ -2036,6 +2063,7 @@ const ko: typeof en = {
   workflow_off: "꺼짐",
   trigger_kind_schedule: "일정",
   trigger_kind_polling: "Jira 이벤트",
+  trigger_kind_webhook: "웹훅",
   last_run: "{{status}} · {{time}}",
   never_run: "실행 기록 없음",
   search_workflows: "워크플로 검색",

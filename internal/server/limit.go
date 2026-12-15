@@ -13,6 +13,8 @@ type limiter struct {
 	sync.Mutex
 	clients   map[string]bucket
 	nextSweep time.Time
+	// max requests per key and minute; zero means 10.
+	max int
 }
 
 func (l *limiter) allow(ip string, now time.Time) bool {
@@ -33,7 +35,11 @@ func (l *limiter) allow(ip string, now time.Time) bool {
 		}
 		b = bucket{end: now.Add(time.Minute)}
 	}
-	if b.attempts >= 10 {
+	limit := l.max
+	if limit == 0 {
+		limit = 10
+	}
+	if b.attempts >= limit {
 		return false
 	}
 	b.attempts++

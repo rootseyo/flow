@@ -12,6 +12,7 @@ import (
 const countActiveWorkflows = `-- name: CountActiveWorkflows :one
 SELECT (SELECT count(*) FROM polling_subscriptions p WHERE p.workspace_id = $1)
      + (SELECT count(*) FROM schedule_subscriptions s WHERE s.workspace_id = $1)
+     + (SELECT count(*) FROM webhook_subscriptions h WHERE h.workspace_id = $1)
 `
 
 func (q *Queries) CountActiveWorkflows(ctx context.Context, workspaceID string) (int32, error) {
@@ -24,6 +25,7 @@ func (q *Queries) CountActiveWorkflows(ctx context.Context, workspaceID string) 
 const countOtherActiveWorkflows = `-- name: CountOtherActiveWorkflows :one
 SELECT (SELECT count(*) FROM polling_subscriptions p WHERE p.workspace_id = $1 AND p.workflow_id <> $2)
      + (SELECT count(*) FROM schedule_subscriptions s WHERE s.workspace_id = $1 AND s.workflow_id <> $2)
+     + (SELECT count(*) FROM webhook_subscriptions h WHERE h.workspace_id = $1 AND h.workflow_id <> $2)
 `
 
 type CountOtherActiveWorkflowsParams struct {

@@ -23,6 +23,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
 	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/system"
+	"github.com/BrightNetworks-kr/B-Flow/internal/webhook"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -48,6 +49,8 @@ type api struct {
 	// hsts is the Strict-Transport-Security value; empty sends none.
 	hsts   string
 	hosted bool
+	// hooks receives webhook triggers (ADR 0026); nil turns them off.
+	hooks *hookReceiver
 }
 
 // Option configures optional server features.
@@ -88,6 +91,11 @@ func HSTSFromEnvironment(publicURL, value string) (time.Duration, error) {
 		return 0, errors.New("invalid BRIGHTFLOW_HSTS_MAX_AGE")
 	}
 	return time.Duration(seconds) * time.Second, nil
+}
+
+// WithWebhooks receives webhook triggers on the main listener.
+func WithWebhooks(service *webhook.Service) Option {
+	return func(a *api) { a.hooks = newHookReceiver(service) }
 }
 
 func WithAccounts(service *accounts.Service) Option { return func(a *api) { a.accounts = service } }
@@ -139,6 +147,9 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	}
 	r := router(store.DB, a.hsts)
 	a.registerAgents(r)
+	if a.hooks != nil {
+		r.Post(webhook.PathPrefix+"{token}", a.hooks.receive)
+	}
 	r.Post("/api/v1/auth/login", a.login)
 	r.Post("/api/v1/auth/login/code", a.loginCode)
 	r.Get("/api/v1/auth/me", a.me)
@@ -185,7 +196,10 @@ func Health(pool *pgxpool.Pool) *chi.Mux { return router(pool, "") }
 
 func router(pool *pgxpool.Pool, hsts string) *chi.Mux {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Recoverer, headers(hsts), http.NewCrossOriginProtection().Handler)
+	origins := http.NewCrossOriginProtection()
+	// Webhooks are authenticated by the secret in their URL, never by a cookie.
+	origins.AddInsecureBypassPattern("POST " + webhook.PathPrefix + "{token}")
+	r.Use(middleware.RequestID, middleware.Recoverer, headers(hsts), origins.Handler)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)

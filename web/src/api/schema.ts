@@ -1190,10 +1190,48 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getActivation"];
-        /** @description Activates a published version's trigger: a jira.trigger subscribes to its shared polling stream (needs the credential key), a core.schedule starts runs on its cron schedule. A workflow has one active trigger. Requires Administrator, Operator or Editor. A trigger with initialSync start_from_date needs confirmHistorical. */
+        /** @description Activates a published version's trigger: a jira.trigger subscribes to its shared polling stream (needs the credential key), a core.schedule starts runs on its cron schedule, a core.webhook gets a secret URL (webhookPath, returned only when the URL is created; later versions keep it). A workflow has one active trigger. Requires Administrator, Operator or Editor. A trigger with initialSync start_from_date needs confirmHistorical. */
         put: operations["activateWorkflow"];
         post?: never;
         delete: operations["deactivateWorkflow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{id}/activation/webhook-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Replaces the secret URL of an active webhook trigger (ADR 0026). The old URL stops working at once; the new webhookPath is returned only in this response. Requires Administrator, Operator or Editor. */
+        post: operations["rotateWebhookToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/hooks/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Starts the workflow whose webhook trigger owns this secret URL (ADR 0026). No session: the token authenticates. The JSON body (at most 48 KiB), selected headers (credentials, cookies and proxy headers removed) and query parameters become the event payload (input.payload.body, input.payload.headers, input.payload.query). Requests with the same Idempotency-Key start one run. At most 120 requests per minute per URL. */
+        post: operations["receiveWebhook"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1496,7 +1534,7 @@ export interface components {
              * @description Present when active
              * @enum {string}
              */
-            triggerKind?: "schedule" | "polling";
+            triggerKind?: "schedule" | "polling" | "webhook";
             lastExecution?: {
                 /** Format: uuid */
                 id: string;
@@ -1613,6 +1651,13 @@ export interface components {
             connections: number;
             activeWorkflows: number;
             monthlyExecutions: number;
+        };
+        WebhookResult: {
+            /** Format: uuid */
+            eventId?: string;
+            /** Format: uuid */
+            executionId?: string;
+            duplicate?: boolean;
         };
         WorkspaceNotifications: {
             /** @description Email Administrators about failed executions */
@@ -1840,7 +1885,13 @@ export interface components {
                     workflowId: string;
                     version: number;
                     /** @enum {string} */
-                    kind: "polling" | "schedule";
+                    kind: "polling" | "schedule" | "webhook";
+                    /** @description Path with the secret token, e.g. /api/hooks/{token}; only when the URL was just created */
+                    webhookPath?: string;
+                    /** @description Last four characters of the token */
+                    webhookHint?: string;
+                    /** Format: date-time */
+                    lastReceivedAt?: string;
                     cron?: string;
                     timeZone?: string;
                     /** Format: date-time */
@@ -4549,8 +4600,101 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Deactivated; streams without subscriptions pause */
+            /** @description Deactivated; streams without subscriptions pause; a webhook URL stops working */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    rotateWebhookToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Activation"];
+            /** @description workflow_not_active (no active webhook trigger) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    receiveWebhook: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": unknown;
+            };
+        };
+        responses: {
+            /** @description Duplicate Idempotency-Key; nothing started */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookResult"];
+                };
+            };
+            /** @description Event recorded and run started */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebhookResult"];
+                };
+            };
+            /** @description invalid_json or invalid_idempotency_key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description webhook_not_found (unknown URL */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description webhook_payload_too_large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description json_required */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description rate_limited or execution_limit_reached (the event is kept as a suppressed delivery) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

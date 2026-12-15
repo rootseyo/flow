@@ -45,6 +45,7 @@ func (a *api) registerIntegration(r chi.Router, connections *connection.Service,
 				r.Get("/", h.activation)
 				r.Put("/", requireRole(runners, h.activate))
 				r.Delete("/", requireRole(runners, h.deactivate))
+				r.Post("/webhook-token", requireRole(runners, h.rotateWebhook))
 			})
 			r.Get("/api/v1/events", h.events)
 			r.Get("/api/v1/api-usage", h.usage)
@@ -125,6 +126,11 @@ func (h integrationRoutes) activate(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.polling.Activate(r.Context(), actor(r), chi.URLParam(r, "id"), body.Version, body.ConfirmHistorical)
 	replyIntegration(w, r, 200, data, err, "version_not_found")
+}
+
+func (h integrationRoutes) rotateWebhook(w http.ResponseWriter, r *http.Request) {
+	data, err := h.polling.RotateWebhook(r.Context(), actor(r), chi.URLParam(r, "id"))
+	replyIntegration(w, r, 200, data, err, "workflow_not_active")
 }
 
 func (h integrationRoutes) deactivate(w http.ResponseWriter, r *http.Request) {

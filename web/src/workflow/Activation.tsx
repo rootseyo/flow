@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Power, PowerOff, Search } from "lucide-react";
+import { Copy, Power, PowerOff, RefreshCw, Search } from "lucide-react";
 import type { TFunction } from "i18next";
 import type { components } from "../api/schema";
 import { ApiError, request } from "../api/client";
 import i18n from "../locale";
+import { useConfirm } from "../ConfirmDialog";
 
 type Activation =
   components["responses"]["Activation"]["content"]["application/json"];
@@ -41,7 +42,18 @@ export function ActivationPanel({
   const [detail, setDetail] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [disabled, setDisabled] = useState(false);
+  // A webhook URL is shown only in the response that created it (ADR 0026).
+  const [hookURL, setHookURL] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [confirmRotate, confirmDialog] = useConfirm();
 
+  function show(next: Activation) {
+    setActivation(next);
+    if (next.webhookPath) {
+      setHookURL(window.location.origin + next.webhookPath);
+      setCopied(false);
+    }
+  }
   async function act(job: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -71,7 +83,7 @@ export function ActivationPanel({
 
   const activate = (confirmHistorical: boolean) =>
     act(async () => {
-      setActivation(
+      show(
         await request<Activation>(path, "PUT", { version, confirmHistorical }),
       );
       setConfirm(false);
@@ -86,22 +98,32 @@ export function ActivationPanel({
           <p className="hint" data-testid="activation-state">
             {!loaded
               ? t("working")
-              : activation?.kind === "schedule"
-                ? t("active_schedule", {
+              : activation?.kind === "webhook"
+                ? t("active_webhook", {
                     version: activation.version,
-                    cron: activation.cron,
-                    zone: activation.timeZone,
-                    next: activation.nextRunAt
-                      ? new Date(activation.nextRunAt).toLocaleString(lang)
-                      : "—",
+                    hint: activation.webhookHint,
+                    last: activation.lastReceivedAt
+                      ? new Date(activation.lastReceivedAt).toLocaleString(lang)
+                      : t("webhook_never"),
                   })
-                : activation
-                  ? t("active_summary", {
+                : activation?.kind === "schedule"
+                  ? t("active_schedule", {
                       version: activation.version,
-                      interval: activation.interval,
-                      since: new Date(activation.startsAt).toLocaleString(lang),
+                      cron: activation.cron,
+                      zone: activation.timeZone,
+                      next: activation.nextRunAt
+                        ? new Date(activation.nextRunAt).toLocaleString(lang)
+                        : "—",
                     })
-                  : t("not_active")}
+                  : activation
+                    ? t("active_summary", {
+                        version: activation.version,
+                        interval: activation.interval,
+                        since: new Date(activation.startsAt).toLocaleString(
+                          lang,
+                        ),
+                      })
+                    : t("not_active")}
           </p>
           {activation?.kind === "polling" && (
             <p className="hint">
@@ -125,6 +147,32 @@ export function ActivationPanel({
               <Power size={15} />
               {t("activate_version", { version })}
             </button>
+            {activation?.kind === "webhook" && (
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={async () => {
+                  const ok = await confirmRotate({
+                    title: t("webhook_rotate"),
+                    body: t("webhook_rotate_confirm"),
+                    confirmLabel: t("webhook_rotate"),
+                    destructive: true,
+                  });
+                  if (!ok) return;
+                  void act(async () =>
+                    show(
+                      await request<Activation>(
+                        path + "/webhook-token",
+                        "POST",
+                      ),
+                    ),
+                  );
+                }}
+              >
+                <RefreshCw size={15} />
+                {t("webhook_rotate")}
+              </button>
+            )}
             {activation && (
               <button
                 className="secondary"
@@ -133,6 +181,7 @@ export function ActivationPanel({
                   void act(async () => {
                     await request(path, "DELETE");
                     setActivation(null);
+                    setHookURL("");
                   })
                 }
               >
@@ -143,6 +192,28 @@ export function ActivationPanel({
           </div>
         )}
       </div>
+      {hookURL && activation?.kind === "webhook" && (
+        <div className="notice" data-testid="webhook-url">
+          <p>{t("webhook_url_once")}</p>
+          <div className="copyRow">
+            <code>{hookURL}</code>
+            <button
+              className="secondary"
+              type="button"
+              onClick={() =>
+                void navigator.clipboard
+                  ?.writeText(hookURL)
+                  .then(() => setCopied(true))
+              }
+            >
+              <Copy size={14} />
+              {t(copied ? "copied" : "copy_link")}
+            </button>
+          </div>
+          <p className="hint">{t("webhook_usage")}</p>
+        </div>
+      )}
+      {confirmDialog}
       {confirm && (
         <div className="notice warning" role="alert">
           <p>{t("historical_confirm")}</p>

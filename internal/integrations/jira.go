@@ -11,6 +11,7 @@ import (
 
 	"github.com/BrightNetworks-kr/B-Flow/connectors/jira"
 	"github.com/BrightNetworks-kr/B-Flow/internal/schedule"
+	"github.com/BrightNetworks-kr/B-Flow/internal/webhook"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -124,6 +125,7 @@ func Register() {
 				return err
 			},
 		})
+		workflow.Register(workflow.Extension{Type: webhook.TriggerType, Schema: webhook.Schema, Trigger: true})
 	})
 }
 

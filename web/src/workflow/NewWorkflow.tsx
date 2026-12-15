@@ -7,6 +7,7 @@ import {
   Plus,
   Server,
   SquareKanban,
+  Webhook,
 } from "lucide-react";
 import type { components } from "../api/schema";
 import { request } from "../api/client";
@@ -17,7 +18,7 @@ type Workflow = components["schemas"]["Workflow"];
 type App = "jira" | "confluence" | "gmail";
 export type Template = {
   id: string;
-  start: "jira" | "schedule" | "manual";
+  start: "jira" | "schedule" | "webhook" | "manual";
   apps: App[];
   definition: Definition;
   layout: { nodes: Record<string, { x: number; y: number }> };
@@ -36,13 +37,20 @@ type ConnectionOption = {
  * to workspaces that already have a Data Center connection.
  */
 export type Start =
-  "jira_cloud" | "jira_dc" | "confluence" | "gmail" | "schedule" | "manual";
+  | "jira_cloud"
+  | "jira_dc"
+  | "confluence"
+  | "gmail"
+  | "schedule"
+  | "webhook"
+  | "manual";
 const starts: { id: Start; icon: typeof Plus }[] = [
   { id: "jira_cloud", icon: SquareKanban },
   { id: "jira_dc", icon: Server },
   { id: "confluence", icon: BookOpen },
   { id: "gmail", icon: Mail },
   { id: "schedule", icon: CalendarClock },
+  { id: "webhook", icon: Webhook },
   { id: "manual", icon: Hand },
 ];
 const BLANK = "blank";
@@ -133,6 +141,18 @@ function blank(start: Start): Template | null {
           edges: [],
         },
         layout: { nodes: { schedule: { x: 0, y: 0 } } },
+      };
+    case "webhook":
+      return {
+        id: BLANK,
+        start: "webhook",
+        apps: [],
+        definition: {
+          schemaVersion: 1,
+          nodes: [{ id: "webhook", type: "core.webhook", config: {} }],
+          edges: [],
+        },
+        layout: { nodes: { webhook: { x: 0, y: 0 } } },
       };
     case "manual":
       return {

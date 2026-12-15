@@ -32,6 +32,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/server"
 	"github.com/BrightNetworks-kr/B-Flow/internal/system"
+	"github.com/BrightNetworks-kr/B-Flow/internal/webhook"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/BrightNetworks-kr/B-Flow/web"
 	"github.com/jackc/pgx/v5"
@@ -220,8 +221,9 @@ func Run(ctx context.Context, args []string) error {
 	} else if jobs, err = queue.Inserter(pool); err != nil {
 		return err
 	}
-	var handler, operatorHandler http.Handler
+	var handler, operatorHandler, webhookHandler http.Handler
 	operatorAddr := os.Getenv("BRIGHTFLOW_OPERATOR_ADDR")
+	webhookAddr := ""
 	if mode == "worker" || mode == "poller" {
 		handler = server.Health(pool)
 		operatorAddr = ""
@@ -254,6 +256,14 @@ func Run(ctx context.Context, args []string) error {
 		workflows := workflow.New(pool, jobs)
 		workflows.Limits = limits
 		options = append(options, server.WithLimits(limits), server.WithHosted(operatorAddr != ""))
+		// Webhook triggers (ADR 0026) are received on the main listener and,
+		// when BRIGHTFLOW_WEBHOOK_ADDR is set, also on a listener that serves nothing else.
+		hooks := webhook.New(pool, jobs, limits)
+		options = append(options, server.WithWebhooks(hooks))
+		if addr := os.Getenv("BRIGHTFLOW_WEBHOOK_ADDR"); addr != "" {
+			webhookAddr = addr
+			webhookHandler = server.WebhookHandler(pool, hooks, hsts)
+		}
 		downloadDir := os.Getenv("BRIGHTFLOW_AGENT_DOWNLOAD_DIR")
 		if downloadDir == "" {
 			if binary, err := os.Executable(); err == nil {
@@ -273,8 +283,14 @@ func Run(ctx context.Context, args []string) error {
 		}
 	}
 	servers := []*http.Server{{Addr: addr, Handler: handler}}
+	names := []string{"HTTP server listening"}
 	if operatorHandler != nil {
 		servers = append(servers, &http.Server{Addr: operatorAddr, Handler: operatorHandler})
+		names = append(names, "Operator API listening")
+	}
+	if webhookHandler != nil {
+		servers = append(servers, &http.Server{Addr: webhookAddr, Handler: webhookHandler})
+		names = append(names, "Webhook listener listening")
 	}
 	done := make(chan error, len(servers))
 	for i, srv := range servers {
@@ -286,11 +302,7 @@ func Run(ctx context.Context, args []string) error {
 			}
 			return err
 		}
-		name := "HTTP server listening"
-		if i == 1 {
-			name = "Operator API listening"
-		}
-		slog.Info(name, "address", listener.Addr().String(), "role", mode)
+		slog.Info(names[i], "address", listener.Addr().String(), "role", mode)
 		go func() { done <- srv.Serve(listener) }()
 	}
 	var failure error

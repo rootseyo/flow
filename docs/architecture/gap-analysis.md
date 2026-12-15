@@ -51,7 +51,8 @@ Initial review on 2026-11-25. The service-account OAuth and 3LO guidance was rec
 | Event deduplication | ADD | PostgreSQL unique constraint; deterministic keys from cloud ID, issue ID, event type and `updated` timestamp. Same key format reserved for webhooks. | Done (polling); cross-source Open |
 | Event router and idempotent job registration | ADD | `event_deliveries` unique per event and workflow; execution and River job inserted in the poll's commit. | Done |
 | Workflow activation (trigger subscriptions) | ADD | Workflows are bound to a published version; activation creates a polling subscription. | Done |
-| Webhook gateway, registration, HMAC, renewal | ADD (Phase 6) | Not implemented. Original Phase 5 webhook plan moves here. | Open |
+| Generic webhook trigger (any sender) | ADD | `core.webhook`, secret URL per workflow, Idempotency-Key, optional separate listener (ADR 0026). HMAC verification open. | Done |
+| Webhook gateway, registration, HMAC, renewal | ADD (Phase 6) | Jira webhooks and hybrid mode not implemented. The generic receiver and its separate listener exist (ADR 0026). | Open |
 | Comment-created and deletion events | REQUIRES_VERIFICATION | Need separate APIs; deletions cannot be recovered by polling. | Open |
 | Schedules (robfig/cron) | ADD | `core.schedule` trigger, dispatched every 15 s with one run per tick (ADR 0013). | Done |
 | `serve`/`worker`/`poller` roles | REFACTOR | `poller` runs only the polling queue; `worker` only workflow jobs; `serve` both. `gateway`/`scheduler` reserved. | Done |

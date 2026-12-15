@@ -1340,7 +1340,8 @@ paths:
       operationId: activateWorkflow
       description: >-
         Activates a published version's trigger: a jira.trigger subscribes to its shared polling stream (needs the
-        credential key), a core.schedule starts runs on its cron schedule. A workflow has one active trigger.
+        credential key), a core.schedule starts runs on its cron schedule, a core.webhook gets a secret URL
+        (webhookPath, returned only when the URL is created; later versions keep it). A workflow has one active trigger.
         Requires Administrator, Operator or Editor.
         A trigger with initialSync start_from_date needs confirmHistorical.
       security: [{session: []}]
@@ -1363,7 +1364,51 @@ paths:
       operationId: deactivateWorkflow
       security: [{session: []}]
       responses:
-        '204': {description: Deactivated; streams without subscriptions pause}
+        '204': {description: Deactivated; streams without subscriptions pause; a webhook URL stops working}
+  /api/v1/workflows/{id}/activation/webhook-token:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      operationId: rotateWebhookToken
+      description: >-
+        Replaces the secret URL of an active webhook trigger (ADR 0026). The old URL stops working at once; the new
+        webhookPath is returned only in this response. Requires Administrator, Operator or Editor.
+      security: [{session: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Activation'}
+        '404': {description: workflow_not_active (no active webhook trigger)}
+  /api/hooks/{token}:
+    parameters: [{name: token, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}}]
+    post:
+      operationId: receiveWebhook
+      description: >-
+        Starts the workflow whose webhook trigger owns this secret URL (ADR 0026). No session: the token authenticates.
+        The JSON body (at most 48 KiB), selected headers (credentials, cookies and proxy headers removed) and query
+        parameters become the event payload (input.payload.body, input.payload.headers, input.payload.query).
+        Requests with the same Idempotency-Key start one run. At most 120 requests per minute per URL.
+      security: []
+      parameters:
+        - {name: Idempotency-Key, in: header, required: false, schema: {type: string, maxLength: 128}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {}
+      responses:
+        '202':
+          description: Event recorded and run started
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WebhookResult'}
+        '200':
+          description: Duplicate Idempotency-Key; nothing started
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WebhookResult'}
+        '400': {description: invalid_json or invalid_idempotency_key}
+        '404': {description: webhook_not_found (unknown URL, inactive workflow or suspended workspace)}
+        '413': {description: webhook_payload_too_large}
+        '415': {description: json_required}
+        '429': {description: rate_limited or execution_limit_reached (the event is kept as a suppressed delivery)}
   /api/v1/polling-streams:
     get:
       operationId: listPollingStreams
@@ -1485,7 +1530,10 @@ components:
             properties:
               workflowId: {type: string, format: uuid}
               version: {type: integer}
-              kind: {type: string, enum: [polling, schedule]}
+              kind: {type: string, enum: [polling, schedule, webhook]}
+              webhookPath: {type: string, description: 'Path with the secret token, e.g. /api/hooks/{token}; only when the URL was just created'}
+              webhookHint: {type: string, description: Last four characters of the token}
+              lastReceivedAt: {type: string, format: date-time}
               cron: {type: string}
               timeZone: {type: string}
               nextRunAt: {type: string, format: date-time}
@@ -1662,7 +1710,7 @@ components:
         createdAt: {type: string, format: date-time}
         active: {type: boolean, description: The workflow has an active trigger}
         activeVersion: {type: integer, description: Version the active trigger runs}
-        triggerKind: {type: string, enum: [schedule, polling], description: Present when active}
+        triggerKind: {type: string, enum: [schedule, polling, webhook], description: Present when active}
         lastExecution:
           type: object
           required: [id, status, createdAt]
@@ -1768,6 +1816,12 @@ components:
         connections: {type: integer, minimum: 0}
         activeWorkflows: {type: integer, minimum: 0}
         monthlyExecutions: {type: integer, minimum: 0}
+    WebhookResult:
+      type: object
+      properties:
+        eventId: {type: string, format: uuid}
+        executionId: {type: string, format: uuid}
+        duplicate: {type: boolean}
     WorkspaceNotifications:
       type: object
       required: [failureEmail, emailAvailable]

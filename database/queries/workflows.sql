@@ -4,12 +4,14 @@ VALUES ($1, $2) RETURNING *;
 
 -- name: ListWorkflows :many
 SELECT w.id, w.name, w.latest_version, w.created_at,
-    coalesce(s.version, p.version, 0)::int AS active_version,
-    CASE WHEN s.workflow_id IS NOT NULL THEN 'schedule' WHEN p.workflow_id IS NOT NULL THEN 'polling' ELSE '' END::text AS trigger_kind,
+    coalesce(s.version, p.version, h.version, 0)::int AS active_version,
+    CASE WHEN s.workflow_id IS NOT NULL THEN 'schedule' WHEN p.workflow_id IS NOT NULL THEN 'polling'
+         WHEN h.workflow_id IS NOT NULL THEN 'webhook' ELSE '' END::text AS trigger_kind,
     coalesce(x.id::text, '')::text AS last_execution_id, coalesce(x.status, '')::text AS last_execution_status, x.created_at AS last_execution_at
 FROM workflows w
 LEFT JOIN schedule_subscriptions s ON s.workspace_id = w.workspace_id AND s.workflow_id = w.id
 LEFT JOIN polling_subscriptions p ON p.workspace_id = w.workspace_id AND p.workflow_id = w.id
+LEFT JOIN webhook_subscriptions h ON h.workspace_id = w.workspace_id AND h.workflow_id = w.id
 LEFT JOIN LATERAL (
     SELECT e.id, e.status, e.created_at FROM workflow_executions e
     WHERE e.workspace_id = w.workspace_id AND e.workflow_id = w.id

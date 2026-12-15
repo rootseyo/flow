@@ -9,11 +9,13 @@ SELECT count(*) FROM connections WHERE workspace_id = $1;
 
 -- name: CountOtherActiveWorkflows :one
 SELECT (SELECT count(*) FROM polling_subscriptions p WHERE p.workspace_id = @workspace_id AND p.workflow_id <> @workflow_id)
-     + (SELECT count(*) FROM schedule_subscriptions s WHERE s.workspace_id = @workspace_id AND s.workflow_id <> @workflow_id);
+     + (SELECT count(*) FROM schedule_subscriptions s WHERE s.workspace_id = @workspace_id AND s.workflow_id <> @workflow_id)
+     + (SELECT count(*) FROM webhook_subscriptions h WHERE h.workspace_id = @workspace_id AND h.workflow_id <> @workflow_id);
 
 -- name: CountActiveWorkflows :one
 SELECT (SELECT count(*) FROM polling_subscriptions p WHERE p.workspace_id = $1)
-     + (SELECT count(*) FROM schedule_subscriptions s WHERE s.workspace_id = $1);
+     + (SELECT count(*) FROM schedule_subscriptions s WHERE s.workspace_id = $1)
+     + (SELECT count(*) FROM webhook_subscriptions h WHERE h.workspace_id = $1);
 
 -- name: ReserveExecution :one
 -- Counts one execution in the current month of the workspace time zone unless

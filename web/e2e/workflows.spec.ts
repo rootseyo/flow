@@ -205,5 +205,23 @@ test("build, validate, publish and run a workflow visually", async ({
   await expect(node("schedule").locator(".react-flow__handle.target")).toHaveCount(0);
   await page.getByRole("button", { name: "Validate" }).click();
   await expect(page.getByRole("status")).toHaveText("The workflow is valid.");
+
+  // A workflow can start from a webhook (ADR 0026).
+  await page
+    .locator(".editorTop")
+    .getByRole("button", { name: "Workflows" })
+    .click();
+  await page.getByRole("radio", { name: "Webhook", exact: true }).click();
+  await page.getByRole("radio", { name: /^Blank workflow/ }).click();
+  await page.getByLabel("Workflow name").fill("Inbound webhook");
+  await page.getByRole("button", { name: "Create workflow" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Inbound webhook" }),
+  ).toBeVisible();
+  await node("webhook").click();
+  await expect(page.getByLabel("Trigger type")).toHaveValue("core.webhook");
+  await expect(node("webhook").locator(".react-flow__handle.target")).toHaveCount(0);
+  await page.getByRole("button", { name: "Validate" }).click();
+  await expect(page.getByRole("status")).toHaveText("The workflow is valid.");
   expect(policyErrors).toEqual([]);
 });

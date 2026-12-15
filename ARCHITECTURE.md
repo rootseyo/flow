@@ -37,6 +37,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | internal/usage | API request metrics and error-to-status mapping |
 | internal/quota | Per-workspace usage limits: connections, active workflows, monthly executions (ADR 0017) |
 | internal/accounts | Accounts: email sign-up and verification, password reset, emailed sign-in codes after a correct password (`login_codes`, hashed and bound to a random challenge), Google sign-in, account settings and deletion (anonymisation, ADR 0019), Google linking and email change (ADR 0020), workspace members and invitations (ADR 0018); Resend API and SMTP mailers |
+| internal/webhook | Generic webhook trigger: URL tokens (hash only), receiving requests as events that start executions (ADR 0026) |
 | internal/notify | Failure email digests to workspace Administrators: periodic River job, per-workspace cursor and setting (ADR 0024) |
 | internal/operator | Operator API for the Bright admin console (separate listener, bearer token) |
 | internal/system | Read-only health checks (database, River queue and leader, executions, polling, schedules, connections) |

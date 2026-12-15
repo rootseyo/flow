@@ -14,6 +14,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/schedule"
 	"github.com/BrightNetworks-kr/B-Flow/internal/usage"
+	"github.com/BrightNetworks-kr/B-Flow/internal/webhook"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -22,7 +23,7 @@ import (
 )
 
 var (
-	ErrNoPollingTrigger     = workflow.ValidationError("the version has no jira.trigger or core.schedule node")
+	ErrNoPollingTrigger     = workflow.ValidationError("the version has no jira.trigger, core.schedule or core.webhook node")
 	ErrPollingDisabled      = errors.New("polling disabled")
 	ErrConfirmationRequired = errors.New("confirmation required")
 	ErrSharedHistory        = workflow.ValidationError("processing existing issues needs a JQL scope no other active workflow uses")
@@ -45,7 +46,7 @@ func NewManager(pool *pgxpool.Pool, engine *Engine, client *river.Client[pgx.Tx]
 type Activation struct {
 	WorkflowID string `json:"workflowId"`
 	Version    int32  `json:"version"`
-	// Kind is "polling" or "schedule".
+	// Kind is "polling", "schedule" or "webhook".
 	Kind         string     `json:"kind"`
 	StreamID     string     `json:"streamId,omitempty"`
 	ConnectionID string     `json:"connectionId,omitempty"`
@@ -57,8 +58,13 @@ type Activation struct {
 	TimeZone     string     `json:"timeZone,omitempty"`
 	NextRunAt    *time.Time `json:"nextRunAt,omitempty"`
 	IncludeSelf  bool       `json:"includeSelfChanges"`
-	StartsAt     time.Time  `json:"startsAt"`
-	ActivatedAt  time.Time  `json:"activatedAt"`
+	// WebhookPath is the receiving path with its secret token. It is returned
+	// only when the token is created, because only its hash is stored (ADR 0026).
+	WebhookPath    string     `json:"webhookPath,omitempty"`
+	WebhookHint    string     `json:"webhookHint,omitempty"`
+	LastReceivedAt *time.Time `json:"lastReceivedAt,omitempty"`
+	StartsAt       time.Time  `json:"startsAt"`
+	ActivatedAt    time.Time  `json:"activatedAt"`
 }
 
 func audit(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id, action string) error {
@@ -97,6 +103,25 @@ func scheduleOf(definition json.RawMessage) (string, scheduleConfig, bool) {
 		}
 	}
 	return "", scheduleConfig{}, false
+}
+
+// webhookOf returns the core.webhook node of a definition, if any.
+func webhookOf(definition json.RawMessage) (string, bool) {
+	var doc struct {
+		Nodes []struct {
+			ID   string `json:"id"`
+			Type string `json:"type"`
+		} `json:"nodes"`
+	}
+	if json.Unmarshal(definition, &doc) != nil {
+		return "", false
+	}
+	for _, node := range doc.Nodes {
+		if node.Type == webhook.TriggerType {
+			return node.ID, true
+		}
+	}
+	return "", false
 }
 
 // TriggerOf returns the jira.trigger node of a definition.
@@ -138,6 +163,10 @@ func (m *Manager) Activate(ctx context.Context, actor auth.Identity, workflowID 
 		}
 		if nodeID, sched, ok := scheduleOf(row.Definition); ok {
 			result, err = activateSchedule(ctx, q, actor, workflowID, version, nodeID, sched)
+			return err
+		}
+		if nodeID, ok := webhookOf(row.Definition); ok {
+			result, err = activateWebhook(ctx, q, actor, workflowID, version, nodeID, false)
 			return err
 		}
 		if m.engine == nil {
@@ -205,6 +234,9 @@ func (m *Manager) Activate(ctx context.Context, actor auth.Identity, workflowID 
 		if _, err := q.DeleteScheduleSubscription(ctx, dbsql.DeleteScheduleSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID}); err != nil {
 			return err
 		}
+		if _, err := q.DeleteWebhookSubscription(ctx, dbsql.DeleteWebhookSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID}); err != nil {
+			return err
+		}
 		if previous.StreamID != "" && previous.StreamID != stream.ID {
 			if err := q.RefreshStreamInterval(ctx, previous.StreamID); err != nil {
 				return err
@@ -225,20 +257,31 @@ func (m *Manager) Activate(ctx context.Context, actor auth.Identity, workflowID 
 	return result, err
 }
 
+// dropPolling removes a workflow's polling subscription, if any, and
+// recomputes its stream's interval.
+func dropPolling(ctx context.Context, q *dbsql.Queries, actor auth.Identity, workflowID string) error {
+	previous, err := q.GetPollingSubscription(ctx, dbsql.GetPollingSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := q.DeletePollingSubscription(ctx, dbsql.DeletePollingSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID}); err != nil {
+		return err
+	}
+	return q.RefreshStreamInterval(ctx, previous.StreamID)
+}
+
 func activateSchedule(ctx context.Context, q *dbsql.Queries, actor auth.Identity, workflowID string, version int32, nodeID string, config scheduleConfig) (Activation, error) {
 	next, err := schedule.Next(config.Cron, config.TimeZone, time.Now())
 	if err != nil {
 		return Activation{}, workflow.ValidationError(err.Error())
 	}
-	previous, err := q.GetPollingSubscription(ctx, dbsql.GetPollingSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID})
-	if err == nil {
-		if _, err := q.DeletePollingSubscription(ctx, dbsql.DeletePollingSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID}); err != nil {
-			return Activation{}, err
-		}
-		if err := q.RefreshStreamInterval(ctx, previous.StreamID); err != nil {
-			return Activation{}, err
-		}
-	} else if !errors.Is(err, pgx.ErrNoRows) {
+	if err := dropPolling(ctx, q, actor, workflowID); err != nil {
+		return Activation{}, err
+	}
+	if _, err := q.DeleteWebhookSubscription(ctx, dbsql.DeleteWebhookSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID}); err != nil {
 		return Activation{}, err
 	}
 	row, err := q.UpsertScheduleSubscription(ctx, dbsql.UpsertScheduleSubscriptionParams{
@@ -260,6 +303,65 @@ func scheduleActivation(row dbsql.ScheduleSubscription) Activation {
 		NextRunAt: &next, StartsAt: row.ActivatedAt.Time, ActivatedAt: row.ActivatedAt.Time}
 }
 
+// activateWebhook binds the version to the workflow's webhook URL. The token
+// is kept across versions; rotate replaces it. The path is returned only when
+// a token was issued.
+func activateWebhook(ctx context.Context, q *dbsql.Queries, actor auth.Identity, workflowID string, version int32, nodeID string, rotate bool) (Activation, error) {
+	if err := dropPolling(ctx, q, actor, workflowID); err != nil {
+		return Activation{}, err
+	}
+	if _, err := q.DeleteScheduleSubscription(ctx, dbsql.DeleteScheduleSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID}); err != nil {
+		return Activation{}, err
+	}
+	token, hash, hint := webhook.NewToken()
+	row, err := q.UpsertWebhookSubscription(ctx, dbsql.UpsertWebhookSubscriptionParams{
+		WorkflowID: workflowID, WorkspaceID: actor.WorkspaceID, Version: version, NodeID: nodeID,
+		TokenHash: hash, TokenHint: hint, ActivatedBy: actor.UserID, Rotate: rotate,
+	})
+	if err != nil {
+		return Activation{}, err
+	}
+	action := "workflow.activated"
+	if rotate {
+		action = "workflow.webhook_rotated"
+	}
+	if err := audit(ctx, q, actor, workflowID, action); err != nil {
+		return Activation{}, err
+	}
+	result := webhookActivation(dbsql.WebhookSubscription{
+		WorkflowID: row.WorkflowID, Version: row.Version, TokenHint: row.TokenHint, ActivatedAt: row.ActivatedAt, LastReceivedAt: row.LastReceivedAt,
+	})
+	if row.TokenIssued {
+		result.WebhookPath = webhook.PathPrefix + token
+	}
+	return result, nil
+}
+
+func webhookActivation(row dbsql.WebhookSubscription) Activation {
+	a := Activation{WorkflowID: row.WorkflowID, Version: row.Version, Kind: "webhook", WebhookHint: row.TokenHint,
+		StartsAt: row.ActivatedAt.Time, ActivatedAt: row.ActivatedAt.Time}
+	if row.LastReceivedAt.Valid {
+		a.LastReceivedAt = &row.LastReceivedAt.Time
+	}
+	return a
+}
+
+// RotateWebhook replaces the URL token of an active webhook trigger; the old
+// URL stops working at once.
+func (m *Manager) RotateWebhook(ctx context.Context, actor auth.Identity, workflowID string) (Activation, error) {
+	var result Activation
+	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		sub, err := q.GetWebhookSubscription(ctx, dbsql.GetWebhookSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID})
+		if err != nil {
+			return err
+		}
+		result, err = activateWebhook(ctx, q, actor, workflowID, sub.Version, sub.NodeID, true)
+		return err
+	})
+	return result, err
+}
+
 // wake runs the dispatcher now instead of waiting for its next period.
 func (m *Manager) wake(ctx context.Context) {
 	if m.client != nil && m.engine != nil {
@@ -274,6 +376,11 @@ func (m *Manager) Deactivate(ctx context.Context, actor auth.Identity, workflowI
 		if err != nil {
 			return err
 		}
+		hooked, err := q.DeleteWebhookSubscription(ctx, dbsql.DeleteWebhookSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID})
+		if err != nil {
+			return err
+		}
+		scheduled += hooked
 		previous, err := q.GetPollingSubscription(ctx, dbsql.GetPollingSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID})
 		if errors.Is(err, pgx.ErrNoRows) && scheduled > 0 {
 			return audit(ctx, q, actor, workflowID, "workflow.deactivated")
@@ -295,6 +402,11 @@ func (m *Manager) Activation(ctx context.Context, workspace, workflowID string) 
 	q := dbsql.New(m.pool)
 	if scheduled, err := q.GetScheduleSubscription(ctx, dbsql.GetScheduleSubscriptionParams{WorkspaceID: workspace, WorkflowID: workflowID}); err == nil {
 		return scheduleActivation(scheduled), nil
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return Activation{}, err
+	}
+	if hooked, err := q.GetWebhookSubscription(ctx, dbsql.GetWebhookSubscriptionParams{WorkspaceID: workspace, WorkflowID: workflowID}); err == nil {
+		return webhookActivation(hooked), nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return Activation{}, err
 	}

@@ -1815,3 +1815,14 @@ dialog.confirmDialog p {
     scroll-behavior: auto !important;
   }
 }
+
+.copyRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.copyRow code {
+  overflow-wrap: anywhere;
+  flex: 1 1 280px;
+}

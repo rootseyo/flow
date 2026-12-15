@@ -64,7 +64,8 @@ FROM workspace_members m WHERE m.user_id = $1;
 -- Workspace deletion, in foreign-key order. Queued jobs for deleted executions finish as no-ops.
 
 -- name: DeleteWorkspaceTriggers :exec
-WITH p AS (DELETE FROM polling_subscriptions WHERE polling_subscriptions.workspace_id = $1)
+WITH p AS (DELETE FROM polling_subscriptions WHERE polling_subscriptions.workspace_id = $1),
+     h AS (DELETE FROM webhook_subscriptions WHERE webhook_subscriptions.workspace_id = $1)
 DELETE FROM schedule_subscriptions WHERE schedule_subscriptions.workspace_id = $1;
 
 -- name: DeleteWorkspaceEvents :exec

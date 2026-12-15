@@ -327,6 +327,18 @@ type UserIdentity struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type WebhookSubscription struct {
+	WorkflowID     string
+	WorkspaceID    string
+	Version        int32
+	NodeID         string
+	TokenHash      []byte
+	TokenHint      string
+	ActivatedBy    string
+	ActivatedAt    pgtype.Timestamptz
+	LastReceivedAt pgtype.Timestamptz
+}
+
 type Workflow struct {
 	ID            string
 	WorkspaceID   string
