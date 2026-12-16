@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Workflow tiles show the trigger and a readable schedule (for example "Weekdays 10:00") even while the workflow is off.
+- Administrators can edit a managed agent's allowed task names on the Agents page (`PUT /api/v1/agents/{name}/tasks`, audited). Before, the list set at registration could not change, so a workflow step naming a task added later failed with agent_task_unavailable.
 - The workflow list is a dashboard: summary counts, filters (failures, runs later today, active, off) and a tile per workflow whose border shows the last run (green succeeded, red failed, amber running, gray never run), with the next scheduled run and 24-hour run and failure counts.
 - Workflows can be deleted (Administrator or Editor, after confirmation): the trigger stops and the versions, draft and run history are removed; the deletion is audited.
 - Workflows can be exported from the editor as a workflow file and imported from the workflow list; each imported workflow is created through the regular API, so it is validated and audited, and starts inactive.

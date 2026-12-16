@@ -667,7 +667,8 @@ SELECT w.id, w.name, w.latest_version, w.created_at,
     CASE WHEN s.workflow_id IS NOT NULL THEN 'schedule' WHEN p.workflow_id IS NOT NULL THEN 'polling'
          WHEN h.workflow_id IS NOT NULL THEN 'webhook' ELSE '' END::text AS trigger_kind,
     coalesce(x.id::text, '')::text AS last_execution_id, coalesce(x.status, '')::text AS last_execution_status, x.created_at AS last_execution_at,
-    s.next_run_at, r.runs AS runs_24h, r.failed AS failed_24h
+    s.next_run_at, r.runs AS runs_24h, r.failed AS failed_24h,
+    coalesce(st.type, '')::text AS start_type, coalesce(st.cron, '')::text AS start_cron, coalesce(st.zone, '')::text AS start_time_zone
 FROM workflows w
 LEFT JOIN schedule_subscriptions s ON s.workspace_id = w.workspace_id AND s.workflow_id = w.id
 LEFT JOIN polling_subscriptions p ON p.workspace_id = w.workspace_id AND p.workflow_id = w.id
@@ -679,6 +680,13 @@ LEFT JOIN LATERAL (
 CROSS JOIN LATERAL (
     SELECT count(*)::int AS runs, (count(*) FILTER (WHERE e.status = 'failed'))::int AS failed FROM workflow_executions e
     WHERE e.workspace_id = w.workspace_id AND e.workflow_id = w.id AND e.created_at > now() - interval '24 hours') r
+LEFT JOIN workflow_versions v ON v.workspace_id = w.workspace_id AND v.workflow_id = w.id
+    AND v.version = coalesce(s.version, p.version, h.version, w.latest_version)
+LEFT JOIN LATERAL (
+    SELECT n->>'type' AS type, n->'config'->>'cron' AS cron, n->'config'->>'timeZone' AS zone
+    FROM json_array_elements(v.definition->'nodes') n
+    WHERE n->>'type' IN ('core.trigger', 'core.schedule', 'core.webhook') OR n->>'type' LIKE '%.trigger'
+    LIMIT 1) st ON true
 WHERE w.workspace_id = $1
   AND ($2::text IS NULL OR w.name ILIKE '%' || $2::text || '%' ESCAPE '\')
   AND ($3::text IS NULL OR (lower(w.name), w.id) > ($3::text, $4::uuid))
@@ -706,8 +714,12 @@ type ListWorkflowsRow struct {
 	NextRunAt           pgtype.Timestamptz
 	Runs24h             int32
 	Failed24h           int32
+	StartType           string
+	StartCron           string
+	StartTimeZone       string
 }
 
+// The trigger node of the active version, or of the latest version when inactive.
 func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([]ListWorkflowsRow, error) {
 	rows, err := q.db.Query(ctx, listWorkflows,
 		arg.WorkspaceID,
@@ -735,6 +747,9 @@ func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([
 			&i.NextRunAt,
 			&i.Runs24h,
 			&i.Failed24h,
+			&i.StartType,
+			&i.StartCron,
+			&i.StartTimeZone,
 		); err != nil {
 			return nil, err
 		}

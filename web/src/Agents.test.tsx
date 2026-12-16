@@ -97,6 +97,17 @@ test("an administrator opens a new install command for a registered agent", asyn
   fireEvent.change(screen.getByLabelText("Labels"), { target: { value: "gpu, Windows" } });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(calls[1]).toEqual(["PUT", "/api/v1/agents/win-01/labels", JSON.stringify({ labels: ["gpu", "windows"] })]));
+
+  // The allowed task list is shown and editable; an empty list is refused.
+  expect(screen.getByText(/Named tasks: version-check/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Edit allowed tasks of win-01" }));
+  fireEvent.change(screen.getByLabelText("Named tasks"), { target: { value: " " } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText(/Enter 1 to 32 task names/)).toBeTruthy();
+  expect(calls).toHaveLength(2);
+  fireEvent.change(screen.getByLabelText("Named tasks"), { target: { value: "version-check, run-backup" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls[2]).toEqual(["PUT", "/api/v1/agents/win-01/tasks", JSON.stringify({ tasks: ["version-check", "run-backup"] })]));
 });
 
 test("remote commands need a registered passkey before registering", async () => {

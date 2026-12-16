@@ -65,6 +65,15 @@ type Workflow struct {
 	// Runs24h and Failed24h count executions started in the last 24 hours.
 	Runs24h   int32 `json:"runs24h"`
 	Failed24h int32 `json:"failed24h"`
+	// StartType is the trigger node type of the active version, or of the
+	// latest version when inactive; Schedule is set for schedule triggers.
+	StartType string         `json:"startType,omitempty"`
+	Schedule  *ScheduleBrief `json:"schedule,omitempty"`
+}
+
+type ScheduleBrief struct {
+	Cron     string `json:"cron"`
+	TimeZone string `json:"timeZone"`
 }
 
 type WorkflowPage struct {
@@ -201,6 +210,10 @@ func (s *Service) List(ctx context.Context, workspace, q, cursor string) (Workfl
 			w.TriggerKind = row.TriggerKind
 		}
 		w.Runs24h, w.Failed24h = row.Runs24h, row.Failed24h
+		w.StartType = row.StartType
+		if row.StartType == "core.schedule" && row.StartCron != "" {
+			w.Schedule = &ScheduleBrief{Cron: row.StartCron, TimeZone: row.StartTimeZone}
+		}
 		if w.Active && row.NextRunAt.Valid {
 			w.NextRunAt = &row.NextRunAt.Time
 		}

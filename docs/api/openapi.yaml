@@ -1132,6 +1132,34 @@ paths:
         '403': {description: Administrator required or managed enrollment disabled}
         '404': {description: Agent not found}
         '422': {description: Invalid labels}
+  /api/v1/agents/{name}/tasks:
+    put:
+      operationId: setAgentTasks
+      description: >-
+        Replace the named tasks workflows and the console may request from a managed agent. The agent runs only
+        tasks its own configuration defines. Administrators only.
+      security: [{session: []}]
+      parameters:
+        - {in: path, name: name, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tasks]
+              properties:
+                tasks:
+                  type: array
+                  minItems: 1
+                  maxItems: 32
+                  uniqueItems: true
+                  items: {type: string, pattern: '^[a-z][a-z0-9-]{0,62}$'}
+      responses:
+        '204': {description: Saved}
+        '403': {description: Administrator required or managed enrollment disabled}
+        '404': {description: Agent not found}
+        '422': {description: Invalid tasks}
   /api/v1/agents/{name}/runs/{id}/cancel:
     post:
       operationId: cancelAgentRun
@@ -1761,6 +1789,14 @@ components:
         nextRunAt: {type: string, format: date-time, description: Next run of an active schedule trigger}
         runs24h: {type: integer, description: Executions started in the last 24 hours}
         failed24h: {type: integer, description: Failed executions among them}
+        startType: {type: string, description: Trigger node type of the active version, or of the latest version when inactive}
+        schedule:
+          type: object
+          description: The schedule of a core.schedule trigger
+          required: [cron, timeZone]
+          properties:
+            cron: {type: string}
+            timeZone: {type: string}
     WorkflowLayout:
       type: object
       description: Editor node positions, stored separately from the executable definition

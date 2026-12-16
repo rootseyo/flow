@@ -123,6 +123,8 @@ test("Workflow tiles show outcome borders, schedule, failures, filters and delet
             latestVersion: 1,
             createdAt: "2026-12-01T00:00:00Z",
             active: false,
+            startType: "core.schedule",
+            schedule: { cron: "0 10 * * 1-5", timeZone: "Asia/Seoul" },
             runs24h: 0,
             failed24h: 0,
           },
@@ -145,6 +147,10 @@ test("Workflow tiles show outcome borders, schedule, failures, filters and delet
   expect(tiles[1].textContent).not.toContain("today");
   expect(tiles[2].textContent).toContain("Never run");
   expect(tiles[2].textContent).toContain("Off");
+  // An inactive scheduled workflow still shows its schedule.
+  expect(tiles[2].textContent).toContain("Schedule");
+  expect(tiles[2].textContent).toContain("Weekdays 10:00");
+  expect(tiles[2].textContent).not.toContain("Manual runs");
   expect(tiles[2].querySelector(".tileNext")).toBeNull();
 
   // Summary: 3 workflows, 2 active, 1 with failures, 1 runs later today.

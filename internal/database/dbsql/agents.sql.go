@@ -819,6 +819,26 @@ func (q *Queries) SetAgentLabels(ctx context.Context, arg SetAgentLabelsParams) 
 	return result.RowsAffected(), nil
 }
 
+const setAgentTasks = `-- name: SetAgentTasks :execrows
+UPDATE agent_registrations SET tasks = $3 WHERE workspace_id = $1 AND name = $2
+`
+
+type SetAgentTasksParams struct {
+	WorkspaceID string
+	Name        string
+	Tasks       []string
+}
+
+// The named tasks workflows and the console may ask the agent to run; the
+// agent maps each name to a command in its own configuration.
+func (q *Queries) SetAgentTasks(ctx context.Context, arg SetAgentTasksParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAgentTasks, arg.WorkspaceID, arg.Name, arg.Tasks)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const touchAgentPresence = `-- name: TouchAgentPresence :exec
 INSERT INTO agent_presence (workspace_id, name, digest, last_seen, platform, architecture, commands, version)
 VALUES ($1, $2, $3, clock_timestamp(), $4, $5, $6, $7)

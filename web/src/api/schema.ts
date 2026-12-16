@@ -1587,6 +1587,13 @@ export interface components {
             runs24h?: number;
             /** @description Failed executions among them */
             failed24h?: number;
+            /** @description Trigger node type of the active version */
+            startType?: string;
+            /** @description The schedule of a core.schedule trigger */
+            schedule?: {
+                cron: string;
+                timeZone: string;
+            };
         };
         /** @description Editor node positions, stored separately from the executable definition */
         WorkflowLayout: {

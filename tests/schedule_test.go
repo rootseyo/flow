@@ -186,13 +186,20 @@ func TestScheduleTrigger(t *testing.T) {
 	p.Exec(ctx, `UPDATE workflow_executions SET status = 'failed' WHERE id = (SELECT id FROM workflow_executions WHERE workflow_id = $1 ORDER BY created_at LIMIT 1)`, w.ID)
 	var page workflow.WorkflowPage
 	call("GET", "/api/v1/workflows", nil, 200, &page)
+	for _, item := range page.Items {
+		// The inactive polling workflow still reports its trigger type.
+		if item.ID == polled.ID && (item.Active || item.StartType != "jira.trigger" || item.Schedule != nil) {
+			t.Fatalf("unexpected inactive entry %+v", item)
+		}
+	}
 	var listed *workflow.Workflow
 	for i := range page.Items {
 		if page.Items[i].ID == w.ID {
 			listed = &page.Items[i]
 		}
 	}
-	if listed == nil || listed.NextRunAt == nil || !listed.NextRunAt.After(time.Now()) || listed.Runs24h != 3 || listed.Failed24h != 1 {
+	if listed == nil || listed.NextRunAt == nil || !listed.NextRunAt.After(time.Now()) || listed.Runs24h != 3 || listed.Failed24h != 1 ||
+		listed.StartType != "core.schedule" || listed.Schedule == nil || listed.Schedule.Cron != "*/5 * * * *" || listed.Schedule.TimeZone != "Asia/Seoul" {
 		t.Fatalf("unexpected list entry %+v", listed)
 	}
 

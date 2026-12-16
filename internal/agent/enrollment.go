@@ -226,6 +226,28 @@ func (m *Master) SetLabels(ctx context.Context, workspace, actor, name string, l
 	})
 }
 
+// SetTasks replaces the named tasks the server lets workflows request from
+// the agent. The agent still runs only tasks its own configuration defines.
+func (m *Master) SetTasks(ctx context.Context, workspace, actor, name string, tasks []string) error {
+	if !m.managed {
+		return ErrDisabled
+	}
+	if !validNames(tasks, 32, true) {
+		return ErrInvalid
+	}
+	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		count, err := q.SetAgentTasks(ctx, dbsql.SetAgentTasksParams{WorkspaceID: workspace, Name: name, Tasks: tasks})
+		if err != nil {
+			return err
+		}
+		if count != 1 {
+			return ErrNotFound
+		}
+		return audit(ctx, q, workspace, actor, "agent.tasks_changed", map[string]any{"agent": name, "tasks": tasks})
+	})
+}
+
 func (m *Master) Revoke(ctx context.Context, workspace, actor, name string) error {
 	if !m.managed {
 		return ErrDisabled

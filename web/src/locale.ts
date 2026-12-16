@@ -81,6 +81,11 @@ const en = {
   agent_labels: "Labels",
   agent_labels_help: "Comma-separated, for example linux, build. A workflow step can run on any agent with a label instead of a named agent.",
   agent_labels_named: "Edit labels of {{name}}",
+  agent_tasks_named: "Edit allowed tasks of {{name}}",
+  agent_tasks_edit_help:
+    "Workflows and the console can ask for these task names. The agent still runs only tasks its own configuration defines.",
+  agent_invalid_tasks:
+    "Enter 1 to 32 task names of lowercase letters, digits and hyphens, separated by commas.",
   agent_invalid_labels: "Labels must start with a lowercase letter and use only lowercase letters, digits and hyphens; at most 16.",
   agent_enrolling: "Install code open",
   agent_enrolling_help: "An install command was created and can be used once within an hour of creating it.",
@@ -1076,6 +1081,9 @@ const en = {
   filter_inactive: "Off",
   no_workflow_filter: "No workflows match this filter.",
   tile_manual_or_off: "Manual runs",
+  cron_daily: "Daily {{time}}",
+  cron_weekdays: "Weekdays {{time}}",
+  cron_weekends: "Weekends {{time}}",
   tile_runs_today: "Next run today at {{time}}",
   tile_runs_tomorrow: "Next run tomorrow at {{time}}",
   tile_runs_on: "Next run {{date}} {{time}}",
@@ -1178,6 +1186,11 @@ const ko: typeof en = {
   agent_labels: "라벨",
   agent_labels_help: "쉼표로 구분합니다. 예: linux, build. 워크플로 단계에서 에이전트 이름 대신 라벨을 지정하면 그 라벨이 있는 에이전트 중 하나가 실행합니다.",
   agent_labels_named: "{{name}} 라벨 편집",
+  agent_tasks_named: "{{name}} 허용 작업 편집",
+  agent_tasks_edit_help:
+    "워크플로와 콘솔이 이 작업 이름을 요청할 수 있습니다. 에이전트는 자기 설정에 정의된 작업만 실행합니다.",
+  agent_invalid_tasks:
+    "작업 이름을 쉼표로 구분해 1~32개 입력하세요. 소문자, 숫자, 하이픈만 쓸 수 있습니다.",
   agent_invalid_labels: "라벨은 영문 소문자로 시작하고 영문 소문자, 숫자, 하이픈만 쓸 수 있으며 16개까지입니다.",
   agent_enrolling: "설치 코드 대기 중",
   agent_enrolling_help: "설치 명령이 만들어졌고, 만든 뒤 1시간 안에 한 번 쓸 수 있습니다.",
@@ -2165,6 +2178,9 @@ const ko: typeof en = {
   filter_inactive: "꺼짐",
   no_workflow_filter: "이 조건에 맞는 워크플로가 없습니다.",
   tile_manual_or_off: "수동 실행",
+  cron_daily: "매일 {{time}}",
+  cron_weekdays: "평일 {{time}}",
+  cron_weekends: "주말 {{time}}",
   tile_runs_today: "오늘 {{time}} 실행 예정",
   tile_runs_tomorrow: "내일 {{time}} 실행 예정",
   tile_runs_on: "다음 실행 {{date}} {{time}}",

@@ -102,6 +102,11 @@ WHERE workspace_id = $1 AND name = $2;
 -- name: SetAgentLabels :execrows
 UPDATE agent_registrations SET labels = $3 WHERE workspace_id = $1 AND name = $2;
 
+-- name: SetAgentTasks :execrows
+-- The named tasks workflows and the console may ask the agent to run; the
+-- agent maps each name to a command in its own configuration.
+UPDATE agent_registrations SET tasks = $3 WHERE workspace_id = $1 AND name = $2;
+
 -- name: EnrollAgent :one
 -- Exchanges an unexpired enrollment code, once, for the agent's public key
 -- (digest is its SHA-256 key ID).

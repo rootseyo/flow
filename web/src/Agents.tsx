@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, Copy, Download, KeyRound, Play, RefreshCw, SquareTerminal, Square, Tags } from "lucide-react";
+import { ArrowLeft, Copy, Download, KeyRound, Play, RefreshCw, SquareTerminal, Square, ListChecks, Tags } from "lucide-react";
 import { ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
 import i18n from "./locale";
@@ -253,6 +253,23 @@ export function Agents({
     setError("");
     try {
       await request(`agents/${encodeURIComponent(agent)}/labels`, "PUT", { labels });
+      await load();
+      return true;
+    } catch (e) {
+      setError(errorCode(e));
+      return false;
+    }
+  }
+
+  async function saveTasks(agent: string, text: string) {
+    const tasks = parseLabels(text);
+    if (tasks.length === 0 || tasks.length > 32 || tasks.some((task) => !namePattern.test(task))) {
+      setError("agent_invalid_tasks");
+      return false;
+    }
+    setError("");
+    try {
+      await request(`agents/${encodeURIComponent(agent)}/tasks`, "PUT", { tasks });
       await load();
       return true;
     } catch (e) {
@@ -533,12 +550,15 @@ export function Agents({
                             {t("agent_last_contact", { time: ago(item.lastSeen, lang) })}
                           </time>
                           : <span>{t("agent_no_contact")}</span>}
-                        {(item.tasks.length !== 1 || item.tasks[0] !== "version-check") &&
-                          <span>{t("agent_tasks_list")}: {item.tasks.join(", ")}</span>}
+                        <span>{t("agent_tasks_list")}: {item.tasks.join(", ")}</span>
                       </p>
                       {editing === item.name && <LabelEditor lang={lang} initial={item.labels.join(", ")}
                         onCancel={() => setEditing(undefined)}
                         onSave={async (text) => { if (await saveLabels(item.name, text)) setEditing(undefined); }} />}
+                      {editing === "tasks:" + item.name && <LabelEditor lang={lang} initial={item.tasks.join(", ")}
+                        label={t("agent_tasks_list")} placeholder="version-check, run-backup" help={t("agent_tasks_edit_help")}
+                        onCancel={() => setEditing(undefined)}
+                        onSave={async (text) => { if (await saveTasks(item.name, text)) setEditing(undefined); }} />}
                     </div>
                     <div className="agentRowActions">
                       {admin && <button className={open ? "primary" : "secondary"} aria-expanded={open}
@@ -550,6 +570,11 @@ export function Agents({
                         <button className="quiet" disabled={busy} aria-label={t("agent_labels_named", { name: item.name })}
                           title={t("agent_labels")} onClick={() => setEditing(editing === item.name ? undefined : item.name)}>
                           <Tags size={14} />
+                        </button>
+                        <button className="quiet" disabled={busy} aria-label={t("agent_tasks_named", { name: item.name })}
+                          title={t("agent_tasks_list")}
+                          onClick={() => setEditing(editing === "tasks:" + item.name ? undefined : "tasks:" + item.name)}>
+                          <ListChecks size={14} />
                         </button>
                         <button className="quiet" disabled={busy} aria-label={t("agent_reissue_named", { name: item.name })}
                           title={t("agent_reissue")} onClick={() => void reissue(item)}>
@@ -617,9 +642,12 @@ function Terminal({ prompt, label, text }: { prompt: string; label: string; text
   );
 }
 
-function LabelEditor({ lang, initial, onSave, onCancel }: {
+function LabelEditor({ lang, initial, onSave, onCancel, label, placeholder = "linux, build", help }: {
   lang: string;
   initial: string;
+  label?: string;
+  placeholder?: string;
+  help?: string;
   onSave: (text: string) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -632,11 +660,12 @@ function LabelEditor({ lang, initial, onSave, onCancel }: {
       setSaving(true);
       void onSave(text).finally(() => setSaving(false));
     }}>
-      <label htmlFor="agent-label-edit" className="srOnly">{t("agent_labels")}</label>
-      <input id="agent-label-edit" value={text} autoFocus placeholder="linux, build" autoComplete="off" spellCheck={false}
+      <label htmlFor="agent-label-edit" className="srOnly">{label ?? t("agent_labels")}</label>
+      <input id="agent-label-edit" value={text} autoFocus placeholder={placeholder} autoComplete="off" spellCheck={false}
         onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} />
       <button className="primary" disabled={saving}>{t("save")}</button>
       <button type="button" className="secondary" onClick={onCancel}>{t("cancel")}</button>
+      {help && <p className="hint">{help}</p>}
     </form>
   );
 }

@@ -104,6 +104,43 @@ export function nextLabel(
   return "";
 }
 
+/** The trigger kind: the active trigger, or the latest version's trigger node. */
+export function startKind(w: WorkflowSummary): string {
+  if (w.active && w.triggerKind) return w.triggerKind;
+  const type = w.startType ?? "";
+  if (type === "core.schedule") return "schedule";
+  if (type === "core.webhook") return "webhook";
+  if (type.endsWith(".trigger") && type !== "core.trigger") return "polling";
+  return "manual";
+}
+
+const DAYS: Record<string, string> = {
+  "*": "cron_daily",
+  "1-5": "cron_weekdays",
+  "0,6": "cron_weekends",
+  "6,0": "cron_weekends",
+};
+
+/** "Weekdays 10:00" for common minute-hour schedules; the raw cron otherwise. */
+export function describeCron(cron: string, t: TFunction): string {
+  const parts = cron.trim().split(/\s+/);
+  if (parts.length === 5) {
+    const [minute, hour, dom, month, dow] = parts;
+    const days = DAYS[dow];
+    if (
+      /^\d{1,2}$/.test(minute) &&
+      /^\d{1,2}$/.test(hour) &&
+      dom === "*" &&
+      month === "*" &&
+      days
+    ) {
+      const time = hour.padStart(2, "0") + ":" + minute.padStart(2, "0");
+      return t(days, { time });
+    }
+  }
+  return cron;
+}
+
 function TriggerIcon({ kind }: { kind?: string }) {
   switch (kind) {
     case "schedule":
@@ -137,6 +174,7 @@ export function WorkflowTile({
   now?: Date;
 }) {
   const state = tileState(w);
+  const kind = startKind(w);
   const next = nextLabel(w, t, lang, now);
   const today = runsToday(w, now);
   const titleId = "workflow-tile-" + w.id;
@@ -163,10 +201,18 @@ export function WorkflowTile({
           </span>
         </span>
         <span className="tileRow">
-          <TriggerIcon kind={w.active ? w.triggerKind : undefined} />
-          {w.active && w.triggerKind
-            ? t("trigger_kind_" + w.triggerKind)
-            : t("tile_manual_or_off")}
+          <TriggerIcon kind={kind} />
+          {kind === "manual"
+            ? t("tile_manual_or_off")
+            : t("trigger_kind_" + kind)}
+          {w.schedule && (
+            <span
+              className="tileSchedule"
+              title={w.schedule.cron + " · " + w.schedule.timeZone}
+            >
+              {describeCron(w.schedule.cron, t)}
+            </span>
+          )}
         </span>
         <span className="tileRow">
           <span className={"statusDot " + state} aria-hidden="true" />

@@ -141,6 +141,20 @@ func (a *api) registerAgents(r chi.Router) {
 			who := actor(r)
 			a.agentMutation(w, r, master.SetLabels(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "name"), in.Labels))
 		})
+		r.Put("/api/v1/agents/{name}/tasks", func(w http.ResponseWriter, r *http.Request) {
+			if master == nil {
+				problem(w, 403, "agent_enrollment_disabled")
+				return
+			}
+			var in struct {
+				Tasks []string `json:"tasks"`
+			}
+			if !readBody(w, r, &in) {
+				return
+			}
+			who := actor(r)
+			a.agentMutation(w, r, master.SetTasks(r.Context(), who.WorkspaceID, who.UserID, chi.URLParam(r, "name"), in.Tasks))
+		})
 		r.Post("/api/v1/agents/{name}/runs/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
 			if master == nil {
 				problem(w, 404, "agent_not_found")

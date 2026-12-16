@@ -1891,6 +1891,13 @@ dialog.confirmDialog p {
   gap: 6px;
   font-size: 0.85rem;
 }
+.tileSchedule {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
+}
 .tileFailures {
   display: inline-flex;
   align-items: center;

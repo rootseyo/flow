@@ -611,6 +611,23 @@ func TestManagedAgentEnrollment(t *testing.T) {
 			t.Fatalf("labels were not saved: %+v", items)
 		}
 	})
+	t.Run("tasks", func(t *testing.T) {
+		before := inventory(admin)[0].Tasks
+		call("PUT", "/api/v1/agents/runner/tasks", `{"tasks":[]}`, admin, "", 422)
+		call("PUT", "/api/v1/agents/runner/tasks", `{"tasks":["Bad task"]}`, admin, "", 422)
+		call("PUT", "/api/v1/agents/runner/tasks", `{"tasks":["build"]}`, other, "", 404)
+		call("PUT", "/api/v1/agents/missing/tasks", `{"tasks":["build"]}`, admin, "", 404)
+		call("PUT", "/api/v1/agents/runner/tasks", `{"tasks":["build","deploy-check"]}`, admin, "", 204)
+		if items := inventory(admin); !slices.Equal(items[0].Tasks, []string{"build", "deploy-check"}) {
+			t.Fatalf("tasks were not saved: %+v", items)
+		}
+		var audited int
+		p.QueryRow(context.Background(), `SELECT count(*) FROM audit_logs WHERE action = 'agent.tasks_changed'`).Scan(&audited)
+		if audited != 1 {
+			t.Fatalf("tasks change audited %d times", audited)
+		}
+		call("PUT", "/api/v1/agents/runner/tasks", `{"tasks":["`+strings.Join(before, `","`)+`"]}`, admin, "", 204)
+	})
 	t.Run("enrollment codes work once and replace the credential", func(t *testing.T) {
 		var random [32]byte
 		_, _ = rand.Read(random[:])
