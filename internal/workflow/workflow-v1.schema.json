@@ -55,6 +55,10 @@
         "expression": {"$ref": "#/$defs/expression"}
       }
     },
+    "failConfig": {
+      "type": "object",
+      "additionalProperties": false
+    },
     "forEachConfig": {
       "type": "object",
       "additionalProperties": false,

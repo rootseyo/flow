@@ -141,6 +141,8 @@ func newRegistry(extra []Extension) registry {
 		{NodeType: NodeType{"core.condition", "#/$defs/expressionConfig", []string{"true", "false"}, false}, build: buildExpression(base, cel.BoolType)},
 		{NodeType: NodeType{"core.transform", "#/$defs/expressionConfig", []string{}, false}, build: buildExpression(base, nil)},
 		{NodeType: NodeType{"core.forEach", "#/$defs/forEachConfig", []string{}, false}, build: buildForEach(base, loop)},
+		// Marks the run failed on purpose, typically on a condition's false branch.
+		{NodeType: NodeType{"core.fail", "#/$defs/failConfig", []string{}, false}, build: buildFail},
 	}
 	for _, e := range extra {
 		if e.Trigger == (e.Action != nil) {

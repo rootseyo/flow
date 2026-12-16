@@ -1,10 +1,81 @@
 import { useState } from "react";
-import { RotateCcw } from "lucide-react";
+import { FileDown, RotateCcw } from "lucide-react";
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/client";
 import { useConfirm } from "../ConfirmDialog";
 import i18n from "../locale";
 import type { Execution } from "./model";
+import { download } from "./workflowFile";
+
+/**
+ * Splits multi-line text fields (logs, command output) out of a node output
+ * so they read as text; the rest stays JSON.
+ */
+export function splitLogs(output: unknown): {
+  rest: unknown;
+  logs: [string, string][];
+} {
+  if (!output || typeof output !== "object" || Array.isArray(output)) {
+    return { rest: output, logs: [] };
+  }
+  const rest: Record<string, unknown> = {};
+  const logs: [string, string][] = [];
+  for (const [key, value] of Object.entries(output)) {
+    if (typeof value === "string" && value.includes("\n")) {
+      logs.push([key, value]);
+    } else {
+      rest[key] = value;
+    }
+  }
+  return { rest, logs };
+}
+
+function NodeOutput({
+  output,
+  name,
+  t,
+}: {
+  output: unknown;
+  name: string;
+  t: TFunction;
+}) {
+  const { rest, logs } = splitLogs(output);
+  const restEmpty =
+    logs.length > 0 &&
+    !!rest &&
+    typeof rest === "object" &&
+    Object.keys(rest).length === 0;
+  return (
+    <>
+      {!restEmpty && (
+        <pre className="jiraResult">{JSON.stringify(rest, null, 2)}</pre>
+      )}
+      {logs.map(([key, text]) => (
+        <details key={key} className="nodeLog" open>
+          <summary>
+            {key} ·{" "}
+            {t("log_lines", {
+              count: text.replace(/\n$/, "").split("\n").length,
+            })}
+            <button
+              type="button"
+              className="quiet"
+              aria-label={t("download_log", { name: key })}
+              title={t("download_log", { name: key })}
+              onClick={(e) => {
+                e.preventDefault();
+                download(name + "-" + key + ".log", text, "text/plain");
+              }}
+            >
+              <FileDown size={14} />
+            </button>
+          </summary>
+          <pre className="logText">{text}</pre>
+        </details>
+      ))}
+    </>
+  );
+}
 
 /** Execution status and per-node results in plan order. */
 export function ExecutionDetail({
@@ -112,9 +183,11 @@ export function ExecutionDetail({
               <small>{t(n.errorCode, { defaultValue: n.errorCode })}</small>
             )}
             {n.output !== undefined && n.output !== null && (
-              <pre className="jiraResult">
-                {JSON.stringify(n.output, null, 2)}
-              </pre>
+              <NodeOutput
+                output={n.output}
+                name={execution.id.slice(0, 8) + "-" + n.nodeId}
+                t={t}
+              />
             )}
           </li>
         ))}

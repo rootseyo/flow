@@ -74,10 +74,12 @@ export function parseWorkflowFile(text: string): WorkflowFileItem[] {
 }
 
 /** Offers text as a file download. */
-export function download(filename: string, text: string) {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "application/json" }),
-  );
+export function download(
+  filename: string,
+  text: string,
+  type = "application/json",
+) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;

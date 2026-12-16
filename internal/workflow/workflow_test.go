@@ -120,6 +120,7 @@ func TestRuntimeFailures(t *testing.T) {
 		"cost budget":  {`{"id": "n", "type": "core.transform", "config": {"expression": "input.items.map(x, input.items.map(y, x * y))"}}`, big, "expression_budget_exceeded"},
 		"missing key":  {`{"id": "n", "type": "core.transform", "config": {"expression": "input.absent"}}`, `{}`, "expression_failed"},
 		"dynamic bool": {`{"id": "n", "type": "core.condition", "config": {"expression": "input.flag"}}`, `{"flag": "yes"}`, "expression_failed"},
+		"stop node":    {`{"id": "n", "type": "core.fail", "config": {}}`, `{}`, "workflow_stopped"},
 		"loop items":   {`{"id": "n", "type": "core.forEach", "config": {"items": "input.items", "expression": "item", "maxItems": 3}}`, `{"items": "abc"}`, "expression_failed"},
 	}
 	for name, tc := range cases {

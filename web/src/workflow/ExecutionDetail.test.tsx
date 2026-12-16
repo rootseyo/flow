@@ -40,9 +40,7 @@ test("ExecutionDetail hides Run again without onRerun or while running", () => {
 test("ExecutionDetail confirms before calling onRerun", async () => {
   const t = i18n.getFixedT("en");
   const onRerun = vi.fn(async () => {});
-  render(
-    <ExecutionDetail execution={baseExecution} t={t} onRerun={onRerun} />,
-  );
+  render(<ExecutionDetail execution={baseExecution} t={t} onRerun={onRerun} />);
 
   fireEvent.click(screen.getByRole("button", { name: "Run again" }));
   await screen.findByRole("dialog", { name: "Run again with the same input?" });
@@ -53,7 +51,56 @@ test("ExecutionDetail confirms before calling onRerun", async () => {
   const dialog = await screen.findByRole("dialog", {
     name: "Run again with the same input?",
   });
-  const confirmBtn = dialog.querySelector("button.primary") as HTMLButtonElement;
+  const confirmBtn = dialog.querySelector(
+    "button.primary",
+  ) as HTMLButtonElement;
   fireEvent.click(confirmBtn);
   await vi.waitFor(() => expect(onRerun).toHaveBeenCalledWith(baseExecution));
+});
+
+test("ExecutionDetail shows multi-line output fields as downloadable logs", () => {
+  const t = i18n.getFixedT("en");
+  const created: Blob[] = [];
+  const createObjectURL = vi.fn((blob: Blob) => {
+    created.push(blob);
+    return "blob:log";
+  });
+  vi.stubGlobal("URL", { ...URL, createObjectURL, revokeObjectURL: vi.fn() });
+  const click = vi
+    .spyOn(HTMLAnchorElement.prototype, "click")
+    .mockImplementation(() => {});
+  render(
+    <ExecutionDetail
+      execution={{
+        ...baseExecution,
+        nodes: [
+          {
+            nodeId: "result",
+            position: 1,
+            finishedAt: "2026-12-08T00:00:01Z",
+            status: "succeeded",
+            output: {
+              job: "jira-sim",
+              exitCode: 1,
+              log: "Starting jira-sim\nError: authentication required\n",
+            },
+          },
+        ],
+      }}
+      t={t}
+    />,
+  );
+  // The log reads as text, not as an escaped JSON string.
+  expect(screen.getByText(/Error: authentication required/).tagName).toBe(
+    "PRE",
+  );
+  expect(screen.getByText(/2 lines/)).toBeTruthy();
+  expect(screen.getByText(/"jira-sim"/).textContent).not.toContain("\\n");
+  fireEvent.click(
+    screen.getByRole("button", { name: "Download log as a file" }),
+  );
+  expect(click).toHaveBeenCalled();
+  expect(created[0].type).toBe("text/plain");
+  click.mockRestore();
+  vi.unstubAllGlobals();
 });

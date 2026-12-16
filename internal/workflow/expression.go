@@ -33,6 +33,14 @@ func buildTrigger(map[string]any) (evaluateNode, error) {
 	}, nil
 }
 
+var errStopped = errors.New("workflow_stopped")
+
+func buildFail(map[string]any) (evaluateNode, error) {
+	return func(context.Context, map[string]any) (any, string, error) {
+		return nil, "", errStopped
+	}, nil
+}
+
 func buildExpression(env *cel.Env, resultType *cel.Type) func(map[string]any) (evaluateNode, error) {
 	return func(config map[string]any) (evaluateNode, error) {
 		program, err := compileExpression(env, config["expression"].(string), resultType)
