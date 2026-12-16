@@ -359,7 +359,8 @@ export interface paths {
         get: operations["getWorkflow"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description Deletes a workflow with its active trigger, versions, draft and execution history; a shared Jira polling stream without other subscribers pauses. Normalized events stay. Requires the Administrator or Editor role. */
+        delete: operations["deleteWorkflow"];
         options?: never;
         head?: never;
         /** @description Renames a workflow. Requires the Administrator or Editor role. */
@@ -1577,6 +1578,15 @@ export interface components {
                 /** Format: date-time */
                 createdAt: string;
             };
+            /**
+             * Format: date-time
+             * @description Next run of an active schedule trigger
+             */
+            nextRunAt?: string;
+            /** @description Executions started in the last 24 hours */
+            runs24h?: number;
+            /** @description Failed executions among them */
+            failed24h?: number;
         };
         /** @description Editor node positions, stored separately from the executable definition */
         WorkflowLayout: {
@@ -2725,6 +2735,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Workflow"];
                 };
+            };
+            /** @description Workflow not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["WorkflowId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workflow deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Workflow not found in this workspace */
             404: {

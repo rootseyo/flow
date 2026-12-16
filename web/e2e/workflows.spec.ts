@@ -22,6 +22,7 @@ test("build, validate, publish and run a workflow visually", async ({
     .getByRole("navigation")
     .getByRole("button", { name: "Workflows" })
     .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.getByRole("radio", { name: "Manual run" }).click();
   await page.getByRole("radio", { name: /^Blank workflow/ }).click();
   await page.getByLabel("Workflow name").fill("Browser routing");
@@ -175,13 +176,16 @@ test("build, validate, publish and run a workflow visually", async ({
     /Executions this month\s*[1-9]\d* \(no limit\)/,
   );
   await nav.getByRole("button", { name: "Workflows" }).click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.getByRole("radio", { name: "Manual run" }).click();
   await page.getByRole("radio", { name: /^Run an agent task/ }).click();
   await page.getByLabel("Agent name").fill("build-host");
   await page.getByLabel("Task name").fill("check");
   await page.getByLabel("Workflow name").fill("Agent task flow");
   await page.getByRole("button", { name: "Create workflow" }).click();
-  await expect(page.getByRole("heading", { name: "Agent task flow" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Agent task flow" }),
+  ).toBeVisible();
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
   await node("runTask").click();
   await expect(page.getByLabel("Agent name")).toHaveValue("build-host");
@@ -190,6 +194,7 @@ test("build, validate, publish and run a workflow visually", async ({
     .locator(".editorTop")
     .getByRole("button", { name: "Workflows" })
     .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.getByRole("radio", { name: "Schedule", exact: true }).click();
   await page.getByRole("radio", { name: /^Run an agent task/ }).click();
   await page.getByLabel("Agent name").fill("build-host");
@@ -202,7 +207,9 @@ test("build, validate, publish and run a workflow visually", async ({
   await expect(page.locator(".react-flow__edge")).toHaveCount(1);
   await node("schedule").click();
   await expect(page.getByLabel("Trigger type")).toHaveValue("core.schedule");
-  await expect(node("schedule").locator(".react-flow__handle.target")).toHaveCount(0);
+  await expect(
+    node("schedule").locator(".react-flow__handle.target"),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Validate" }).click();
   await expect(page.getByRole("status")).toHaveText("The workflow is valid.");
 
@@ -211,6 +218,7 @@ test("build, validate, publish and run a workflow visually", async ({
     .locator(".editorTop")
     .getByRole("button", { name: "Workflows" })
     .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.getByRole("radio", { name: "Webhook", exact: true }).click();
   await page.getByRole("radio", { name: /^Blank workflow/ }).click();
   await page.getByLabel("Workflow name").fill("Inbound webhook");
@@ -220,7 +228,9 @@ test("build, validate, publish and run a workflow visually", async ({
   ).toBeVisible();
   await node("webhook").click();
   await expect(page.getByLabel("Trigger type")).toHaveValue("core.webhook");
-  await expect(node("webhook").locator(".react-flow__handle.target")).toHaveCount(0);
+  await expect(
+    node("webhook").locator(".react-flow__handle.target"),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Validate" }).click();
   await expect(page.getByRole("status")).toHaveText("The workflow is valid.");
 
@@ -231,7 +241,9 @@ test("build, validate, publish and run a workflow visually", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Load example" }).click();
   await expect(page.getByText(/Loaded an example event/)).toBeVisible();
-  await expect(page.getByLabel("Input JSON")).toHaveValue(/"webhook\.received"/);
+  await expect(page.getByLabel("Input JSON")).toHaveValue(
+    /"webhook\.received"/,
+  );
   await page.getByText(/fields you can use in expressions/).click();
   await expect(page.getByText("input.payload.body.build.branch")).toBeVisible();
   await page.getByRole("button", { name: "Run", exact: true }).click();
@@ -288,7 +300,9 @@ test("build, validate, publish and run a workflow visually", async ({
   const file = await downloading;
   expect(file.suggestedFilename()).toBe("Imported-nightly.brightflow.json");
   const exported = JSON.parse(
-    await (await import("node:fs/promises")).readFile(await file.path(), "utf8"),
+    await (
+      await import("node:fs/promises")
+    ).readFile(await file.path(), "utf8"),
   );
   expect(exported.workflows[0].name).toBe("Imported nightly");
   expect(exported.workflows[0].definition).toEqual(

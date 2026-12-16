@@ -180,4 +180,42 @@ func TestScheduleTrigger(t *testing.T) {
 		scalar(`SELECT count(*) FROM workflow_executions WHERE event_id IS NULL AND workflow_id = $1`, w.ID) != 1 {
 		t.Fatal("retention removed the wrong rows")
 	}
+
+	// The list shows the dashboard fields: next scheduled run and 24-hour counts.
+	call("PUT", "/api/v1/workflows/"+w.ID+"/activation", map[string]any{"version": 1}, 200, nil)
+	p.Exec(ctx, `UPDATE workflow_executions SET status = 'failed' WHERE id = (SELECT id FROM workflow_executions WHERE workflow_id = $1 ORDER BY created_at LIMIT 1)`, w.ID)
+	var page workflow.WorkflowPage
+	call("GET", "/api/v1/workflows", nil, 200, &page)
+	var listed *workflow.Workflow
+	for i := range page.Items {
+		if page.Items[i].ID == w.ID {
+			listed = &page.Items[i]
+		}
+	}
+	if listed == nil || listed.NextRunAt == nil || !listed.NextRunAt.After(time.Now()) || listed.Runs24h != 3 || listed.Failed24h != 1 {
+		t.Fatalf("unexpected list entry %+v", listed)
+	}
+
+	// Deleting a workflow stops its trigger and removes its versions and history.
+	call("DELETE", "/api/v1/workflows/"+w.ID, nil, 204, nil)
+	call("GET", "/api/v1/workflows/"+w.ID, nil, 404, nil)
+	call("DELETE", "/api/v1/workflows/"+w.ID, nil, 404, nil)
+	call("DELETE", "/api/v1/workflows/not-a-uuid", nil, 404, nil)
+	for _, table := range []string{"schedule_subscriptions", "workflow_executions", "workflow_versions", "workflow_drafts", "workflows"} {
+		if n := scalar(`SELECT count(*) FROM `+table+` WHERE `+map[bool]string{true: "id", false: "workflow_id"}[table == "workflows"]+` = $1`, w.ID); n != 0 {
+			t.Fatalf("%s still holds %d rows of the deleted workflow", table, n)
+		}
+	}
+	if scalar(`SELECT count(*) FROM workflow_node_executions n WHERE NOT EXISTS (SELECT 1 FROM workflow_executions e WHERE e.id = n.execution_id)`) != 0 {
+		t.Fatal("orphaned node executions")
+	}
+	if scalar(`SELECT count(*) FROM audit_logs WHERE action = 'workflow.deleted' AND resource_id = $1`, w.ID) != 1 {
+		t.Fatal("deletion was not audited")
+	}
+	if scalar(`SELECT count(*) FROM normalized_events`) != 2 || scalar(`SELECT count(*) FROM workflows WHERE id = $1`, polled.ID) != 1 {
+		t.Fatal("deletion removed unrelated rows")
+	}
+	if n, _ := engine.RunDue(ctx, inserter); n != 0 {
+		t.Fatalf("a deleted schedule started %d runs", n)
+	}
 }

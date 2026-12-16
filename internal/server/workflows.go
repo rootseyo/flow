@@ -98,6 +98,7 @@ func (a *api) registerWorkflows(r chi.Router, service *workflow.Service) {
 			r.Use(validUUID("id", "workflow_not_found"))
 			r.Get("/", h.detail)
 			r.Patch("/", requireRole(publishers, h.rename))
+			r.Delete("/", requireRole(publishers, h.remove))
 			r.Get("/draft", h.draft)
 			r.Put("/draft", requireRole(publishers, h.saveDraft))
 			r.Get("/executions", h.executions)
@@ -160,6 +161,15 @@ func (h workflowRoutes) create(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.Create(r.Context(), actor(r), body.Name, body.Definition, body.Layout)
 	replyWorkflow(w, r, 201, data, err, "workflow_not_found")
+}
+
+func (h workflowRoutes) remove(w http.ResponseWriter, r *http.Request) {
+	err := h.service.Delete(r.Context(), actor(r), chi.URLParam(r, "id"))
+	if err == nil {
+		w.WriteHeader(204)
+		return
+	}
+	replyWorkflow(w, r, 204, nil, err, "workflow_not_found")
 }
 
 func (h workflowRoutes) detail(w http.ResponseWriter, r *http.Request) {

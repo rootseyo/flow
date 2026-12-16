@@ -7,7 +7,8 @@ SELECT w.id, w.name, w.latest_version, w.created_at,
     coalesce(s.version, p.version, h.version, 0)::int AS active_version,
     CASE WHEN s.workflow_id IS NOT NULL THEN 'schedule' WHEN p.workflow_id IS NOT NULL THEN 'polling'
          WHEN h.workflow_id IS NOT NULL THEN 'webhook' ELSE '' END::text AS trigger_kind,
-    coalesce(x.id::text, '')::text AS last_execution_id, coalesce(x.status, '')::text AS last_execution_status, x.created_at AS last_execution_at
+    coalesce(x.id::text, '')::text AS last_execution_id, coalesce(x.status, '')::text AS last_execution_status, x.created_at AS last_execution_at,
+    s.next_run_at, r.runs AS runs_24h, r.failed AS failed_24h
 FROM workflows w
 LEFT JOIN schedule_subscriptions s ON s.workspace_id = w.workspace_id AND s.workflow_id = w.id
 LEFT JOIN polling_subscriptions p ON p.workspace_id = w.workspace_id AND p.workflow_id = w.id
@@ -16,6 +17,9 @@ LEFT JOIN LATERAL (
     SELECT e.id, e.status, e.created_at FROM workflow_executions e
     WHERE e.workspace_id = w.workspace_id AND e.workflow_id = w.id
     ORDER BY e.created_at DESC, e.id DESC LIMIT 1) x ON true
+CROSS JOIN LATERAL (
+    SELECT count(*)::int AS runs, (count(*) FILTER (WHERE e.status = 'failed'))::int AS failed FROM workflow_executions e
+    WHERE e.workspace_id = w.workspace_id AND e.workflow_id = w.id AND e.created_at > now() - interval '24 hours') r
 WHERE w.workspace_id = $1
   AND (sqlc.narg(q)::text IS NULL OR w.name ILIKE '%' || sqlc.narg(q)::text || '%' ESCAPE '\')
   AND (sqlc.narg(after_name)::text IS NULL OR (lower(w.name), w.id) > (sqlc.narg(after_name)::text, sqlc.narg(after_id)::uuid))
@@ -141,3 +145,32 @@ LIMIT 51;
 SELECT id, input, created_at FROM workflow_executions
 WHERE workspace_id = $1 AND workflow_id = $2 AND event_id IS NOT NULL
 ORDER BY created_at DESC, id DESC LIMIT 1;
+
+-- Deleting a workflow, in foreign-key order. Queued jobs for deleted executions finish as no-ops.
+
+-- name: LockWorkflow :one
+SELECT name FROM workflows WHERE workspace_id = $1 AND id = $2 FOR UPDATE;
+
+-- name: DeleteWorkflowTriggers :many
+-- Returns the polling streams whose interval must be recomputed.
+WITH s AS (DELETE FROM schedule_subscriptions WHERE schedule_subscriptions.workspace_id = $1 AND schedule_subscriptions.workflow_id = $2),
+     h AS (DELETE FROM webhook_subscriptions WHERE webhook_subscriptions.workspace_id = $1 AND webhook_subscriptions.workflow_id = $2)
+DELETE FROM polling_subscriptions WHERE polling_subscriptions.workspace_id = $1 AND polling_subscriptions.workflow_id = $2
+RETURNING stream_id;
+
+-- name: DeleteWorkflowExecutionDetails :exec
+WITH d AS (DELETE FROM event_deliveries WHERE event_deliveries.workflow_id = sqlc.arg(workflow_id)::uuid),
+     a AS (DELETE FROM workflow_action_attempts WHERE execution_id IN (
+        SELECT id FROM workflow_executions x WHERE x.workspace_id = sqlc.arg(workspace_id)::uuid AND x.workflow_id = sqlc.arg(workflow_id)::uuid))
+DELETE FROM workflow_node_executions WHERE execution_id IN (
+    SELECT id FROM workflow_executions x WHERE x.workspace_id = sqlc.arg(workspace_id)::uuid AND x.workflow_id = sqlc.arg(workflow_id)::uuid);
+
+-- name: DeleteWorkflowExecutions :exec
+DELETE FROM workflow_executions WHERE workspace_id = $1 AND workflow_id = $2;
+
+-- name: DeleteWorkflowDefinitions :exec
+WITH d AS (DELETE FROM workflow_drafts WHERE workflow_drafts.workspace_id = $1 AND workflow_drafts.workflow_id = $2)
+DELETE FROM workflow_versions WHERE workflow_versions.workspace_id = $1 AND workflow_versions.workflow_id = $2;
+
+-- name: DeleteWorkflowRow :exec
+DELETE FROM workflows WHERE workspace_id = $1 AND id = $2;

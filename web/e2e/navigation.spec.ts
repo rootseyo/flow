@@ -29,6 +29,7 @@ test("deep links, browser back/reload, skip link, and template error layout", as
     .getByRole("button", { name: "Workflows" })
     .click();
   await expect(page).toHaveURL(/\/workflows$/);
+  await page.getByRole("button", { name: "New workflow" }).click();
 
   // Item 8: Schedule template without a connection does not overlap label and error.
   await page.getByRole("radio", { name: "Schedule" }).click();
@@ -72,9 +73,7 @@ test("deep links, browser back/reload, skip link, and template error layout", as
     .click();
   await page.getByRole("button", { name: /Deep link test/ }).click();
   await expect(page).toHaveURL(/\/workflows\/[0-9a-f-]{36}$/);
-  await page
-    .locator(".react-flow__node", { hasText: "start" })
-    .click();
+  await page.locator(".react-flow__node", { hasText: "start" }).click();
   await page.getByRole("button", { name: "Transform" }).click();
   await page.goBack();
   const discard = page.getByRole("button", { name: "Discard changes" });

@@ -423,6 +423,15 @@ paths:
               schema: {$ref: '#/components/schemas/Workflow'}
         '404': {description: Workflow not found in this workspace}
         '422': {$ref: '#/components/responses/InvalidWorkflow'}
+    delete:
+      operationId: deleteWorkflow
+      description: >-
+        Deletes a workflow with its active trigger, versions, draft and execution history; a shared Jira polling
+        stream without other subscribers pauses. Normalized events stay. Requires the Administrator or Editor role.
+      security: [{session: []}]
+      responses:
+        '204': {description: Workflow deleted}
+        '404': {description: Workflow not found in this workspace}
   /api/v1/workflows/{id}/draft:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     get:
@@ -1749,6 +1758,9 @@ components:
             id: {type: string, format: uuid}
             status: {type: string, enum: [queued, running, succeeded, failed]}
             createdAt: {type: string, format: date-time}
+        nextRunAt: {type: string, format: date-time, description: Next run of an active schedule trigger}
+        runs24h: {type: integer, description: Executions started in the last 24 hours}
+        failed24h: {type: integer, description: Failed executions among them}
     WorkflowLayout:
       type: object
       description: Editor node positions, stored separately from the executable definition

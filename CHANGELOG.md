@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The workflow list is a dashboard: summary counts, filters (failures, runs later today, active, off) and a tile per workflow whose border shows the last run (green succeeded, red failed, amber running, gray never run), with the next scheduled run and 24-hour run and failure counts.
+- Workflows can be deleted (Administrator or Editor, after confirmation): the trigger stops and the versions, draft and run history are removed; the deletion is audited.
 - Workflows can be exported from the editor as a workflow file and imported from the workflow list; each imported workflow is created through the regular API, so it is validated and audited, and starts inactive.
 - Jira rate limits follow Atlassian's documented reasons: only quota limits pause a connection, burst and per-issue limits delay just the request that hit them, polling slows down when Jira reports less than 20% of the hourly quota left, and connections show why and until when they are paused. Migration 00028. See ADR 0027.
 - Added test inputs to the run panel: load the latest event that started the workflow or an example event for its trigger, and see the fields available to expressions.

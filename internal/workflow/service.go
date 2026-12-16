@@ -60,6 +60,11 @@ type Workflow struct {
 	ActiveVersion int32          `json:"activeVersion,omitempty"`
 	TriggerKind   string         `json:"triggerKind,omitempty"`
 	LastExecution *LastExecution `json:"lastExecution,omitempty"`
+	// NextRunAt is the next run of an active schedule trigger.
+	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
+	// Runs24h and Failed24h count executions started in the last 24 hours.
+	Runs24h   int32 `json:"runs24h"`
+	Failed24h int32 `json:"failed24h"`
 }
 
 type WorkflowPage struct {
@@ -194,6 +199,10 @@ func (s *Service) List(ctx context.Context, workspace, q, cursor string) (Workfl
 			w.Active = true
 			w.ActiveVersion = row.ActiveVersion
 			w.TriggerKind = row.TriggerKind
+		}
+		w.Runs24h, w.Failed24h = row.Runs24h, row.Failed24h
+		if w.Active && row.NextRunAt.Valid {
+			w.NextRunAt = &row.NextRunAt.Time
 		}
 		if row.LastExecutionID != "" && row.LastExecutionAt.Valid {
 			w.LastExecution = &LastExecution{
@@ -464,4 +473,37 @@ func EnqueueEventTx(ctx context.Context, tx pgx.Tx, client *river.Client[pgx.Tx]
 		RequestedBy: e.RequestedBy, JobID: job.Job.ID, Input: e.Input, EventID: event,
 	})
 	return executionID, err
+}
+
+// Delete removes a workflow with its trigger, versions, draft and execution
+// history. Shared polling streams without other subscribers pause.
+func (s *Service) Delete(ctx context.Context, actor auth.Identity, id string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := dbsql.New(tx)
+		if _, err := q.LockWorkflow(ctx, dbsql.LockWorkflowParams{WorkspaceID: actor.WorkspaceID, ID: id}); err != nil {
+			return err
+		}
+		streams, err := q.DeleteWorkflowTriggers(ctx, dbsql.DeleteWorkflowTriggersParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id})
+		if err != nil {
+			return err
+		}
+		for _, stream := range streams {
+			if err := q.RefreshStreamInterval(ctx, stream); err != nil {
+				return err
+			}
+		}
+		if err := q.DeleteWorkflowExecutionDetails(ctx, dbsql.DeleteWorkflowExecutionDetailsParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id}); err != nil {
+			return err
+		}
+		if err := q.DeleteWorkflowExecutions(ctx, dbsql.DeleteWorkflowExecutionsParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id}); err != nil {
+			return err
+		}
+		if err := q.DeleteWorkflowDefinitions(ctx, dbsql.DeleteWorkflowDefinitionsParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id}); err != nil {
+			return err
+		}
+		if err := q.DeleteWorkflowRow(ctx, dbsql.DeleteWorkflowRowParams{WorkspaceID: actor.WorkspaceID, ID: id}); err != nil {
+			return err
+		}
+		return audit(ctx, q, actor, id, "workflow.deleted")
+	})
 }

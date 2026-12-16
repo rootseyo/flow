@@ -18,6 +18,7 @@ test("Overview checklist tracks workflow creation and first run", async ({
     .getByRole("navigation")
     .getByRole("button", { name: "Workflows" })
     .click();
+  await page.getByRole("button", { name: "New workflow" }).click();
   await page.getByRole("radio", { name: "Manual run" }).click();
   await page.getByRole("radio", { name: /^Blank workflow/ }).click();
   await page.getByLabel("Workflow name").fill("Checklist run");

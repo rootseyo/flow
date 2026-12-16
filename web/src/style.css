@@ -1752,6 +1752,175 @@ dialog.confirmDialog p {
 .statusDot.queued {
   background: #c77b0a;
 }
+.dashboardBar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.dashboardStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+.dashboardStat {
+  display: grid;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.dashboardStat .statValue {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dashboardStat .statLabel {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.dashboardStat.bad .statValue {
+  color: #c2413b;
+}
+.dashboardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  order: -1;
+}
+.dashboardActions .importWorkflows {
+  display: contents;
+}
+.dashboardActions .importWorkflows > [role="status"],
+.dashboardActions .importWorkflows > [role="alert"] {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+}
+.dashboardFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+.dashboardFilters .workflowSearch {
+  width: auto;
+  flex: 1 1 220px;
+  max-width: 360px;
+  margin: 0;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+.chip.active {
+  border-color: var(--accent);
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+.workflowGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.workflowTile {
+  position: relative;
+  min-height: 150px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.workflowTile.never {
+  border-color: #9aa7a9;
+}
+.workflowTile.succeeded {
+  border-color: #178a5d;
+}
+.workflowTile.failed {
+  border-color: #c2413b;
+  box-shadow: 0 0 0 3px rgb(194 65 59 / 12%);
+}
+.workflowTile.running {
+  border-color: #c77b0a;
+}
+.workflowTile .tileMain {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  height: 100%;
+  padding: 12px 40px 12px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-weight: 400;
+}
+.workflowTile .tileMain:hover:not(:disabled) {
+  background: var(--tint);
+}
+.tileHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.tileHead strong {
+  overflow-wrap: anywhere;
+}
+.tileRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+.tileFailures {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #c2413b;
+  font-weight: 600;
+}
+.tileNext {
+  margin-top: auto;
+  color: var(--muted);
+}
+.tileNext.today {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tileDelete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.tileDelete:hover:not(:disabled) {
+  color: #c2413b;
+}
+.statusDot.never {
+  background: #9aa7a9;
+}
 .editorTitleRow {
   display: flex;
   align-items: center;
@@ -1850,4 +2019,11 @@ dialog.confirmDialog p {
 .importWorkflows ul {
   margin: 6px 0;
   padding-left: 18px;
+}
+.newWorkflowBox {
+  position: relative;
+  margin-bottom: 12px;
+}
+.newWorkflowBox > .tileDelete {
+  z-index: 1;
 }
