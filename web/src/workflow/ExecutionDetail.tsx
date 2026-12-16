@@ -11,6 +11,9 @@ import { download } from "./workflowFile";
  * Splits multi-line text fields (logs, command output) out of a node output
  * so they read as text; the rest stays JSON.
  */
+// Command and job output reads as a log even when it is a single line.
+const LOG_KEYS = new Set(["output", "log", "stdout", "stderr"]);
+
 export function splitLogs(output: unknown): {
   rest: unknown;
   logs: [string, string][];
@@ -21,7 +24,10 @@ export function splitLogs(output: unknown): {
   const rest: Record<string, unknown> = {};
   const logs: [string, string][] = [];
   for (const [key, value] of Object.entries(output)) {
-    if (typeof value === "string" && value.includes("\n")) {
+    if (
+      typeof value === "string" &&
+      (value.includes("\n") || (LOG_KEYS.has(key) && value !== ""))
+    ) {
       logs.push([key, value]);
     } else {
       rest[key] = value;

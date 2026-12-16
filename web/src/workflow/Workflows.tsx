@@ -20,6 +20,7 @@ import { navigate } from "../route";
 import { Editor } from "./Editor";
 import { NewWorkflow } from "./NewWorkflow";
 import { ImportWorkflows } from "./ImportWorkflows";
+import { RunLogs } from "./RunLogs";
 import { useConfirm } from "../ConfirmDialog";
 import {
   hadFailures,
@@ -99,6 +100,8 @@ export function Workflows({
   const canCreate = role === "Administrator" || role === "Editor";
   const canRun = ["Administrator", "Operator", "Editor"].includes(role);
   const [notice, setNotice] = useState("");
+  const [started, setStarted] = useState<Workflow | null>(null);
+  const [logsFor, setLogsFor] = useState<Workflow | null>(null);
   const [list, setList] = useState<Page>({ items: [] });
   const [open, setOpen] = useState<Workflow | null>(null);
   const [search, setSearch] = useState("");
@@ -170,6 +173,7 @@ export function Workflows({
     });
     if (!ok) return;
     setNotice("");
+    setStarted(null);
     await run(async () => {
       const execution = await request<{
         id: string;
@@ -197,6 +201,7 @@ export function Workflows({
         ),
       }));
       setNotice(t("workflow_run_started", { name: w.name }));
+      setStarted(w);
     });
   }
 
@@ -301,7 +306,24 @@ export function Workflows({
       {notice && (
         <p role="status" className="notice runNotice">
           {notice}
+          {started && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setLogsFor(started)}
+            >
+              {t("view_logs")}
+            </button>
+          )}
         </p>
+      )}
+      {logsFor && (
+        <RunLogs
+          workflow={logsFor}
+          t={t}
+          lang={lang}
+          onClose={() => setLogsFor(null)}
+        />
       )}
       <div className="dashboardBar">
         <div className="dashboardActions">
@@ -494,6 +516,7 @@ export function Workflows({
           canDelete={canCreate}
           canRun={canRun}
           start={(w) => void start(w)}
+          logs={(w) => setLogsFor(w)}
           open={(w) => {
             setOpen(w);
             navigate({ page: "workflows", id: w.id });
@@ -514,6 +537,7 @@ export function Workflows({
               canDelete={canCreate}
               canRun={canRun}
               start={() => void start(w)}
+              logs={() => setLogsFor(w)}
               open={() => {
                 setOpen(w);
                 navigate({ page: "workflows", id: w.id });

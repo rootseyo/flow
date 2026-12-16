@@ -319,5 +319,23 @@ test("build, validate, publish and run a workflow visually", async ({
     imported.workflows[0].definition,
   );
   expect(exported.workflows[0].layout.nodes.shape).toEqual({ x: 260, y: 0 });
+
+  // The dashboard opens the run logs of a workflow that ran.
+  await page
+    .locator(".editorTop")
+    .getByRole("button", { name: "Workflows" })
+    .click();
+  await page
+    .getByRole("button", {
+      name: "View run logs",
+      description: "Inbound webhook",
+    })
+    .click();
+  const panel = page.getByRole("dialog", { name: "Inbound webhook" });
+  await expect(panel.getByRole("list", { name: "Recent runs" })).toBeVisible();
+  await expect(panel.locator(".nodeResults li").first()).toBeVisible();
+  await expect(panel).toContainText("Succeeded");
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
   expect(policyErrors).toEqual([]);
 });

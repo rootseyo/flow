@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Each workflow tile and table row has a Logs button that opens a side panel with the workflow's recent runs and, for the chosen run, every step's result and logs; a run in progress is followed until it ends, and starting a run from the dashboard offers its logs. Agent output (`output`, `log`, `stdout`, `stderr`) reads as a log even when it is one line.
 - Each workflow tile and table row has a Run button (Administrator, Operator, Editor). It asks first, runs the active version (or the latest published one) once with empty input, and shows the run on the tile at once; unpublished or already running workflows cannot be started from the dashboard.
 - The editor canvas no longer zooms or pans on the mouse wheel, so the page scrolls normally; zoom with the controls or a trackpad pinch.
 - The workflow dashboard has KPI cards (running now, failures, 24-hour success rate, runs later today), filters with counts including Running, sorting (needs attention first by default), a remembered tile or table view, and a quiet refresh every 10 seconds while a workflow runs (otherwise every minute). Running workflows glow with a slow pulse; with reduced motion the glow stays still.

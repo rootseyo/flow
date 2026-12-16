@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import {
   AlertTriangle,
   Calendar,
+  FileText,
   Hand,
   Play,
   Radio,
@@ -319,6 +320,7 @@ export function WorkflowTile({
   open,
   remove,
   start,
+  logs,
   now = new Date(),
 }: {
   w: WorkflowSummary;
@@ -330,6 +332,7 @@ export function WorkflowTile({
   open: () => void;
   remove: () => void;
   start: () => void;
+  logs: () => void;
   now?: Date;
 }) {
   const state = tileState(w);
@@ -384,16 +387,29 @@ export function WorkflowTile({
           </span>
         </span>
       </button>
-      {canRun && (
-        <RunButton
-          w={w}
-          t={t}
-          disabled={disabled}
-          start={start}
-          labelled
-          describedBy={titleId}
-        />
-      )}
+      <span className="tileActions">
+        <button
+          type="button"
+          className="runButton labelled"
+          aria-label={t("view_logs")}
+          aria-describedby={titleId}
+          title={t("view_logs")}
+          onClick={logs}
+        >
+          <FileText size={13} aria-hidden="true" />
+          <span>{t("logs_short")}</span>
+        </button>
+        {canRun && (
+          <RunButton
+            w={w}
+            t={t}
+            disabled={disabled}
+            start={start}
+            labelled
+            describedBy={titleId}
+          />
+        )}
+      </span>
       {canDelete && (
         <button
           type="button"
@@ -422,6 +438,7 @@ export function WorkflowTable({
   open,
   remove,
   start,
+  logs,
 }: {
   items: WorkflowSummary[];
   t: TFunction;
@@ -433,6 +450,7 @@ export function WorkflowTable({
   open: (w: WorkflowSummary) => void;
   remove: (w: WorkflowSummary) => void;
   start: (w: WorkflowSummary) => void;
+  logs: (w: WorkflowSummary) => void;
 }) {
   return (
     <div className="workflowTableWrap">
@@ -445,11 +463,9 @@ export function WorkflowTable({
             <th scope="col">{t("tile_last_run")}</th>
             <th scope="col">{t("tile_next_run")}</th>
             <th scope="col">{t("tile_last_24h")}</th>
-            {(canDelete || canRun) && (
-              <th scope="col">
-                <span className="srOnly">{t("col_actions")}</span>
-              </th>
-            )}
+            <th scope="col">
+              <span className="srOnly">{t("col_actions")}</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -498,8 +514,18 @@ export function WorkflowTable({
                 <td>
                   <Runs24h w={w} t={t} />
                 </td>
-                {(canDelete || canRun) && (
+                {
                   <td className="rowActions">
+                    <button
+                      type="button"
+                      className="quiet"
+                      aria-label={t("view_logs")}
+                      aria-describedby={titleId}
+                      title={t("view_logs")}
+                      onClick={() => logs(w)}
+                    >
+                      <FileText size={14} />
+                    </button>
                     {canRun && (
                       <RunButton
                         w={w}
@@ -523,7 +549,7 @@ export function WorkflowTable({
                       </button>
                     )}
                   </td>
-                )}
+                }
               </tr>
             );
           })}
