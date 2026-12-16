@@ -2,8 +2,8 @@ import type { TFunction } from "i18next";
 import {
   AlertTriangle,
   Calendar,
-  Clock,
   Hand,
+  Play,
   Radio,
   Trash2,
   Webhook,
@@ -12,7 +12,9 @@ import type { components } from "../api/schema";
 
 export type WorkflowSummary = components["schemas"]["Workflow"];
 export type TileState = "failed" | "succeeded" | "running" | "never";
-export type Filter = "all" | "failed" | "today" | "active" | "inactive";
+export type Filter =
+  "all" | "running" | "failed" | "today" | "active" | "inactive";
+export type Sort = "status" | "name" | "next" | "last";
 
 /** The tile's border: the last run's outcome, or gray before the first run. */
 export function tileState(w: WorkflowSummary): TileState {
@@ -48,6 +50,8 @@ export function hadFailures(w: WorkflowSummary): boolean {
 
 export function matches(w: WorkflowSummary, filter: Filter, now = new Date()) {
   switch (filter) {
+    case "running":
+      return tileState(w) === "running";
     case "failed":
       return hadFailures(w);
     case "today":
@@ -61,6 +65,46 @@ export function matches(w: WorkflowSummary, filter: Filter, now = new Date()) {
   }
 }
 
+const severity: Record<TileState, number> = {
+  failed: 0,
+  running: 1,
+  succeeded: 2,
+  never: 3,
+};
+
+/** Orders workflows; "status" puts failures and running workflows first. */
+export function sortWorkflows(
+  items: WorkflowSummary[],
+  sort: Sort,
+): WorkflowSummary[] {
+  const byName = (a: WorkflowSummary, b: WorkflowSummary) =>
+    a.name.localeCompare(b.name);
+  const time = (iso: string | undefined, missing: number) =>
+    iso ? Date.parse(iso) : missing;
+  return [...items].sort((a, b) => {
+    switch (sort) {
+      case "status":
+        return (
+          severity[tileState(a)] - severity[tileState(b)] ||
+          Number(hadFailures(b)) - Number(hadFailures(a)) ||
+          byName(a, b)
+        );
+      case "next":
+        return (
+          time(a.nextRunAt, Infinity) - time(b.nextRunAt, Infinity) ||
+          byName(a, b)
+        );
+      case "last":
+        return (
+          time(b.lastExecution?.createdAt, -Infinity) -
+            time(a.lastExecution?.createdAt, -Infinity) || byName(a, b)
+        );
+      default:
+        return byName(a, b);
+    }
+  });
+}
+
 export function relativeTime(iso: string, lang: string, now = Date.now()) {
   // A past event never reads as future because of a small clock offset.
   const diffSec = Math.min(0, Math.round((Date.parse(iso) - now) / 1000));
@@ -72,7 +116,7 @@ export function relativeTime(iso: string, lang: string, now = Date.now()) {
   return rtf.format(Math.round(diffSec / 86400), "day");
 }
 
-/** What happens next: the next scheduled run, or what the trigger waits for. */
+/** When the schedule runs next: "Today 07:00", "Tomorrow 07:00" or a date. */
 export function nextLabel(
   w: WorkflowSummary,
   t: TFunction,
@@ -141,7 +185,7 @@ export function describeCron(cron: string, t: TFunction): string {
   return cron;
 }
 
-function TriggerIcon({ kind }: { kind?: string }) {
+export function TriggerIcon({ kind }: { kind?: string }) {
   switch (kind) {
     case "schedule":
       return <Calendar size={13} aria-hidden="true" />;
@@ -154,14 +198,127 @@ function TriggerIcon({ kind }: { kind?: string }) {
   }
 }
 
+/** The trigger name and, for schedules, a readable schedule. */
+export function TriggerText({ w, t }: { w: WorkflowSummary; t: TFunction }) {
+  const kind = startKind(w);
+  return (
+    <span className="triggerText">
+      <TriggerIcon kind={kind} />
+      {kind === "manual" ? t("tile_manual_or_off") : t("trigger_kind_" + kind)}
+      {w.schedule && (
+        <span
+          className="tileSchedule"
+          title={w.schedule.cron + " · " + w.schedule.timeZone}
+        >
+          {describeCron(w.schedule.cron, t)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function StateBadge({ state, t }: { state: TileState; t: TFunction }) {
+  return (
+    <span className={"stateBadge " + state}>
+      <span className={"statusDot " + state} aria-hidden="true" />
+      {t("tile_state_" + state)}
+    </span>
+  );
+}
+
+export function LastRun({
+  w,
+  t,
+  lang,
+  now,
+}: {
+  w: WorkflowSummary;
+  t: TFunction;
+  lang: string;
+  now: Date;
+}) {
+  if (!w.lastExecution) return <>{t("never_run")}</>;
+  return (
+    <time
+      dateTime={w.lastExecution.createdAt}
+      title={new Date(w.lastExecution.createdAt).toLocaleString(lang)}
+    >
+      {t("last_run", {
+        status: t("status_" + w.lastExecution.status),
+        time: relativeTime(w.lastExecution.createdAt, lang, now.getTime()),
+      })}
+    </time>
+  );
+}
+
+export function Runs24h({ w, t }: { w: WorkflowSummary; t: TFunction }) {
+  const runs = w.runs24h ?? 0;
+  const failed = w.failed24h ?? 0;
+  if (runs === 0) return <span className="hint">{t("tile_no_runs_24h")}</span>;
+  return (
+    <span className="runs24h">
+      {t("tile_runs_24h", { count: runs })}
+      {failed > 0 && (
+        <span className="tileFailures">
+          <AlertTriangle size={12} aria-hidden="true" />
+          {t("tile_failed_24h", { count: failed })}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The version a run uses: the active one, or the latest published. */
+export function runVersion(w: WorkflowSummary): number {
+  return w.active && w.activeVersion ? w.activeVersion : w.latestVersion;
+}
+
+function RunButton({
+  w,
+  t,
+  disabled,
+  start,
+  labelled,
+  describedBy,
+}: {
+  w: WorkflowSummary;
+  t: TFunction;
+  disabled: boolean;
+  start: () => void;
+  labelled?: boolean;
+  describedBy: string;
+}) {
+  const unpublished = runVersion(w) < 1;
+  const running = tileState(w) === "running";
+  const hint = unpublished
+    ? t("run_needs_publish")
+    : t("run_workflow_named", { name: w.name });
+  return (
+    <button
+      type="button"
+      className={"runButton" + (labelled ? " labelled" : "")}
+      aria-label={t("run_now")}
+      aria-describedby={describedBy}
+      title={hint}
+      disabled={disabled || unpublished || running}
+      onClick={start}
+    >
+      <Play size={13} aria-hidden="true" />
+      {labelled && <span>{t("run_now")}</span>}
+    </button>
+  );
+}
+
 export function WorkflowTile({
   w,
   t,
   lang,
   disabled,
   canDelete,
+  canRun,
   open,
   remove,
+  start,
   now = new Date(),
 }: {
   w: WorkflowSummary;
@@ -169,12 +326,13 @@ export function WorkflowTile({
   lang: string;
   disabled: boolean;
   canDelete: boolean;
+  canRun: boolean;
   open: () => void;
   remove: () => void;
+  start: () => void;
   now?: Date;
 }) {
   const state = tileState(w);
-  const kind = startKind(w);
   const next = nextLabel(w, t, lang, now);
   const today = runsToday(w, now);
   const titleId = "workflow-tile-" + w.id;
@@ -183,6 +341,7 @@ export function WorkflowTile({
       className={"workflowTile " + state}
       data-state={state}
       data-testid="workflow-tile"
+      aria-busy={state === "running" || undefined}
     >
       <button
         type="button"
@@ -192,6 +351,10 @@ export function WorkflowTile({
       >
         <span className="tileHead">
           <strong id={titleId}>{w.name}</strong>
+          <StateBadge state={state} t={t} />
+        </span>
+        <span className="tileTrigger">
+          <TriggerText w={w} t={t} />
           <span className={"pill " + (w.active ? "ok" : "muted")}>
             {w.active
               ? t("workflow_active", {
@@ -200,51 +363,37 @@ export function WorkflowTile({
               : t("workflow_off")}
           </span>
         </span>
-        <span className="tileRow">
-          <TriggerIcon kind={kind} />
-          {kind === "manual"
-            ? t("tile_manual_or_off")
-            : t("trigger_kind_" + kind)}
-          {w.schedule && (
-            <span
-              className="tileSchedule"
-              title={w.schedule.cron + " · " + w.schedule.timeZone}
-            >
-              {describeCron(w.schedule.cron, t)}
+        <span className="tileFacts">
+          <span className="fact">
+            <span className="factLabel">{t("tile_last_run")}</span>
+            <span className="factValue">
+              <LastRun w={w} t={t} lang={lang} now={now} />
             </span>
-          )}
-        </span>
-        <span className="tileRow">
-          <span className={"statusDot " + state} aria-hidden="true" />
-          {w.lastExecution
-            ? t("last_run", {
-                status: t("status_" + w.lastExecution.status),
-                time: relativeTime(
-                  w.lastExecution.createdAt,
-                  lang,
-                  now.getTime(),
-                ),
-              })
-            : t("never_run")}
-        </span>
-        {(w.runs24h ?? 0) > 0 && (
-          <span className="tileRow hint">
-            {t("tile_runs_24h", { count: w.runs24h })}
-            {(w.failed24h ?? 0) > 0 && (
-              <span className="tileFailures">
-                <AlertTriangle size={12} aria-hidden="true" />
-                {t("tile_failed_24h", { count: w.failed24h })}
-              </span>
-            )}
           </span>
-        )}
-        {next && (
-          <span className={"tileRow tileNext" + (today ? " today" : "")}>
-            <Clock size={13} aria-hidden="true" />
-            {next}
+          <span className="fact">
+            <span className="factLabel">{t("tile_next_run")}</span>
+            <span className={"factValue" + (today ? " today" : "")}>
+              {next || "—"}
+            </span>
           </span>
-        )}
+          <span className="fact wide">
+            <span className="factLabel">{t("tile_last_24h")}</span>
+            <span className="factValue">
+              <Runs24h w={w} t={t} />
+            </span>
+          </span>
+        </span>
       </button>
+      {canRun && (
+        <RunButton
+          w={w}
+          t={t}
+          disabled={disabled}
+          start={start}
+          labelled
+          describedBy={titleId}
+        />
+      )}
       {canDelete && (
         <button
           type="button"
@@ -259,5 +408,127 @@ export function WorkflowTile({
         </button>
       )}
     </article>
+  );
+}
+
+export function WorkflowTable({
+  items,
+  t,
+  lang,
+  now,
+  disabled,
+  canDelete,
+  canRun,
+  open,
+  remove,
+  start,
+}: {
+  items: WorkflowSummary[];
+  t: TFunction;
+  lang: string;
+  now: Date;
+  disabled: boolean;
+  canDelete: boolean;
+  canRun: boolean;
+  open: (w: WorkflowSummary) => void;
+  remove: (w: WorkflowSummary) => void;
+  start: (w: WorkflowSummary) => void;
+}) {
+  return (
+    <div className="workflowTableWrap">
+      <table className="workflowTable">
+        <thead>
+          <tr>
+            <th scope="col">{t("col_workflow")}</th>
+            <th scope="col">{t("col_status")}</th>
+            <th scope="col">{t("col_trigger")}</th>
+            <th scope="col">{t("tile_last_run")}</th>
+            <th scope="col">{t("tile_next_run")}</th>
+            <th scope="col">{t("tile_last_24h")}</th>
+            {(canDelete || canRun) && (
+              <th scope="col">
+                <span className="srOnly">{t("col_actions")}</span>
+              </th>
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((w) => {
+            const state = tileState(w);
+            const titleId = "workflow-row-" + w.id;
+            return (
+              <tr
+                key={w.id}
+                className={"workflowRowState " + state}
+                data-state={state}
+                data-testid="workflow-row"
+              >
+                <th scope="row">
+                  <div className="rowName">
+                    <button
+                      type="button"
+                      className="linkButton"
+                      id={titleId}
+                      disabled={disabled}
+                      onClick={() => open(w)}
+                    >
+                      {w.name}
+                    </button>
+                    <span className={"pill " + (w.active ? "ok" : "muted")}>
+                      {w.active
+                        ? t("workflow_active", {
+                            version: w.activeVersion ?? w.latestVersion,
+                          })
+                        : t("workflow_off")}
+                    </span>
+                  </div>
+                </th>
+                <td>
+                  <StateBadge state={state} t={t} />
+                </td>
+                <td>
+                  <TriggerText w={w} t={t} />
+                </td>
+                <td>
+                  <LastRun w={w} t={t} lang={lang} now={now} />
+                </td>
+                <td className={runsToday(w, now) ? "today" : undefined}>
+                  {nextLabel(w, t, lang, now) || "—"}
+                </td>
+                <td>
+                  <Runs24h w={w} t={t} />
+                </td>
+                {(canDelete || canRun) && (
+                  <td className="rowActions">
+                    {canRun && (
+                      <RunButton
+                        w={w}
+                        t={t}
+                        disabled={disabled}
+                        start={() => start(w)}
+                        describedBy={titleId}
+                      />
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className="quiet"
+                        aria-label={t("delete_workflow")}
+                        aria-describedby={titleId}
+                        title={t("delete_workflow")}
+                        disabled={disabled}
+                        onClick={() => remove(w)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

@@ -1,5 +1,18 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Plus, X } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowLeft,
+  CalendarClock,
+  GitBranch,
+  LayoutGrid,
+  List,
+  Loader,
+  Plus,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import type { components } from "../api/schema";
 import { ApiError, request } from "../api/client";
 import i18n from "../locale";
@@ -12,25 +25,58 @@ import {
   hadFailures,
   matches,
   runsToday,
+  runVersion,
+  sortWorkflows,
+  tileState,
+  WorkflowTable,
   WorkflowTile,
   type Filter,
+  type Sort,
 } from "./WorkflowTiles";
 
-const filters: Filter[] = ["all", "failed", "today", "active", "inactive"];
+const filters: Filter[] = [
+  "all",
+  "running",
+  "failed",
+  "today",
+  "active",
+  "inactive",
+];
+const sorts: Sort[] = ["status", "name", "next", "last"];
+type View = "grid" | "table";
+const VIEW_KEY = "brightflow.workflows.view";
+
+function savedView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "table" ? "table" : "grid";
+  } catch {
+    return "grid";
+  }
+}
 
 function Stat({
   label,
   value,
+  detail,
+  icon,
   tone,
 }: {
   label: string;
-  value: number;
-  tone?: "bad";
+  value: ReactNode;
+  detail?: ReactNode;
+  icon: ReactNode;
+  tone?: "bad" | "live" | "ok";
 }) {
   return (
     <div className={"dashboardStat" + (tone ? " " + tone : "")}>
-      <span className="statValue">{value}</span>
-      <span className="statLabel">{label}</span>
+      <span className="statIcon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="statBody">
+        <span className="statLabel">{label}</span>
+        <span className="statValue">{value}</span>
+        {detail && <span className="statDetail">{detail}</span>}
+      </span>
     </div>
   );
 }
@@ -51,6 +97,8 @@ export function Workflows({
 }) {
   const t = i18n.getFixedT(lang);
   const canCreate = role === "Administrator" || role === "Editor";
+  const canRun = ["Administrator", "Operator", "Editor"].includes(role);
+  const [notice, setNotice] = useState("");
   const [list, setList] = useState<Page>({ items: [] });
   const [open, setOpen] = useState<Workflow | null>(null);
   const [search, setSearch] = useState("");
@@ -65,12 +113,92 @@ export function Workflows({
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  const shown = list.items.filter((w) => matches(w, filter, now));
+  const [sort, setSort] = useState<Sort>("status");
+  const [view, setView] = useState<View>(savedView);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const shown = sortWorkflows(
+    list.items.filter((w) => matches(w, filter, now)),
+    sort,
+  );
+  const runs24h = list.items.reduce((sum, w) => sum + (w.runs24h ?? 0), 0);
+  const failed24h = list.items.reduce((sum, w) => sum + (w.failed24h ?? 0), 0);
   const stats = {
     active: list.items.filter((w) => w.active).length,
+    running: list.items.filter((w) => tileState(w) === "running").length,
     failed: list.items.filter(hadFailures).length,
     today: list.items.filter((w) => runsToday(w, now)).length,
   };
+  const counts = Object.fromEntries(
+    filters.map((f) => [
+      f,
+      list.items.filter((w) => matches(w, f, now)).length,
+    ]),
+  ) as Record<Filter, number>;
+  const successRate =
+    runs24h > 0 ? Math.round(((runs24h - failed24h) / runs24h) * 100) : null;
+
+  function chooseView(next: View) {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Private browsing: the choice lasts for this visit.
+    }
+  }
+
+  // Refresh quietly: every 10 seconds while something runs, else every minute.
+  // A list extended with "Load more" is left alone.
+  useEffect(() => {
+    if (id || list.next !== undefined || list.items.length > 50) return;
+    const delay = stats.running > 0 ? 10_000 : 60_000;
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "hidden") {
+        setNow(new Date());
+        return;
+      }
+      void load(undefined, query).catch(() => {});
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [id, list, query, stats.running]);
+
+  async function start(w: Workflow) {
+    const version = runVersion(w);
+    const ok = await confirmDelete({
+      title: t("run_workflow_title", { name: w.name }),
+      body: t("run_workflow_body", { version }),
+      confirmLabel: t("run_now"),
+    });
+    if (!ok) return;
+    setNotice("");
+    await run(async () => {
+      const execution = await request<{
+        id: string;
+        status: string;
+        createdAt?: string;
+      }>(
+        `workflows/${encodeURIComponent(w.id)}/versions/${version}/executions`,
+        "POST",
+        { input: {} },
+      );
+      // Show the run at once; the quiet refresh then follows it to the end.
+      setList((previous) => ({
+        ...previous,
+        items: previous.items.map((item) =>
+          item.id === w.id
+            ? {
+                ...item,
+                lastExecution: {
+                  id: execution.id,
+                  status: execution.status === "running" ? "running" : "queued",
+                  createdAt: execution.createdAt ?? new Date().toISOString(),
+                },
+              }
+            : item,
+        ),
+      }));
+      setNotice(t("workflow_run_started", { name: w.name }));
+    });
+  }
 
   async function remove(w: Workflow) {
     const ok = await confirmDelete({
@@ -101,6 +229,8 @@ export function Workflows({
     const qs = params.toString();
     const data = await request<Page>("workflows" + (qs ? "?" + qs : ""));
     if (!cursor && !q && data.items.length === 0) setCreating(true);
+    setUpdatedAt(new Date());
+    setNow(new Date());
     setList((previous) =>
       cursor ? { ...data, items: [...previous.items, ...data.items] } : data,
     );
@@ -168,18 +298,34 @@ export function Workflows({
         </p>
       )}
       {confirmDialog}
+      {notice && (
+        <p role="status" className="notice runNotice">
+          {notice}
+        </p>
+      )}
       <div className="dashboardBar">
-        <div className="dashboardStats" aria-live="polite">
-          <Stat label={t("stat_workflows")} value={list.items.length} />
-          <Stat label={t("stat_active")} value={stats.active} />
-          <Stat
-            label={t("stat_failed_24h")}
-            value={stats.failed}
-            tone={stats.failed > 0 ? "bad" : undefined}
-          />
-          <Stat label={t("stat_today")} value={stats.today} />
-        </div>
         <div className="dashboardActions">
+          {updatedAt && (
+            <span className="hint updatedAt">
+              {t("updated_at", {
+                time: updatedAt.toLocaleTimeString(lang, {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  second: "2-digit",
+                }),
+              })}
+            </span>
+          )}
+          <button
+            type="button"
+            className="secondary iconOnly"
+            aria-label={t("refresh_list")}
+            title={t("refresh_list")}
+            disabled={busy}
+            onClick={() => void run(() => load(undefined, query))}
+          >
+            <RefreshCw size={15} />
+          </button>
           {canCreate && (
             <ImportWorkflows
               t={t}
@@ -198,6 +344,40 @@ export function Workflows({
               {t("new_workflow")}
             </button>
           )}
+        </div>
+        <div className="dashboardStats" aria-live="polite">
+          <Stat
+            icon={<GitBranch size={18} />}
+            label={t("stat_workflows")}
+            value={list.items.length}
+            detail={t("stat_active_detail", { count: stats.active })}
+          />
+          <Stat
+            icon={<Loader size={18} />}
+            label={t("stat_running")}
+            value={stats.running}
+            tone={stats.running > 0 ? "live" : undefined}
+          />
+          <Stat
+            icon={<AlertTriangle size={18} />}
+            label={t("stat_failed_24h")}
+            value={stats.failed}
+            tone={stats.failed > 0 ? "bad" : undefined}
+          />
+          <Stat
+            icon={<Activity size={18} />}
+            label={t("stat_success_24h")}
+            value={successRate === null ? "—" : successRate + "%"}
+            detail={t("stat_runs_detail", { count: runs24h })}
+            tone={
+              successRate === null ? undefined : successRate < 90 ? "bad" : "ok"
+            }
+          />
+          <Stat
+            icon={<CalendarClock size={18} />}
+            label={t("stat_today")}
+            value={stats.today}
+          />
         </div>
       </div>
       {canCreate && creating && (
@@ -247,8 +427,50 @@ export function Workflows({
               onClick={() => setFilter(f)}
             >
               {t("filter_" + f)}
+              <span className="chipCount">{counts[f]}</span>
             </button>
           ))}
+        </div>
+        <div className="toolbarEnd">
+          <label className="sortSelect">
+            <span>{t("sort_by")}</span>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+            >
+              {sorts.map((s) => (
+                <option key={s} value={s}>
+                  {t("sort_" + s)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div
+            role="radiogroup"
+            aria-label={t("view_mode")}
+            className="segmented"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={view === "grid"}
+              aria-label={t("view_grid")}
+              title={t("view_grid")}
+              onClick={() => chooseView("grid")}
+            >
+              <LayoutGrid size={15} />
+            </button>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={view === "table"}
+              aria-label={t("view_table")}
+              title={t("view_table")}
+              onClick={() => chooseView("table")}
+            >
+              <List size={15} />
+            </button>
+          </div>
         </div>
       </div>
       {shown.length === 0 && (
@@ -262,23 +484,43 @@ export function Workflows({
                 : t("empty_workflows")}
         </p>
       )}
-      <div className="workflowGrid">
-        {shown.map((w) => (
-          <WorkflowTile
-            key={w.id}
-            w={w}
-            t={t}
-            lang={lang}
-            now={now}
-            disabled={busy}
-            canDelete={canCreate}
-            open={() => {
-              setOpen(w);
-              navigate({ page: "workflows", id: w.id });
-            }}
-            remove={() => void remove(w)}
-          />
-        ))}
+      {view === "table" && shown.length > 0 && (
+        <WorkflowTable
+          items={shown}
+          t={t}
+          lang={lang}
+          now={now}
+          disabled={busy}
+          canDelete={canCreate}
+          canRun={canRun}
+          start={(w) => void start(w)}
+          open={(w) => {
+            setOpen(w);
+            navigate({ page: "workflows", id: w.id });
+          }}
+          remove={(w) => void remove(w)}
+        />
+      )}
+      <div className="workflowGrid" hidden={view === "table"}>
+        {view === "grid" &&
+          shown.map((w) => (
+            <WorkflowTile
+              key={w.id}
+              w={w}
+              t={t}
+              lang={lang}
+              now={now}
+              disabled={busy}
+              canDelete={canCreate}
+              canRun={canRun}
+              start={() => void start(w)}
+              open={() => {
+                setOpen(w);
+                navigate({ page: "workflows", id: w.id });
+              }}
+              remove={() => void remove(w)}
+            />
+          ))}
       </div>
       {list.next && (
         <button

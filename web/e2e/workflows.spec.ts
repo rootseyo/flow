@@ -35,6 +35,16 @@ test("build, validate, publish and run a workflow visually", async ({
     page.locator(".react-flow__node", { hasText: new RegExp(`^.*${id}`) });
   await expect(node("start")).toBeVisible();
 
+  // The mouse wheel over the canvas neither zooms nor pans the diagram
+  // (a trackpad pinch, sent as Ctrl+wheel, still zooms).
+  const viewport = page.locator(".react-flow__viewport");
+  const before = await viewport.getAttribute("style");
+  await page.locator(".react-flow").hover();
+  await page.mouse.wheel(0, 400);
+  await page.mouse.wheel(0, -400);
+  await page.waitForTimeout(150);
+  expect(await viewport.getAttribute("style")).toBe(before);
+
   // Build: trigger -> condition -> (true) transform1, (false) transform2.
   await node("start").click();
   await page.getByRole("button", { name: "Condition" }).click();

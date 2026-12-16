@@ -85,7 +85,7 @@ test("Workflow tiles show outcome borders, schedule, failures, filters and delet
         items: [
           {
             id: "w1",
-            name: "Healthy",
+            name: "Nightly sync",
             latestVersion: 1,
             createdAt: "2026-12-01T00:00:00Z",
             active: true,
@@ -134,54 +134,63 @@ test("Workflow tiles show outcome borders, schedule, failures, filters and delet
   );
 
   render(<Workflows lang="en" role="Editor" back={() => {}} />);
-  await screen.findByText("Healthy");
+  await screen.findByText("Nightly sync");
+  // Needs-attention order: failures first, then healthy, then never run.
   const tiles = screen.getAllByTestId("workflow-tile");
   expect(tiles.map((tile) => tile.getAttribute("data-state"))).toEqual([
-    "succeeded",
     "failed",
+    "succeeded",
     "never",
   ]);
-  expect(tiles[0].textContent).toContain("Next run today at");
-  expect(tiles[0].textContent).toContain("3 runs in 24h");
-  expect(tiles[1].textContent).toContain("1 failed");
-  expect(tiles[1].textContent).not.toContain("today");
+  expect(tiles[0].textContent).toContain("Failed");
+  expect(tiles[0].textContent).toContain("1 failed");
+  expect(tiles[0].textContent).not.toContain("Today");
+  expect(tiles[1].textContent).toContain("Healthy");
+  expect(tiles[1].textContent).toContain("Today");
+  expect(tiles[1].textContent).toContain("3 runs in 24h");
+  expect(tiles[2].textContent).toContain("Not run yet");
   expect(tiles[2].textContent).toContain("Never run");
   expect(tiles[2].textContent).toContain("Off");
   // An inactive scheduled workflow still shows its schedule.
   expect(tiles[2].textContent).toContain("Schedule");
   expect(tiles[2].textContent).toContain("Weekdays 10:00");
   expect(tiles[2].textContent).not.toContain("Manual runs");
-  expect(tiles[2].querySelector(".tileNext")).toBeNull();
+  expect(tiles[2].textContent).toContain("No runs");
 
-  // Summary: 3 workflows, 2 active, 1 with failures, 1 runs later today.
+  // Summary: 3 workflows (2 active), none running, 1 with failures,
+  // 4 of 5 runs succeeded, 1 runs later today.
   const stats = Array.from(document.querySelectorAll(".dashboardStat")).map(
     (s) => s.textContent,
   );
   expect(stats).toEqual([
-    "3Workflows",
-    "2Active",
-    "1With failures (24h)",
-    "1Run later today",
+    "Workflows32 active",
+    "Running now0",
+    "With failures (24h)1",
+    "Success rate (24h)80%5 runs",
+    "Run later today1",
   ]);
+  expect(screen.getByRole("radio", { name: /^Failures/ }).textContent).toBe(
+    "Failures1",
+  );
 
-  fireEvent.click(screen.getByRole("radio", { name: "Failures" }));
+  fireEvent.click(screen.getByRole("radio", { name: /^Failures/ }));
   expect(screen.getAllByTestId("workflow-tile")).toHaveLength(1);
   expect(screen.getByText("Broken")).toBeTruthy();
-  fireEvent.click(screen.getByRole("radio", { name: "Today" }));
+  fireEvent.click(screen.getByRole("radio", { name: /^Today/ }));
   expect(screen.getAllByTestId("workflow-tile")).toHaveLength(1);
-  expect(screen.getByText("Healthy")).toBeTruthy();
-  fireEvent.click(screen.getByRole("radio", { name: "Off" }));
+  expect(screen.getByText("Nightly sync")).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: /^Off/ }));
   expect(screen.getByText("Fresh")).toBeTruthy();
-  fireEvent.click(screen.getByRole("radio", { name: "All" }));
+  fireEvent.click(screen.getByRole("radio", { name: /^All/ }));
 
   // Delete asks first; cancelling keeps the tile.
   const deleteButtons = screen.getAllByRole("button", {
     name: "Delete workflow",
   });
-  fireEvent.click(deleteButtons[1]);
+  fireEvent.click(deleteButtons[0]);
   fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
   expect(calls.some((c) => c.startsWith("DELETE"))).toBe(false);
-  fireEvent.click(deleteButtons[1]);
+  fireEvent.click(deleteButtons[0]);
   const confirm = (
     await screen.findAllByRole("button", { name: "Delete workflow" })
   ).find((b) => b.className.includes("destructive"))!;
@@ -215,4 +224,163 @@ test("Viewers see no delete or new-workflow controls", async () => {
   await screen.findByText("Read only");
   expect(screen.queryByRole("button", { name: "Delete workflow" })).toBeNull();
   expect(screen.queryByRole("button", { name: "New workflow" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
+});
+
+test("Running workflows hum, sort and switch to a remembered table view", async () => {
+  localStorage.removeItem("brightflow.workflows.view");
+  const now = Date.now();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        items: [
+          {
+            id: "a",
+            name: "Alpha",
+            latestVersion: 1,
+            createdAt: "2026-12-01T00:00:00Z",
+            lastExecution: {
+              id: "e1",
+              status: "succeeded",
+              createdAt: new Date(now - 7200_000).toISOString(),
+            },
+            runs24h: 1,
+            failed24h: 0,
+          },
+          {
+            id: "b",
+            name: "Beta",
+            latestVersion: 1,
+            createdAt: "2026-12-01T00:00:00Z",
+            lastExecution: {
+              id: "e2",
+              status: "running",
+              createdAt: new Date(now - 60_000).toISOString(),
+            },
+            runs24h: 1,
+            failed24h: 0,
+          },
+        ],
+      }),
+    ),
+  );
+  render(<Workflows lang="en" role="Editor" back={() => {}} />);
+  await screen.findByText("Alpha");
+  let tiles = screen.getAllByTestId("workflow-tile");
+  // Running sorts before healthy and carries the humming class.
+  expect(tiles.map((tile) => tile.className)).toEqual([
+    "workflowTile running",
+    "workflowTile succeeded",
+  ]);
+  expect(tiles[0].getAttribute("aria-busy")).toBe("true");
+  expect(document.querySelector(".dashboardStat.live")?.textContent).toBe(
+    "Running now1",
+  );
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Sort" }), {
+    target: { value: "name" },
+  });
+  tiles = screen.getAllByTestId("workflow-tile");
+  expect(tiles.map((tile) => tile.getAttribute("data-state"))).toEqual([
+    "succeeded",
+    "running",
+  ]);
+
+  fireEvent.click(screen.getByRole("radio", { name: "Table" }));
+  expect(screen.queryAllByTestId("workflow-tile")).toHaveLength(0);
+  const rows = screen.getAllByTestId("workflow-row");
+  expect(rows.map((row) => row.getAttribute("data-state"))).toEqual([
+    "succeeded",
+    "running",
+  ]);
+  expect(rows[1].textContent).toContain("Running");
+  expect(localStorage.getItem("brightflow.workflows.view")).toBe("table");
+  cleanup();
+
+  // The choice is remembered on the next visit.
+  render(<Workflows lang="en" role="Editor" back={() => {}} />);
+  expect(await screen.findAllByTestId("workflow-row")).toHaveLength(2);
+  localStorage.removeItem("brightflow.workflows.view");
+});
+
+test("Run asks first, starts the active version and shows the run at once", async () => {
+  localStorage.removeItem("brightflow.workflows.view");
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        calls.push("POST " + url + " " + String(init.body));
+        return Response.json(
+          { id: "ex-9", status: "queued", createdAt: new Date().toISOString() },
+          { status: 202 },
+        );
+      }
+      return Response.json({
+        items: [
+          {
+            id: "w1",
+            name: "Nightly sync",
+            latestVersion: 3,
+            activeVersion: 2,
+            active: true,
+            triggerKind: "schedule",
+            createdAt: "2026-12-01T00:00:00Z",
+            runs24h: 0,
+            failed24h: 0,
+          },
+          {
+            id: "w2",
+            name: "Draft only",
+            latestVersion: 0,
+            createdAt: "2026-12-01T00:00:00Z",
+            runs24h: 0,
+            failed24h: 0,
+          },
+        ],
+      });
+    }),
+  );
+  render(<Workflows lang="en" role="Operator" back={() => {}} />);
+  await screen.findByText("Nightly sync");
+  // Operators may run but not delete; an unpublished workflow cannot run.
+  expect(screen.queryByRole("button", { name: "Delete workflow" })).toBeNull();
+  const draft = screen.getAllByRole("button", {
+    name: "Run",
+    description: "Draft only",
+  })[0] as HTMLButtonElement;
+  expect(draft.disabled).toBe(true);
+
+  const runIt = screen.getByRole("button", {
+    name: "Run",
+    description: "Nightly sync",
+  });
+  fireEvent.click(runIt);
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+  expect(calls).toHaveLength(0);
+
+  fireEvent.click(runIt);
+  expect(await screen.findByText(/Version 2 runs once/)).toBeTruthy();
+  const confirm = screen
+    .getAllByRole("button", { name: "Run" })
+    .find((b) => b.className.includes("primary"))!;
+  fireEvent.click(confirm);
+  await vi.waitFor(() =>
+    expect(calls).toEqual([
+      'POST /api/v1/workflows/w1/versions/2/executions {"input":{}}',
+    ]),
+  );
+  await screen.findByText(/Started “Nightly sync”/);
+  const tile = screen.getAllByTestId("workflow-tile")[0];
+  expect(tile.getAttribute("data-state")).toBe("running");
+  // A running workflow cannot be started twice from the dashboard.
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Run",
+        description: "Nightly sync",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
 });

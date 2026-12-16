@@ -749,6 +749,10 @@ export function Editor({
               deleteKeyCode={canEdit ? ["Backspace", "Delete"] : null}
               fitView
               fitViewOptions={{ padding: 0.3, maxZoom: 1 }}
+              // The mouse wheel scrolls the page; zoom with the controls or a pinch.
+              zoomOnScroll={false}
+              panOnScroll={false}
+              preventScrolling={false}
               onInit={(instance) => {
                 flow.current = instance;
               }}
