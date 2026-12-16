@@ -32,6 +32,7 @@ import {
   Play,
   Plus,
   Save,
+  FileDown,
   Trash2,
   Upload,
   X,
@@ -72,6 +73,7 @@ import {
 } from "./SchemaForm";
 import { ActivationPanel, TestTrigger } from "./Activation";
 import { TestInput } from "./TestInput";
+import { download, fileName, workflowFile } from "./workflowFile";
 
 type Workflow = components["schemas"]["Workflow"];
 type Draft = components["schemas"]["WorkflowDraft"];
@@ -639,6 +641,25 @@ export function Editor({
         </div>
         {canEdit && (
           <div className="toolbar">
+            <button
+              className="secondary"
+              disabled={busy || !draft}
+              onClick={() =>
+                download(
+                  fileName(workflowName),
+                  workflowFile([
+                    {
+                      name: workflowName,
+                      definition: definition(),
+                      layout: toLayout(nodes),
+                    },
+                  ]),
+                )
+              }
+            >
+              <FileDown size={15} />
+              {t("export_workflow")}
+            </button>
             <button
               className="secondary"
               disabled={busy || !draft}

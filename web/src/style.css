@@ -1843,3 +1843,11 @@ dialog.confirmDialog p {
   overflow-wrap: anywhere;
   padding: 2px 0;
 }
+
+.importWorkflows {
+  margin: 8px 0;
+}
+.importWorkflows ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}

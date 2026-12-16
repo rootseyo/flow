@@ -6,6 +6,7 @@ import i18n from "../locale";
 import { navigate } from "../route";
 import { Editor } from "./Editor";
 import { NewWorkflow } from "./NewWorkflow";
+import { ImportWorkflows } from "./ImportWorkflows";
 
 type Workflow = components["schemas"]["Workflow"];
 type Page = { items: Workflow[]; next?: string };
@@ -123,6 +124,13 @@ export function Workflows({
               {t("workflow_count", { count: list.items.length })}
             </span>
           </div>
+          {canCreate && (
+            <ImportWorkflows
+              t={t}
+              disabled={busy}
+              imported={() => void run(() => load(undefined, query))}
+            />
+          )}
           <input
             type="search"
             className="workflowSearch"

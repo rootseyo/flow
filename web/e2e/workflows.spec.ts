@@ -238,5 +238,62 @@ test("build, validate, publish and run a workflow visually", async ({
   await expect(page.locator("section[aria-live=polite]")).toContainText(
     "Succeeded",
   );
+
+  // Import a workflow file in the list, then export it from the editor.
+  await page
+    .locator(".editorTop")
+    .getByRole("button", { name: "Workflows" })
+    .click();
+  const imported = {
+    format: "brightflow.workflows",
+    version: 1,
+    workflows: [
+      {
+        name: "Imported nightly",
+        definition: {
+          schemaVersion: 1,
+          nodes: [
+            {
+              id: "nightly",
+              type: "core.schedule",
+              config: { cron: "0 7 * * *", timeZone: "Asia/Seoul" },
+            },
+            {
+              id: "shape",
+              type: "core.transform",
+              config: { expression: "{'ok': true}" },
+            },
+          ],
+          edges: [{ from: "nightly", to: "shape" }],
+        },
+        layout: { nodes: { nightly: { x: 0, y: 0 }, shape: { x: 260, y: 0 } } },
+      },
+    ],
+  };
+  await page.getByTestId("import-file").setInputFiles({
+    name: "flows.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(imported)),
+  });
+  await expect(page.getByRole("status")).toContainText(
+    "Imported 1 of 1 workflows.",
+  );
+  await page.getByRole("button", { name: /Imported nightly/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Imported nightly" }),
+  ).toBeVisible();
+  await expect(page.locator(".react-flow__edge")).toHaveCount(1);
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export" }).click();
+  const file = await downloading;
+  expect(file.suggestedFilename()).toBe("Imported-nightly.brightflow.json");
+  const exported = JSON.parse(
+    await (await import("node:fs/promises")).readFile(await file.path(), "utf8"),
+  );
+  expect(exported.workflows[0].name).toBe("Imported nightly");
+  expect(exported.workflows[0].definition).toEqual(
+    imported.workflows[0].definition,
+  );
+  expect(exported.workflows[0].layout.nodes.shape).toEqual({ x: 260, y: 0 });
   expect(policyErrors).toEqual([]);
 });

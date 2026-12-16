@@ -261,6 +261,16 @@ const en = {
   run_workflow: "Run workflow",
   run_version: "Version",
   run_input: "Input JSON",
+  import_workflows: "Import",
+  export_workflow: "Export",
+  imported_workflows: "Imported {{count}} of {{total}} workflows.",
+  import_created: "created",
+  import_activate_hint:
+    "Imported workflows start inactive. Open each one, check its steps and activate it.",
+  workflow_file_invalid:
+    "This is not a BrightFlow workflow file, or a workflow in it has no name or definition.",
+  workflow_file_unsupported: "This workflow file format is not supported.",
+  workflow_file_count: "A workflow file can hold 1 to 20 workflows.",
   sample_load_latest: "Load latest event",
   sample_load_example: "Load example",
   sample_latest_loaded:
@@ -1323,6 +1333,16 @@ const ko: typeof en = {
   run_workflow: "워크플로 실행",
   run_version: "버전",
   run_input: "입력 JSON",
+  import_workflows: "가져오기",
+  export_workflow: "내보내기",
+  imported_workflows: "워크플로 {{total}}개 중 {{count}}개를 가져왔습니다.",
+  import_created: "생성됨",
+  import_activate_hint:
+    "가져온 워크플로는 비활성 상태입니다. 각각 열어 단계를 확인한 뒤 활성화하세요.",
+  workflow_file_invalid:
+    "BrightFlow 워크플로 파일이 아니거나, 이름이나 정의가 없는 워크플로가 있습니다.",
+  workflow_file_unsupported: "지원하지 않는 워크플로 파일 형식입니다.",
+  workflow_file_count: "워크플로 파일에는 1~20개의 워크플로를 담을 수 있습니다.",
   sample_load_latest: "최근 이벤트 불러오기",
   sample_load_example: "예시 불러오기",
   sample_latest_loaded:
