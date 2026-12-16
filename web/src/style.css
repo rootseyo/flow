@@ -921,9 +921,11 @@ fieldset.checks legend {
   color: #c2413b;
 }
 .status.warning,
-.status.running,
 .status.queued {
   color: #b7791f;
+}
+.status.running {
+  color: #15803d;
 }
 .status.disabled {
   color: var(--muted);
@@ -1827,8 +1829,8 @@ dialog.confirmDialog p {
   color: #178a5d;
 }
 .dashboardStat.live .statIcon {
-  background: #fbefd5;
-  color: #c77b0a;
+  background: #dcfce7;
+  color: #22c55e;
 }
 .dashboardStat.live .statIcon svg {
   animation: spin 1.6s linear infinite;
@@ -1872,8 +1874,8 @@ dialog.confirmDialog p {
 }
 :root[data-theme="dark"] .stateBadge.running,
 :root[data-theme="dark"] .dashboardStat.live .statIcon {
-  background: rgb(199 123 10 / 24%);
-  color: #f5c06b;
+  background: rgb(34 197 94 / 22%);
+  color: #86efac;
 }
 :root[data-theme="dark"] .dashboardStat.bad .statValue,
 :root[data-theme="dark"] .tileFailures {
@@ -2019,7 +2021,7 @@ dialog.confirmDialog p {
   --state: #c2413b;
 }
 .workflowTile.running {
-  --state: #c77b0a;
+  --state: #22c55e;
   animation: hum 1.8s ease-in-out infinite;
 }
 /* The running glow swells and fades like a humming machine. */
@@ -2027,23 +2029,23 @@ dialog.confirmDialog p {
   0%,
   100% {
     box-shadow:
-      inset 0 0 0 1px rgb(199 123 10 / 70%),
-      0 0 0 0 rgb(199 123 10 / 0%),
-      0 2px 8px rgb(199 123 10 / 18%);
+      inset 0 0 0 1px rgb(34 197 94 / 70%),
+      0 0 0 0 rgb(34 197 94 / 0%),
+      0 2px 8px rgb(34 197 94 / 18%);
   }
   50% {
     box-shadow:
-      inset 0 0 0 1px rgb(199 123 10 / 95%),
-      0 0 0 5px rgb(199 123 10 / 16%),
-      0 6px 26px rgb(199 123 10 / 42%);
+      inset 0 0 0 1px rgb(34 197 94 / 95%),
+      0 0 0 5px rgb(34 197 94 / 16%),
+      0 6px 26px rgb(34 197 94 / 42%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .workflowTile.running {
     animation: none;
     box-shadow:
-      inset 0 0 0 1px rgb(199 123 10 / 95%),
-      0 0 0 4px rgb(199 123 10 / 18%);
+      inset 0 0 0 1px rgb(34 197 94 / 95%),
+      0 0 0 4px rgb(34 197 94 / 18%);
   }
 }
 .workflowTile .tileMain {
@@ -2092,8 +2094,8 @@ dialog.confirmDialog p {
   color: #9b2c24;
 }
 .stateBadge.running {
-  background: #fbefd5;
-  color: #8a5a0b;
+  background: #dcfce7;
+  color: #15803d;
 }
 .stateBadge.never {
   background: var(--tint);
@@ -2383,7 +2385,7 @@ dialog.confirmDialog p {
   --state: #c2413b;
 }
 .workflowRowState.running {
-  --state: #c77b0a;
+  --state: #22c55e;
 }
 .workflowRowState.running > th {
   animation: humRow 1.8s ease-in-out infinite;
@@ -2391,8 +2393,8 @@ dialog.confirmDialog p {
 @keyframes humRow {
   50% {
     box-shadow:
-      inset 3px 0 0 #c77b0a,
-      inset 40px 0 30px -30px rgb(199 123 10 / 28%);
+      inset 3px 0 0 #22c55e,
+      inset 40px 0 30px -30px rgb(34 197 94 / 28%);
   }
 }
 .linkButton {
@@ -2421,7 +2423,7 @@ dialog.confirmDialog p {
 }
 .statusDot.running,
 .statusDot.queued {
-  background: #c77b0a;
+  background: #22c55e;
 }
 .statusDot.never {
   background: #9aa7a9;
