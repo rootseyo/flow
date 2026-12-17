@@ -68,6 +68,7 @@ Initial review on 2026-11-25. The service-account OAuth and 3LO guidance was rec
 | Loop prevention for BrightFlow-originated Jira changes | ADD | Own writes recorded and recognised when polled back; per-resource run cap. | Done |
 | Editor, drafts, layout, SSE | KEEP | | — |
 | Agent tasks in the workflow editor | ADD | Manual, scheduled and Jira starters can include a connected `agent.run` step for a named task. The Agents page manages execution hosts. | Manual and scheduled starters verified in Chrome. The Jira starter definition is covered by a unit test. |
+| AI prompt steps with customer API keys | ADD | `ai.prompt` with template prompts; AI agents per workspace with encrypted Anthropic, OpenAI or Gemini keys, model lists, test runs, call history and token usage (ADR 0028). Streaming, tools, budgets and cost estimates open. | Done (mock providers) |
 | Per-step error policy and error branches | ADD | `onError: continue`, `error` edges, handled failures recorded on the step (ADR 0025). Configurable retries per step open. | Done |
 | Test trigger (sample event, test JQL) | ADD | Test JQL (approximate count and recent matches) in the API and the editor. The run panel loads the latest event input or a trigger example and lists the input's field paths (`GET /api/v1/workflows/{id}/sample-inputs`). | Done |
 

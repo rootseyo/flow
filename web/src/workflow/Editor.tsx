@@ -84,6 +84,7 @@ type ConnectionOption = {
   connector: string;
   status: string;
 };
+type AIAgentOption = { id: string; name: string; provider: string; model: string };
 type SchemaResponse = { schema: JSONSchema; nodeTypes: NodeType[] };
 
 const editors = ["Administrator", "Editor"];
@@ -256,10 +257,11 @@ export function Editor({
   }, [base]);
 
   async function reload() {
-    const [types, next, connections] = await Promise.all([
+    const [types, next, connections, aiAgents] = await Promise.all([
       request<SchemaResponse>("workflow-schema"),
       request<Draft>(base + "/draft"),
       request<{ items: ConnectionOption[] }>("connection-options"),
+      request<{ items: AIAgentOption[] }>("ai-agent-options").catch(() => ({ items: [] as AIAgentOption[] })),
       loadExecutions(),
     ]);
     setSchema(types);
@@ -269,6 +271,7 @@ export function Editor({
     });
     const byConnector: Record<string, Option[]> = {
       connections: connections.items.map(option),
+      aiAgents: aiAgents.items.map((a) => ({ value: a.id, label: `${a.name} (${a.model})` })),
     };
     for (const c of connections.items) {
       (byConnector["connections:" + c.connector] ??= []).push(option(c));

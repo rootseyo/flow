@@ -19,6 +19,8 @@ export type JSONSchema = {
   "x-options"?: string;
   /** Narrows "connections" options to one connector, e.g. "jira". */
   "x-connector"?: string;
+  /** "template": plain text in which {{ expression }} parts are CEL. */
+  "x-format"?: string;
   $defs?: Record<string, JSONSchema>;
 };
 
@@ -231,6 +233,27 @@ export function SchemaForm({
               disabled={disabled}
               checked={current === true}
               onChange={(e) => set(name, e.target.checked)}
+            />
+          );
+        } else if (property["x-format"] === "template") {
+          // Long text such as an AI prompt, with {{ expression }} placeholders.
+          control = (
+            <textarea
+              id={id}
+              className="template"
+              rows={name === "prompt" ? 6 : 3}
+              disabled={disabled}
+              required={required}
+              maxLength={property.maxLength}
+              value={typeof current === "string" ? current : ""}
+              onChange={(e) =>
+                set(
+                  name,
+                  e.target.value === "" && !required
+                    ? undefined
+                    : e.target.value,
+                )
+              }
             />
           );
         } else {

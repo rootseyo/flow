@@ -907,6 +907,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description AI agents of the workspace with 30-day usage, and the supported providers. Keys are never returned (ADR 0028). */
+        get: operations["listAIAgents"];
+        put?: never;
+        /** @description Store an AI agent with a provider API key, encrypted. Administrators only. */
+        post: operations["createAIAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agent-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description AI agents to choose in the workflow editor (ID, name, provider, model). */
+        get: operations["listAIAgentOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agents/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Models the provider offers to a key, either one being entered or the stored key of an agent. Administrators only. */
+        post: operations["listAIModels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Change name, model or system prompt; a non-empty apiKey replaces the stored key. The provider cannot change. Administrators only. */
+        put: operations["updateAIAgent"];
+        post?: never;
+        /** @description Delete an AI agent and its call history. Administrators only. */
+        delete: operations["deleteAIAgent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agents/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Send a prompt with the agent's key and model (a real, billed request) and record it. Administrators only. */
+        post: operations["testAIAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agents/{id}/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Recorded calls, newest first (kept 90 days), and calls and tokens per day for the last 30 days. */
+        get: operations["listAIAgentCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents": {
         parameters: {
             query?: never;
@@ -1003,6 +1113,23 @@ export interface paths {
         get?: never;
         /** @description Replace a managed agent's labels. Administrators only. */
         put: operations["setAgentLabels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{name}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Replace the named tasks workflows and the console may request from a managed agent. The agent runs only tasks its own configuration defines. Administrators only. */
+        put: operations["setAgentTasks"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1728,9 +1855,103 @@ export interface components {
             /** @description Executions started in the current month */
             monthlyExecutions: number;
         };
+        AIAgentInventory: {
+            /** @description False without a credential key */
+            enabled: boolean;
+            providers: {
+                /** @enum {string} */
+                id: "anthropic" | "openai" | "gemini";
+                defaultModel: string;
+                suggestedModels: string[];
+            }[];
+            items: components["schemas"]["AIAgent"][];
+        };
+        AIAgent: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            provider: "anthropic" | "openai" | "gemini";
+            model: string;
+            systemPrompt: string;
+            /** @description Last four characters of the key */
+            keyHint: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            lastTestAt?: string;
+            lastTestOk?: boolean;
+            lastError?: string;
+            usage: {
+                /** Format: int64 */
+                calls: number;
+                /** Format: int64 */
+                failures: number;
+                /** Format: int64 */
+                inputTokens: number;
+                /** Format: int64 */
+                outputTokens: number;
+                /** Format: date-time */
+                lastCallAt?: string;
+            };
+        };
+        AIAgentInput: {
+            name: string;
+            /**
+             * @description Required when creating; fixed afterwards
+             * @enum {string}
+             */
+            provider?: "anthropic" | "openai" | "gemini";
+            model: string;
+            systemPrompt?: string;
+            /** @description Required when creating; empty keeps the stored key */
+            apiKey?: string;
+        };
+        AIResult: {
+            text: string;
+            model: string;
+            stopReason: string;
+            inputTokens: number;
+            outputTokens: number;
+            /** Format: int64 */
+            callId: number;
+            agent: string;
+            provider: string;
+            /** Format: int64 */
+            durationMs: number;
+        };
+        AIAgentCall: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            source: "test" | "workflow";
+            /** Format: uuid */
+            executionId?: string;
+            nodeId?: string;
+            model: string;
+            /** @description First 16 KiB */
+            prompt: string;
+            /** @description First 16 KiB */
+            response: string;
+            inputTokens: number;
+            outputTokens: number;
+            durationMs: number;
+            /** @enum {string} */
+            status: "succeeded" | "failed";
+            errorCode?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
         AgentInventory: {
             /** @enum {string} */
             mode: "managed" | "registry" | "disabled";
+            /** @description Whether machine agents need the premium plan here and whether the workspace has it (ADR 0028) */
+            premium: {
+                required: boolean;
+                active: boolean;
+            };
             items: components["schemas"]["AgentStatus"][];
             downloads: {
                 /** @enum {string} */
@@ -3962,6 +4183,305 @@ export interface operations {
             };
         };
     };
+    listAIAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description AI agents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIAgentInventory"];
+                };
+            };
+        };
+    };
+    createAIAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIAgentInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ai_agent_name_taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_ai_agent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAIAgentOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Options */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            provider: string;
+                            model: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    listAIModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    id?: string;
+                    /** @enum {string} */
+                    provider?: "anthropic" | "openai" | "gemini";
+                    apiKey?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Model identifiers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: string[];
+                    };
+                };
+            };
+            /** @description invalid_ai_agent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The provider refused the request; the code names the reason (for example ai_authentication_failed) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAIAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIAgentInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ai_agent_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ai_agent_name_taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_ai_agent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteAIAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ai_agent_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    testAIAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Defaults to a short prompt that asks for OK */
+                    prompt?: string;
+                    maxTokens?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The outcome; ok is false with an error code when the provider refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        error?: string;
+                        result?: components["schemas"]["AIResult"];
+                    };
+                };
+            };
+            /** @description ai_agent_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAIAgentCalls: {
+        parameters: {
+            query?: {
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calls */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AIAgentCall"][];
+                        days: {
+                            /** Format: date */
+                            day: string;
+                            /** Format: int64 */
+                            calls: number;
+                            /** Format: int64 */
+                            inputTokens: number;
+                            /** Format: int64 */
+                            outputTokens: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description ai_agent_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listAgents: {
         parameters: {
             query?: never;
@@ -4002,7 +4522,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Administrator required or managed enrollment disabled */
+            /** @description Administrator required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4243,6 +4763,53 @@ export interface operations {
                 content?: never;
             };
             /** @description Invalid labels */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setAgentTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    tasks: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required or managed enrollment disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid tasks */
             422: {
                 headers: {
                     [name: string]: unknown;

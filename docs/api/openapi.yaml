@@ -1006,6 +1006,166 @@ paths:
                   items: {type: array, items: {$ref: '#/components/schemas/ExecutionSummary'}}
                   next: {type: string, description: Cursor for the next page; absent on the last page}
         '422': {description: Unknown status, malformed workflowId or cursor (invalid_execution_filter)}
+  /api/v1/ai-agents:
+    get:
+      operationId: listAIAgents
+      description: AI agents of the workspace with 30-day usage, and the supported providers. Keys are never returned (ADR 0028).
+      security: [{session: []}]
+      responses:
+        '200':
+          description: AI agents
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AIAgentInventory'}
+    post:
+      operationId: createAIAgent
+      description: Store an AI agent with a provider API key, encrypted. Administrators only.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AIAgentInput'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {type: object, required: [id], properties: {id: {type: string, format: uuid}}}
+        '403': {description: Administrator required, AI agents disabled (no credential key) or ai_agent_limit_reached}
+        '409': {description: ai_agent_name_taken}
+        '422': {description: invalid_ai_agent}
+  /api/v1/ai-agent-options:
+    get:
+      operationId: listAIAgentOptions
+      description: AI agents to choose in the workflow editor (ID, name, provider, model).
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, provider, model]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        provider: {type: string}
+                        model: {type: string}
+  /api/v1/ai-agents/models:
+    post:
+      operationId: listAIModels
+      description: Models the provider offers to a key, either one being entered or the stored key of an agent. Administrators only.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: {type: string, format: uuid}
+                provider: {type: string, enum: [anthropic, openai, gemini]}
+                apiKey: {type: string}
+      responses:
+        '200':
+          description: Model identifiers
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {type: string}}}}
+        '422': {description: invalid_ai_agent}
+        '502': {description: The provider refused the request; the code names the reason (for example ai_authentication_failed)}
+  /api/v1/ai-agents/{id}:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: updateAIAgent
+      description: Change name, model or system prompt; a non-empty apiKey replaces the stored key. The provider cannot change. Administrators only.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AIAgentInput'}
+      responses:
+        '204': {description: Saved}
+        '404': {description: ai_agent_not_found}
+        '409': {description: ai_agent_name_taken}
+        '422': {description: invalid_ai_agent}
+    delete:
+      operationId: deleteAIAgent
+      description: Delete an AI agent and its call history. Administrators only.
+      security: [{session: []}]
+      responses:
+        '204': {description: Deleted}
+        '404': {description: ai_agent_not_found}
+  /api/v1/ai-agents/{id}/test:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: testAIAgent
+      description: Send a prompt with the agent's key and model (a real, billed request) and record it. Administrators only.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prompt: {type: string, description: Defaults to a short prompt that asks for OK}
+                maxTokens: {type: integer, minimum: 1, maximum: 16000}
+      responses:
+        '200':
+          description: The outcome; ok is false with an error code when the provider refused
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: {type: boolean}
+                  error: {type: string}
+                  result: {$ref: '#/components/schemas/AIResult'}
+        '404': {description: ai_agent_not_found}
+  /api/v1/ai-agents/{id}/calls:
+    parameters:
+      - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: listAIAgentCalls
+      description: Recorded calls, newest first (kept 90 days), and calls and tokens per day for the last 30 days.
+      security: [{session: []}]
+      parameters:
+        - {in: query, name: before, schema: {type: integer, format: int64}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100}}
+      responses:
+        '200':
+          description: Calls
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, days]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AIAgentCall'}}
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      required: [day, calls, inputTokens, outputTokens]
+                      properties:
+                        day: {type: string, format: date}
+                        calls: {type: integer, format: int64}
+                        inputTokens: {type: integer, format: int64}
+                        outputTokens: {type: integer, format: int64}
+        '404': {description: ai_agent_not_found}
   /api/v1/agents:
     get:
       operationId: listAgents
@@ -1028,7 +1188,7 @@ paths:
             schema: {$ref: '#/components/schemas/AgentRegistration'}
       responses:
         '204': {description: Registered}
-        '403': {description: Administrator required or managed enrollment disabled}
+        '403': {description: Administrator required, managed enrollment disabled or premium_required}
         '409': {description: Duplicate name or credential hash, or workspace limit reached}
         '422': {description: Invalid registration}
   /api/v1/agents/{name}:
@@ -1916,11 +2076,96 @@ components:
         connections: {type: integer, minimum: 0}
         activeWorkflows: {type: integer, minimum: 0}
         monthlyExecutions: {type: integer, minimum: 0, description: Executions started in the current month}
+    AIAgentInventory:
+      type: object
+      required: [enabled, providers, items]
+      properties:
+        enabled: {type: boolean, description: False without a credential key}
+        providers:
+          type: array
+          items:
+            type: object
+            required: [id, defaultModel, suggestedModels]
+            properties:
+              id: {type: string, enum: [anthropic, openai, gemini]}
+              defaultModel: {type: string}
+              suggestedModels: {type: array, items: {type: string}}
+        items: {type: array, items: {$ref: '#/components/schemas/AIAgent'}}
+    AIAgent:
+      type: object
+      required: [id, name, provider, model, systemPrompt, keyHint, createdAt, updatedAt, usage]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        provider: {type: string, enum: [anthropic, openai, gemini]}
+        model: {type: string}
+        systemPrompt: {type: string}
+        keyHint: {type: string, description: Last four characters of the key}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+        lastTestAt: {type: string, format: date-time}
+        lastTestOk: {type: boolean}
+        lastError: {type: string}
+        usage:
+          type: object
+          required: [calls, failures, inputTokens, outputTokens]
+          properties:
+            calls: {type: integer, format: int64}
+            failures: {type: integer, format: int64}
+            inputTokens: {type: integer, format: int64}
+            outputTokens: {type: integer, format: int64}
+            lastCallAt: {type: string, format: date-time}
+    AIAgentInput:
+      type: object
+      required: [name, model]
+      properties:
+        name: {type: string, maxLength: 63}
+        provider: {type: string, enum: [anthropic, openai, gemini], description: Required when creating; fixed afterwards}
+        model: {type: string, maxLength: 128}
+        systemPrompt: {type: string, maxLength: 20000}
+        apiKey: {type: string, description: Required when creating; empty keeps the stored key}
+    AIResult:
+      type: object
+      required: [text, model, stopReason, inputTokens, outputTokens, callId, agent, provider, durationMs]
+      properties:
+        text: {type: string}
+        model: {type: string}
+        stopReason: {type: string}
+        inputTokens: {type: integer}
+        outputTokens: {type: integer}
+        callId: {type: integer, format: int64}
+        agent: {type: string}
+        provider: {type: string}
+        durationMs: {type: integer, format: int64}
+    AIAgentCall:
+      type: object
+      required: [id, source, model, prompt, response, inputTokens, outputTokens, durationMs, status, createdAt]
+      properties:
+        id: {type: integer, format: int64}
+        source: {type: string, enum: [test, workflow]}
+        executionId: {type: string, format: uuid}
+        nodeId: {type: string}
+        model: {type: string}
+        prompt: {type: string, description: First 16 KiB}
+        response: {type: string, description: First 16 KiB}
+        inputTokens: {type: integer}
+        outputTokens: {type: integer}
+        durationMs: {type: integer}
+        status: {type: string, enum: [succeeded, failed]}
+        errorCode: {type: string}
+        createdAt: {type: string, format: date-time}
     AgentInventory:
       type: object
-      required: [mode, items, downloads, checksums]
+      required: [mode, items, downloads, checksums, premium]
       properties:
         mode: {type: string, enum: [managed, registry, disabled]}
+        premium:
+          type: object
+          description: Whether machine agents need the premium plan here and whether the workspace has it (ADR 0028)
+          required: [required, active]
+          properties:
+            required: {type: boolean}
+            active: {type: boolean}
         items:
           type: array
           items: {$ref: '#/components/schemas/AgentStatus'}

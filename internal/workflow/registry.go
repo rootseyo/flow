@@ -42,6 +42,10 @@ type Extension struct {
 	// and the results, with the remaining static fields, form the action's parameters.
 	Action      ActionHandler
 	Expressions []string
+	// Templates lists text fields in which each {{ expression }} is replaced
+	// by the CEL expression's value (strings as they are, other values as
+	// JSON). They suit long text such as prompts.
+	Templates []string
 	// AdministratorOnly reports whether a node configuration may only be
 	// published by a workspace administrator. It may be nil.
 	AdministratorOnly func(config map[string]any) bool
@@ -148,10 +152,10 @@ func newRegistry(extra []Extension) registry {
 		if e.Trigger == (e.Action != nil) {
 			panic("workflow: an extension must be either a trigger or an action")
 		}
-		validate, expressions := e.Validate, e.Expressions
+		validate, expressions, templates := e.Validate, e.Expressions, e.Templates
 		build := buildTrigger
 		if e.Action != nil {
-			build = buildAction(base, expressions)
+			build = buildAction(base, expressions, templates...)
 		}
 		nodes = append(nodes, nodeType{
 			NodeType: NodeType{e.Type, "#/$defs/" + definitionName(e.Type), append([]string{}, e.Branches...), e.Trigger},

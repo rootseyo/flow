@@ -153,7 +153,7 @@ func (q *Queries) OperatorExecutionCounts(ctx context.Context, arg OperatorExecu
 }
 
 const operatorGetWorkspace = `-- name: OperatorGetWorkspace :one
-SELECT id, name, timezone, created_at, created_via, suspended_at, suspended_reason FROM workspaces WHERE id = $1
+SELECT id, name, timezone, created_at, created_via, suspended_at, suspended_reason, plan FROM workspaces WHERE id = $1
 `
 
 type OperatorGetWorkspaceRow struct {
@@ -164,6 +164,7 @@ type OperatorGetWorkspaceRow struct {
 	CreatedVia      string
 	SuspendedAt     pgtype.Timestamptz
 	SuspendedReason string
+	Plan            string
 }
 
 func (q *Queries) OperatorGetWorkspace(ctx context.Context, id string) (OperatorGetWorkspaceRow, error) {
@@ -177,6 +178,7 @@ func (q *Queries) OperatorGetWorkspace(ctx context.Context, id string) (Operator
 		&i.CreatedVia,
 		&i.SuspendedAt,
 		&i.SuspendedReason,
+		&i.Plan,
 	)
 	return i, err
 }

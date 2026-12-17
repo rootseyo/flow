@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/BrightNetworks-kr/B-Flow/internal/aiagent"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -51,6 +52,8 @@ type api struct {
 	hosted bool
 	// hooks receives webhook triggers (ADR 0026); nil turns them off.
 	hooks *hookReceiver
+	// ai serves AI agents (ADR 0028); nil without a credential key.
+	ai *aiagent.Service
 }
 
 // Option configures optional server features.
@@ -147,6 +150,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	}
 	r := router(store.DB, a.hsts)
 	a.registerAgents(r)
+	a.registerAI(r)
 	if a.hooks != nil {
 		r.Post(webhook.PathPrefix+"{token}", a.hooks.receive)
 	}

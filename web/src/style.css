@@ -2534,3 +2534,208 @@ dialog.confirmDialog p {
 .newWorkflowBox > .tileDelete {
   z-index: 1;
 }
+
+/* Agents page tabs and AI agents (ADR 0028) */
+.agentTabs {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+.agentTabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  margin-bottom: -1px;
+}
+.agentTabs button[aria-selected="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.pill.premium {
+  height: 19px;
+  padding: 0 7px;
+  font-size: 11px;
+  color: #7a4b00;
+  background: linear-gradient(90deg, #ffe6a8, #ffd27a);
+}
+.premiumNotice h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.aiList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.aiList > li {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.aiHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.aiHead svg {
+  color: var(--accent);
+}
+.aiModel,
+.aiMeta code,
+.aiCallRow code {
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg);
+}
+.aiStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.aiStats div {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.aiStats dt {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.aiStats dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.aiPanel {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.aiPanel textarea,
+.field textarea.template {
+  width: 100%;
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.aiPanel .actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.aiMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.aiResult pre,
+.aiCallDetail pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.aiModelRow {
+  display: flex;
+  gap: 8px;
+}
+.aiModelRow input {
+  flex: 1;
+}
+.aiForm form {
+  display: grid;
+  gap: 12px;
+}
+.aiForm fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.aiChart {
+  margin: 0;
+}
+.aiChart figcaption {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.aiBars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 64px;
+}
+.aiBar {
+  flex: 1;
+  max-width: 18px;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  opacity: 0.85;
+}
+.aiCalls {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.aiCallRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 400;
+  text-align: left;
+}
+.aiCallDetail {
+  display: grid;
+  gap: 6px;
+  padding: 8px 2px 4px;
+}
+.aiCallDetail h4 {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.aiCallDetail p {
+  margin: 0;
+}

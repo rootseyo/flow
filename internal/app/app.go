@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/BrightNetworks-kr/B-Flow/connectors/ai"
+	"github.com/BrightNetworks-kr/B-Flow/internal/aiagent"
 	"io"
 	"log/slog"
 	"net"
@@ -129,6 +131,14 @@ func Run(ctx context.Context, args []string) error {
 	default:
 		return errors.New("BRIGHTFLOW_AGENT_ENROLLMENT must be managed or unset")
 	}
+	// Machine agents can be a premium feature of hosted plans (ADR 0028).
+	switch os.Getenv("BRIGHTFLOW_AGENTS_PLAN") {
+	case "premium":
+		agents.PremiumOnly = true
+	case "", "all":
+	default:
+		return errors.New("BRIGHTFLOW_AGENTS_PLAN must be premium, all or unset")
+	}
 	workflow.Register(agents.Extension())
 	limits, err := quota.FromEnvironment()
 	if err != nil {
@@ -140,12 +150,17 @@ func Run(ctx context.Context, args []string) error {
 	}
 	var connections *connection.Service
 	var engine *polling.Engine
+	var aiAgents *aiagent.Service
 	if key != nil {
 		network, err := jira.NetworkFromEnvironment()
 		if err != nil {
 			return err
 		}
-		connections = connection.New(pool, key, jira.NewNetworkClient(network))
+		client := jira.NewNetworkClient(network)
+		connections = connection.New(pool, key, client)
+		// AI agents use the same outbound transport (ADR 0028).
+		aiAgents = aiagent.New(pool, key, ai.New(client.HTTP()))
+		integrations.ConfigureAI(aiAgents)
 		// API tokens are internal-use only (Atlassian forbids collecting them).
 		connections.RefuseInternalAuth = os.Getenv("BRIGHTFLOW_INTERNAL_AUTH") != "allow"
 		// BrightFlow connects to Atlassian Cloud only; new Jira Data Center
@@ -271,6 +286,9 @@ func Run(ctx context.Context, args []string) error {
 			}
 		}
 		options = append(options, server.WithAgents(agents), server.WithAgentDownloads(downloadDir))
+		if aiAgents != nil {
+			options = append(options, server.WithAIAgents(aiAgents))
+		}
 		slog.Info("Usage limits", "connections", limits.Connections, "active_workflows", limits.ActiveWorkflows, "monthly_executions", limits.MonthlyExecutions)
 		handler = server.New(store, web.Assets(), secure, connections, workflows, manager, options...)
 		if operatorAddr != "" {

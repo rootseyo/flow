@@ -292,3 +292,33 @@ func TestErrorBranchValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTemplateFields(t *testing.T) {
+	r := newRegistry([]Extension{{
+		Type:      "test.prompt",
+		Schema:    json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"},"limit":{"type":"integer"}}}`),
+		Action:    noAction{},
+		Templates: []string{"prompt"},
+	}})
+	_, evaluate, err := r.build(Node{ID: "p", Type: "test.prompt", Config: map[string]any{
+		"prompt": "Summarize {{ input.key }}: {{input.fields}} {{ input.missing_ok ? 'x' : '' }}done", "limit": json.Number("3"),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, _, err := evaluate(context.Background(), map[string]any{
+		"input": map[string]any{"key": "BF-1", "fields": map[string]any{"a": 1}, "missing_ok": false}, "nodes": map[string]any{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := value.(map[string]any)
+	if params["prompt"] != `Summarize BF-1: {"a":1} done` || params["limit"] != int64(3) {
+		t.Fatalf("unexpected params %v", params)
+	}
+	for _, bad := range []string{"open {{ input.key", "empty {{ }}", "{{ input. }}"} {
+		if _, _, err := r.build(Node{ID: "p", Type: "test.prompt", Config: map[string]any{"prompt": bad}}); err == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+}

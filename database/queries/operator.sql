@@ -45,7 +45,7 @@ ORDER BY w.created_at DESC, w.id DESC
 LIMIT 51;
 
 -- name: OperatorGetWorkspace :one
-SELECT id, name, timezone, created_at, created_via, suspended_at, suspended_reason FROM workspaces WHERE id = $1;
+SELECT id, name, timezone, created_at, created_via, suspended_at, suspended_reason, plan FROM workspaces WHERE id = $1;
 
 -- name: OperatorMembers :many
 SELECT u.id, u.email, u.name, m.role, u.created_at, u.disabled_at, u.last_login_at,

@@ -31,7 +31,12 @@ type cleanupWorker struct {
 }
 
 func (w *cleanupWorker) Work(ctx context.Context, _ *river.Job[CleanupArgs]) error {
-	return dbsql.New(w.pool).CleanExpiredSessions(ctx)
+	q := dbsql.New(w.pool)
+	if err := q.CleanExpiredSessions(ctx); err != nil {
+		return err
+	}
+	// AI agent call history is kept for 90 days (ADR 0028).
+	return q.DeleteOldAIAgentCalls(ctx)
 }
 
 // Config selects which queues a process works. Every client registers every

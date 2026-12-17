@@ -1,8 +1,8 @@
 package agent
 
 import (
-	"context"
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -40,6 +40,29 @@ type Master struct {
 	pool    *pgxpool.Pool
 	agents  map[string]identity
 	managed bool
+	// PremiumOnly limits registering agents, running commands and agent
+	// workflow steps to workspaces on the premium plan (ADR 0028).
+	PremiumOnly bool
+}
+
+// Premium reports whether the workspace may use machine agents.
+func (m *Master) Premium(ctx context.Context, workspace string) (bool, error) {
+	if !m.PremiumOnly {
+		return true, nil
+	}
+	plan, err := dbsql.New(m.pool).WorkspacePlan(ctx, workspace)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return plan == "premium", err
+}
+
+func (m *Master) requirePremium(ctx context.Context, workspace string) error {
+	ok, err := m.Premium(ctx, workspace)
+	if err == nil && !ok {
+		err = ErrPremiumRequired
+	}
+	return err
 }
 
 func LoadMaster(pool *pgxpool.Pool, path string) (*Master, error) {
@@ -168,6 +191,11 @@ func (m *Master) Perform(ctx context.Context, call workflow.ActionCall) (any, er
 	task, _ := call.Params["task"].(string)
 	command, _ := call.Params["command"].(string)
 	q := dbsql.New(m.pool)
+	if err := m.requirePremium(ctx, call.Workspace); errors.Is(err, ErrPremiumRequired) {
+		return nil, actionFailure("premium_required")
+	} else if err != nil {
+		return nil, err
+	}
 	if command != "" && !protocol.ValidCommand(command) {
 		return nil, actionFailure("agent_task_unavailable")
 	}

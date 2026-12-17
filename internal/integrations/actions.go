@@ -99,6 +99,7 @@ func registerActions() {
 	})
 	registerMoreActions()
 	registerHTTPAction()
+	registerAIAction()
 }
 
 type target struct {
