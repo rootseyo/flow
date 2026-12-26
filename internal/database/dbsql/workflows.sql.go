@@ -61,7 +61,7 @@ func (q *Queries) AdvanceWorkflowVersion(ctx context.Context, arg AdvanceWorkflo
 
 const beginActionAttempt = `-- name: BeginActionAttempt :one
 UPDATE workflow_action_attempts SET attempts = attempts + 1, updated_at = now()
-WHERE execution_id = $1 AND position = $2 RETURNING attempts
+WHERE execution_id = $1 AND position = $2 RETURNING attempts, waits
 `
 
 type BeginActionAttemptParams struct {
@@ -69,16 +69,21 @@ type BeginActionAttemptParams struct {
 	Position    int32
 }
 
-func (q *Queries) BeginActionAttempt(ctx context.Context, arg BeginActionAttemptParams) (int32, error) {
+type BeginActionAttemptRow struct {
+	Attempts int32
+	Waits    int32
+}
+
+func (q *Queries) BeginActionAttempt(ctx context.Context, arg BeginActionAttemptParams) (BeginActionAttemptRow, error) {
 	row := q.db.QueryRow(ctx, beginActionAttempt, arg.ExecutionID, arg.Position)
-	var attempts int32
-	err := row.Scan(&attempts)
-	return attempts, err
+	var i BeginActionAttemptRow
+	err := row.Scan(&i.Attempts, &i.Waits)
+	return i, err
 }
 
 const createActionAttempt = `-- name: CreateActionAttempt :one
 INSERT INTO workflow_action_attempts (execution_id, position, node_id, idempotency_key, request)
-VALUES ($1, $2, $3, $4, $5) RETURNING execution_id, position, node_id, idempotency_key, request, state, attempts, last_error, response, created_at, updated_at
+VALUES ($1, $2, $3, $4, $5) RETURNING execution_id, position, node_id, idempotency_key, request, state, attempts, last_error, response, created_at, updated_at, waits
 `
 
 type CreateActionAttemptParams struct {
@@ -110,6 +115,7 @@ func (q *Queries) CreateActionAttempt(ctx context.Context, arg CreateActionAttem
 		&i.Response,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Waits,
 	)
 	return i, err
 }
@@ -345,7 +351,7 @@ func (q *Queries) DeleteWorkflowTriggers(ctx context.Context, arg DeleteWorkflow
 }
 
 const getActionAttempt = `-- name: GetActionAttempt :one
-SELECT execution_id, position, node_id, idempotency_key, request, state, attempts, last_error, response, created_at, updated_at FROM workflow_action_attempts WHERE execution_id = $1 AND position = $2
+SELECT execution_id, position, node_id, idempotency_key, request, state, attempts, last_error, response, created_at, updated_at, waits FROM workflow_action_attempts WHERE execution_id = $1 AND position = $2
 `
 
 type GetActionAttemptParams struct {
@@ -368,6 +374,7 @@ func (q *Queries) GetActionAttempt(ctx context.Context, arg GetActionAttemptPara
 		&i.Response,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Waits,
 	)
 	return i, err
 }
@@ -582,8 +589,9 @@ func (q *Queries) LatestEventInput(ctx context.Context, arg LatestEventInputPara
 }
 
 const listWorkflowExecutions = `-- name: ListWorkflowExecutions :many
-SELECT id, workspace_id, workflow_id, version, requested_by, job_id, input, status, next_node, error_code, created_at, started_at, finished_at, event_id, trigger_kind FROM workflow_executions WHERE workspace_id = $1 AND workflow_id = $2
-ORDER BY created_at DESC, id DESC LIMIT 20
+SELECT x.id, x.workspace_id, x.workflow_id, x.version, x.requested_by, x.job_id, x.input, x.status, x.next_node, x.error_code, x.created_at, x.started_at, x.finished_at, x.event_id, x.trigger_kind, (x.status = 'running' AND EXISTS (SELECT 1 FROM workflow_approvals a WHERE a.execution_id = x.id AND a.state = 'open'))::bool AS waiting_approval
+FROM workflow_executions x WHERE x.workspace_id = $1 AND x.workflow_id = $2
+ORDER BY x.created_at DESC, x.id DESC LIMIT 20
 `
 
 type ListWorkflowExecutionsParams struct {
@@ -591,31 +599,37 @@ type ListWorkflowExecutionsParams struct {
 	WorkflowID  string
 }
 
-func (q *Queries) ListWorkflowExecutions(ctx context.Context, arg ListWorkflowExecutionsParams) ([]WorkflowExecution, error) {
+type ListWorkflowExecutionsRow struct {
+	WorkflowExecution WorkflowExecution
+	WaitingApproval   bool
+}
+
+func (q *Queries) ListWorkflowExecutions(ctx context.Context, arg ListWorkflowExecutionsParams) ([]ListWorkflowExecutionsRow, error) {
 	rows, err := q.db.Query(ctx, listWorkflowExecutions, arg.WorkspaceID, arg.WorkflowID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []WorkflowExecution
+	var items []ListWorkflowExecutionsRow
 	for rows.Next() {
-		var i WorkflowExecution
+		var i ListWorkflowExecutionsRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.WorkspaceID,
-			&i.WorkflowID,
-			&i.Version,
-			&i.RequestedBy,
-			&i.JobID,
-			&i.Input,
-			&i.Status,
-			&i.NextNode,
-			&i.ErrorCode,
-			&i.CreatedAt,
-			&i.StartedAt,
-			&i.FinishedAt,
-			&i.EventID,
-			&i.TriggerKind,
+			&i.WorkflowExecution.ID,
+			&i.WorkflowExecution.WorkspaceID,
+			&i.WorkflowExecution.WorkflowID,
+			&i.WorkflowExecution.Version,
+			&i.WorkflowExecution.RequestedBy,
+			&i.WorkflowExecution.JobID,
+			&i.WorkflowExecution.Input,
+			&i.WorkflowExecution.Status,
+			&i.WorkflowExecution.NextNode,
+			&i.WorkflowExecution.ErrorCode,
+			&i.WorkflowExecution.CreatedAt,
+			&i.WorkflowExecution.StartedAt,
+			&i.WorkflowExecution.FinishedAt,
+			&i.WorkflowExecution.EventID,
+			&i.WorkflowExecution.TriggerKind,
+			&i.WaitingApproval,
 		); err != nil {
 			return nil, err
 		}
@@ -667,6 +681,7 @@ SELECT w.id, w.name, w.latest_version, w.created_at,
     CASE WHEN s.workflow_id IS NOT NULL THEN 'schedule' WHEN p.workflow_id IS NOT NULL THEN 'polling'
          WHEN h.workflow_id IS NOT NULL THEN 'webhook' ELSE '' END::text AS trigger_kind,
     coalesce(x.id::text, '')::text AS last_execution_id, coalesce(x.status, '')::text AS last_execution_status, x.created_at AS last_execution_at,
+    (coalesce(x.status, '') = 'running' AND EXISTS (SELECT 1 FROM workflow_approvals a WHERE a.execution_id = x.id AND a.state = 'open'))::bool AS last_execution_waiting,
     s.next_run_at, r.runs AS runs_24h, r.failed AS failed_24h,
     coalesce(st.type, '')::text AS start_type, coalesce(st.cron, '')::text AS start_cron, coalesce(st.zone, '')::text AS start_time_zone
 FROM workflows w
@@ -702,21 +717,22 @@ type ListWorkflowsParams struct {
 }
 
 type ListWorkflowsRow struct {
-	ID                  string
-	Name                string
-	LatestVersion       int32
-	CreatedAt           pgtype.Timestamptz
-	ActiveVersion       int32
-	TriggerKind         string
-	LastExecutionID     string
-	LastExecutionStatus string
-	LastExecutionAt     pgtype.Timestamptz
-	NextRunAt           pgtype.Timestamptz
-	Runs24h             int32
-	Failed24h           int32
-	StartType           string
-	StartCron           string
-	StartTimeZone       string
+	ID                   string
+	Name                 string
+	LatestVersion        int32
+	CreatedAt            pgtype.Timestamptz
+	ActiveVersion        int32
+	TriggerKind          string
+	LastExecutionID      string
+	LastExecutionStatus  string
+	LastExecutionAt      pgtype.Timestamptz
+	LastExecutionWaiting bool
+	NextRunAt            pgtype.Timestamptz
+	Runs24h              int32
+	Failed24h            int32
+	StartType            string
+	StartCron            string
+	StartTimeZone        string
 }
 
 // The trigger node of the active version, or of the latest version when inactive.
@@ -744,6 +760,7 @@ func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([
 			&i.LastExecutionID,
 			&i.LastExecutionStatus,
 			&i.LastExecutionAt,
+			&i.LastExecutionWaiting,
 			&i.NextRunAt,
 			&i.Runs24h,
 			&i.Failed24h,
@@ -764,6 +781,7 @@ func (q *Queries) ListWorkflows(ctx context.Context, arg ListWorkflowsParams) ([
 const listWorkspaceExecutions = `-- name: ListWorkspaceExecutions :many
 SELECT x.id, x.workflow_id, w.name AS workflow_name, x.version, x.status, x.error_code,
     x.created_at, x.started_at, x.finished_at, x.trigger_kind,
+    (x.status = 'running' AND EXISTS (SELECT 1 FROM workflow_approvals a WHERE a.execution_id = x.id AND a.state = 'open'))::bool AS waiting_approval,
     coalesce(e.connector, '')::text AS trigger_connector, coalesce(e.type, '')::text AS trigger_type,
     coalesce(e.resource_key, '')::text AS trigger_resource,
     coalesce((SELECT n.node_id FROM workflow_node_executions n
@@ -799,6 +817,7 @@ type ListWorkspaceExecutionsRow struct {
 	StartedAt        pgtype.Timestamptz
 	FinishedAt       pgtype.Timestamptz
 	TriggerKind      string
+	WaitingApproval  bool
 	TriggerConnector string
 	TriggerType      string
 	TriggerResource  string
@@ -831,6 +850,7 @@ func (q *Queries) ListWorkspaceExecutions(ctx context.Context, arg ListWorkspace
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.TriggerKind,
+			&i.WaitingApproval,
 			&i.TriggerConnector,
 			&i.TriggerType,
 			&i.TriggerResource,
@@ -953,6 +973,23 @@ func (q *Queries) RecordActionOutcome(ctx context.Context, arg RecordActionOutco
 		arg.LastError,
 		arg.Response,
 	)
+	return err
+}
+
+const recordActionWait = `-- name: RecordActionWait :exec
+UPDATE workflow_action_attempts SET waits = waits + 1, state = 'pending', last_error = $3, updated_at = now()
+WHERE execution_id = $1 AND position = $2
+`
+
+type RecordActionWaitParams struct {
+	ExecutionID string
+	Position    int32
+	LastError   string
+}
+
+// The visit found the external job still running.
+func (q *Queries) RecordActionWait(ctx context.Context, arg RecordActionWaitParams) error {
+	_, err := q.db.Exec(ctx, recordActionWait, arg.ExecutionID, arg.Position, arg.LastError)
 	return err
 }
 

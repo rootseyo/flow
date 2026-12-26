@@ -40,7 +40,7 @@
       "properties": {
         "from": {"$ref": "#/$defs/id"},
         "to": {"$ref": "#/$defs/id"},
-        "when": {"type": "string", "enum": ["true", "false", "error"]}
+        "when": {"type": "string", "enum": ["true", "false", "error", "approved", "rejected"]}
       }
     },
     "triggerConfig": {

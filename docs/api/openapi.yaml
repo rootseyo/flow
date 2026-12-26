@@ -683,6 +683,43 @@ paths:
         email_in_use, signup_closed, account_disabled, workspace_suspended or auth_failed.
       responses:
         '303': {description: Redirect}
+  /api/v1/approvals:
+    get:
+      operationId: listApprovals
+      description: >-
+        Requests of approval steps (ADR 0029): up to 200 that wait, those the caller can decide first, and the
+        50 most recent decisions of the workspace.
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Requests
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApprovalList'}
+        '503': {description: approvals_disabled}
+  /api/v1/approvals/{id}/decision:
+    parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+    post:
+      operationId: decideApproval
+      description: Records the caller's decision and continues the execution. Any role may be named as an approver.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [approved, rejected]}
+                comment: {type: string, maxLength: 2000, description: Required to reject}
+      responses:
+        '204': {description: Decided}
+        '403': {description: approval_not_approver or approval_own_request}
+        '404': {description: approval_not_found}
+        '409': {description: 'approval_closed (already decided, expired or the execution ended)'}
+        '422': {description: approval_comment_required or invalid_approval_decision}
+        '503': {description: approvals_disabled}
   /api/v1/members:
     get:
       operationId: listMembers
@@ -1792,6 +1829,48 @@ components:
         application/json:
           schema: {}
   schemas:
+    ApprovalList:
+      type: object
+      required: [open, recent]
+      properties:
+        open: {type: array, items: {$ref: '#/components/schemas/OpenApproval'}}
+        recent: {type: array, items: {$ref: '#/components/schemas/DecidedApproval'}}
+    OpenApproval:
+      type: object
+      required: [id, executionId, nodeId, workflowId, workflowName, title, message, trigger, createdAt, expiresAt, canDecide]
+      properties:
+        id: {type: string, format: uuid}
+        executionId: {type: string, format: uuid}
+        nodeId: {type: string}
+        workflowId: {type: string, format: uuid}
+        workflowName: {type: string}
+        title: {type: string}
+        message: {type: string}
+        trigger:
+          type: object
+          required: [kind]
+          properties:
+            kind: {type: string, enum: [manual, event]}
+            connector: {type: string}
+            resource: {type: string}
+        requestedBy: {type: string, description: Who started the run by hand}
+        createdAt: {type: string, format: date-time}
+        expiresAt: {type: string, format: date-time}
+        canDecide: {type: boolean}
+    DecidedApproval:
+      type: object
+      required: [id, executionId, nodeId, workflowId, workflowName, title, decision, decidedAt]
+      properties:
+        id: {type: string, format: uuid}
+        executionId: {type: string, format: uuid}
+        nodeId: {type: string}
+        workflowId: {type: string, format: uuid}
+        workflowName: {type: string}
+        title: {type: string}
+        decision: {type: string, enum: [approved, rejected]}
+        comment: {type: string}
+        decidedBy: {type: string, description: Empty once the account was deleted}
+        decidedAt: {type: string, format: date-time}
     Member:
       type: object
       required: [id, email, name, role, disabled]
@@ -1919,7 +1998,7 @@ components:
             properties:
               from: {type: string}
               to: {type: string}
-              when: {type: string, enum: ['true', 'false', 'error'], description: error is allowed only from a step that continues on error}
+              when: {type: string, enum: ['true', 'false', 'error', approved, rejected], description: error is allowed only from a step that continues on error; approved and rejected leave an approval step}
     NodeType:
       type: object
       required: [type, configSchema, branches, trigger]
@@ -1945,6 +2024,7 @@ components:
           properties:
             id: {type: string, format: uuid}
             status: {type: string, enum: [queued, running, succeeded, failed]}
+            waitingFor: {type: string, enum: [approval], description: Set while the running execution waits for a person}
             createdAt: {type: string, format: date-time}
         nextRunAt: {type: string, format: date-time, description: Next run of an active schedule trigger}
         runs24h: {type: integer, description: Executions started in the last 24 hours}
@@ -1997,6 +2077,7 @@ components:
         workflowId: {type: string, format: uuid}
         version: {type: integer}
         status: {type: string, enum: [queued, running, succeeded, failed]}
+        waitingFor: {type: string, enum: [approval], description: Set while the running execution waits for a person}
         input: {type: object, additionalProperties: true}
         errorCode: {type: string}
         createdAt: {type: string, format: date-time}
@@ -2034,6 +2115,7 @@ components:
         workflowName: {type: string}
         version: {type: integer}
         status: {type: string, enum: [queued, running, succeeded, failed]}
+        waitingFor: {type: string, enum: [approval], description: Set while the running execution waits for a person}
         errorCode: {type: string}
         failedNode: {type: string, description: First node that failed}
         trigger:
@@ -2279,7 +2361,7 @@ components:
         position: {type: integer}
         status: {type: string, enum: [succeeded, failed, skipped]}
         output: {description: 'JSON output of a succeeded node, or {error, detail} of a failed step that continued'}
-        branch: {type: string, enum: ['true', 'false', 'error'], description: error marks a failure handled by onError continue}
+        branch: {type: string, enum: ['true', 'false', 'error', approved, rejected], description: error marks a failure handled by onError continue}
         errorCode:
           type: string
           description: >-

@@ -46,9 +46,10 @@ func New(pool *pgxpool.Pool, client *river.Client[pgx.Tx]) *Service {
 }
 
 type LastExecution struct {
-	ID        string    `json:"id"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID         string    `json:"id"`
+	Status     string    `json:"status"`
+	WaitingFor string    `json:"waitingFor,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
 }
 
 type Workflow struct {
@@ -99,10 +100,12 @@ type PublishInput struct {
 }
 
 type Execution struct {
-	ID         string          `json:"id"`
-	WorkflowID string          `json:"workflowId"`
-	Version    int32           `json:"version"`
-	Status     string          `json:"status"`
+	ID         string `json:"id"`
+	WorkflowID string `json:"workflowId"`
+	Version    int32  `json:"version"`
+	Status     string `json:"status"`
+	// WaitingFor is "approval" while a running execution waits for a person.
+	WaitingFor string          `json:"waitingFor,omitempty"`
 	Input      json.RawMessage `json:"input"`
 	ErrorCode  string          `json:"errorCode,omitempty"`
 	CreatedAt  time.Time       `json:"createdAt"`
@@ -219,9 +222,10 @@ func (s *Service) List(ctx context.Context, workspace, q, cursor string) (Workfl
 		}
 		if row.LastExecutionID != "" && row.LastExecutionAt.Valid {
 			w.LastExecution = &LastExecution{
-				ID:        row.LastExecutionID,
-				Status:    row.LastExecutionStatus,
-				CreatedAt: row.LastExecutionAt.Time,
+				ID:         row.LastExecutionID,
+				Status:     row.LastExecutionStatus,
+				WaitingFor: waitingFor(row.LastExecutionWaiting),
+				CreatedAt:  row.LastExecutionAt.Time,
 			}
 		}
 		result.Items = append(result.Items, w)
@@ -419,7 +423,13 @@ func (s *Service) Execution(ctx context.Context, workspace, id string) (Executio
 		}
 		row, records, err = s.snapshot(ctx, workspace, id)
 	}
-	return executionEntity(row, records), err
+	result := executionEntity(row, records)
+	if err == nil && row.Status == running {
+		var waiting bool
+		waiting, err = dbsql.New(s.pool).ExecutionWaitsForApproval(ctx, id)
+		result.WaitingFor = waitingFor(waiting)
+	}
+	return result, err
 }
 
 func (s *Service) snapshot(ctx context.Context, workspace, id string) (dbsql.WorkflowExecution, []dbsql.WorkflowNodeExecution, error) {

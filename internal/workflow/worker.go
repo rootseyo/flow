@@ -88,6 +88,11 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
 			if row.ID != pending.executionID || run.next != pending.position {
 				return errors.New("workflow checkpoint moved during an action")
 			}
+			if outcome.waiting {
+				return q.RecordActionWait(ctx, dbsql.RecordActionWaitParams{
+					ExecutionID: row.ID, Position: int32(pending.position), LastError: outcome.errorCode,
+				})
+			}
 			if outcome.retry != nil {
 				return q.RecordActionOutcome(ctx, dbsql.RecordActionOutcomeParams{
 					ExecutionID: row.ID, Position: int32(pending.position), State: outcome.state, LastError: outcome.errorCode,

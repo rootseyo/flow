@@ -34,6 +34,8 @@ type compiledNode struct {
 	id       string
 	evaluate evaluateNode
 	action   ActionHandler
+	// branches an action may return.
+	branches []string
 	// continueOnError records a failure as the node's result and lets the
 	// execution go on; only the node's "error" edges are followed.
 	continueOnError bool
@@ -108,7 +110,7 @@ func compileDefinition(document json.RawMessage) ([]compiledNode, error) {
 			return nil, fmt.Errorf("node %q: a trigger cannot continue on error", node.ID)
 		}
 		types[node.ID] = typ
-		nodes[node.ID] = compiledNode{id: node.ID, evaluate: evaluator, action: typ.action, continueOnError: continueOnError}
+		nodes[node.ID] = compiledNode{id: node.ID, evaluate: evaluator, action: typ.action, branches: typ.Branches, continueOnError: continueOnError}
 	}
 	if trigger == "" {
 		return nil, fmt.Errorf("workflow requires exactly one trigger")
@@ -131,6 +133,8 @@ func compileDefinition(document json.RawMessage) ([]compiledNode, error) {
 			}
 		} else if e.When != "" && !slices.Contains(from.Branches, e.When) {
 			return nil, fmt.Errorf("node %q cannot emit branch %q", e.From, e.When)
+		} else if e.When == "" && from.requireBranch {
+			return nil, fmt.Errorf("edge %q -> %q must name a branch of %q", e.From, e.To, e.From)
 		}
 		if seen[e] {
 			return nil, fmt.Errorf("duplicate edge %q -> %q for branch %q", e.From, e.To, e.When)

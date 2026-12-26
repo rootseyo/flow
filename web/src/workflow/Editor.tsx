@@ -46,6 +46,7 @@ import {
   ERROR_BRANCH,
   ID_PATTERN,
   isBranch,
+  statusKey,
   isTrigger,
   connectionProblem,
   fromDefinition,
@@ -85,6 +86,7 @@ type ConnectionOption = {
   status: string;
 };
 type AIAgentOption = { id: string; name: string; provider: string; model: string };
+type Member = components["schemas"]["Member"];
 type SchemaResponse = { schema: JSONSchema; nodeTypes: NodeType[] };
 
 const editors = ["Administrator", "Editor"];
@@ -96,6 +98,7 @@ const EditorContext = createContext<Context | null>(null);
 
 function summary(config: Record<string, unknown>) {
   const text =
+    config.title ??
     config.expression ??
     config.items ??
     config.text ??
@@ -143,7 +146,9 @@ function StepCard({ id, data, selected }: NodeProps<StepNode>) {
             position={Position.Right}
             style={{ top: `${((i + 1) * 100) / (branches.length + 1)}%` }}
           >
-            <span className="handleLabel">{branch}</span>
+            <span className="handleLabel">
+              {t("branch_" + branch, { defaultValue: branch })}
+            </span>
           </Handle>
         ))
       ) : (
@@ -257,11 +262,12 @@ export function Editor({
   }, [base]);
 
   async function reload() {
-    const [types, next, connections, aiAgents] = await Promise.all([
+    const [types, next, connections, aiAgents, members] = await Promise.all([
       request<SchemaResponse>("workflow-schema"),
       request<Draft>(base + "/draft"),
       request<{ items: ConnectionOption[] }>("connection-options"),
       request<{ items: AIAgentOption[] }>("ai-agent-options").catch(() => ({ items: [] as AIAgentOption[] })),
+      request<{ items: Member[] }>("members").catch(() => ({ items: [] as Member[] })),
       loadExecutions(),
     ]);
     setSchema(types);
@@ -272,6 +278,9 @@ export function Editor({
     const byConnector: Record<string, Option[]> = {
       connections: connections.items.map(option),
       aiAgents: aiAgents.items.map((a) => ({ value: a.id, label: `${a.name} (${a.model})` })),
+      members: members.items
+        .filter((m) => !m.disabled)
+        .map((m) => ({ value: m.id, label: m.name ? `${m.name} (${m.email})` : m.email })),
     };
     for (const c of connections.items) {
       (byConnector["connections:" + c.connector] ??= []).push(option(c));
@@ -917,7 +926,7 @@ export function Editor({
             >
               <strong>
                 {t("version_label", { version: e.version })} ·{" "}
-                {t("status_" + e.status)}
+                {t(statusKey(e))}
               </strong>
               <span>{new Date(e.createdAt).toLocaleString(lang)}</span>
             </button>
@@ -1100,7 +1109,7 @@ function Inspector({
             <span>
               → {e.target}
               {e.sourceHandle && e.sourceHandle !== "out"
-                ? ` (${e.sourceHandle})`
+                ? ` (${t("branch_" + e.sourceHandle, { defaultValue: e.sourceHandle })})`
                 : ""}
             </span>
             {!disabled && (
@@ -1141,9 +1150,7 @@ function Inspector({
                   <option key={b} value={b}>
                     {b === ""
                       ? t("branch_normal")
-                      : b === ERROR_BRANCH
-                        ? t("branch_error")
-                        : b}
+                      : t("branch_" + b, { defaultValue: b })}
                   </option>
                 ))}
               </select>

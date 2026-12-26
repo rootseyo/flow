@@ -397,6 +397,24 @@ type WorkflowActionAttempt struct {
 	Response       []byte
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	Waits          int32
+}
+
+type WorkflowApproval struct {
+	ID             string
+	WorkspaceID    string
+	ExecutionID    string
+	NodeID         string
+	Title          string
+	Message        string
+	ApproverIds    []string
+	AllowRequester bool
+	State          string
+	CreatedAt      pgtype.Timestamptz
+	ExpiresAt      pgtype.Timestamptz
+	DecidedBy      pgtype.UUID
+	DecidedAt      pgtype.Timestamptz
+	Comment        string
 }
 
 type WorkflowDraft struct {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/BrightNetworks-kr/B-Flow/internal/aiagent"
+	"github.com/BrightNetworks-kr/B-Flow/internal/approvals"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -54,6 +55,8 @@ type api struct {
 	hooks *hookReceiver
 	// ai serves AI agents (ADR 0028); nil without a credential key.
 	ai *aiagent.Service
+	// approvals serves approval steps (ADR 0029).
+	approvals *approvals.Service
 }
 
 // Option configures optional server features.
@@ -151,6 +154,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 	r := router(store.DB, a.hsts)
 	a.registerAgents(r)
 	a.registerAI(r)
+	a.registerApprovals(r)
 	if a.hooks != nil {
 		r.Post(webhook.PathPrefix+"{token}", a.hooks.receive)
 	}
@@ -181,7 +185,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		http.ServeContent(w, r, "index.html", time.Time{}, rs)
 	}
-	for _, p := range []string{"/workflows", "/workflows/{id}", "/executions", "/executions/{id}", "/events", "/agents", "/system", "/members", "/connections", "/account"} {
+	for _, p := range []string{"/workflows", "/workflows/{id}", "/executions", "/executions/{id}", "/events", "/approvals", "/agents", "/system", "/members", "/connections", "/account"} {
 		r.Get(p, spa)
 	}
 	r.Get("/assets/*", files.ServeHTTP)

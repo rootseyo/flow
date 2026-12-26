@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import {
   Activity,
+  BadgeCheck,
   ChevronRight,
   GitBranch,
   History,
@@ -18,6 +19,7 @@ import {
 import i18n from "./locale";
 import { Account, type AccountReturn } from "./Account";
 import { Agents } from "./Agents";
+import { Approvals } from "./Approvals";
 import { Auth } from "./Auth";
 import { Connections } from "./Connections";
 import { Consent } from "./Consent";
@@ -52,6 +54,7 @@ type Page =
   | "connections"
   | "workflows"
   | "events"
+  | "approvals"
   | "executions"
   | "agents"
   | "system"
@@ -67,6 +70,7 @@ const sections: Partial<Record<Page, string>> = {
   connections: "connections",
   workflows: "workflows",
   events: "event_sources",
+  approvals: "approvals",
   executions: "execution_history",
   agents: "agents",
   system: "system_health",
@@ -222,6 +226,7 @@ export function App() {
     { page: "home", name: "overview", icon: LayoutGrid },
     { page: "workflows", name: "workflows", icon: GitBranch },
     { page: "executions", name: "execution_history", icon: History },
+    { page: "approvals", name: "approvals", icon: BadgeCheck },
     { page: "events", name: "event_sources", icon: Radio },
     { page: "agents", name: "agents", icon: Server },
     ...(identity?.selfHosted
@@ -400,6 +405,8 @@ export function App() {
             <Agents key={identity.workspaceId} lang={lang} identity={identity} back={home} />
           ) : page === "system" && identity.selfHosted ? (
             <System lang={lang} back={home} />
+          ) : page === "approvals" ? (
+            <Approvals key={identity.workspaceId} lang={lang} back={home} />
           ) : page === "events" ? (
             <EventSources lang={lang} role={identity.role} back={home} />
           ) : page === "account" ? (

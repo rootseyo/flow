@@ -8,6 +8,7 @@ SELECT w.id, w.name, w.latest_version, w.created_at,
     CASE WHEN s.workflow_id IS NOT NULL THEN 'schedule' WHEN p.workflow_id IS NOT NULL THEN 'polling'
          WHEN h.workflow_id IS NOT NULL THEN 'webhook' ELSE '' END::text AS trigger_kind,
     coalesce(x.id::text, '')::text AS last_execution_id, coalesce(x.status, '')::text AS last_execution_status, x.created_at AS last_execution_at,
+    (coalesce(x.status, '') = 'running' AND EXISTS (SELECT 1 FROM workflow_approvals a WHERE a.execution_id = x.id AND a.state = 'open'))::bool AS last_execution_waiting,
     s.next_run_at, r.runs AS runs_24h, r.failed AS failed_24h,
     coalesce(st.type, '')::text AS start_type, coalesce(st.cron, '')::text AS start_cron, coalesce(st.zone, '')::text AS start_time_zone
 FROM workflows w
@@ -109,8 +110,9 @@ DELETE FROM workflow_drafts
 WHERE workspace_id = $1 AND workflow_id = $2 AND revision = sqlc.arg(expected_revision);
 
 -- name: ListWorkflowExecutions :many
-SELECT * FROM workflow_executions WHERE workspace_id = $1 AND workflow_id = $2
-ORDER BY created_at DESC, id DESC LIMIT 20;
+SELECT sqlc.embed(x), (x.status = 'running' AND EXISTS (SELECT 1 FROM workflow_approvals a WHERE a.execution_id = x.id AND a.state = 'open'))::bool AS waiting_approval
+FROM workflow_executions x WHERE x.workspace_id = $1 AND x.workflow_id = $2
+ORDER BY x.created_at DESC, x.id DESC LIMIT 20;
 
 -- name: CreateEventExecution :one
 INSERT INTO workflow_executions (id, workspace_id, workflow_id, version, requested_by, job_id, input, event_id, trigger_kind)
@@ -125,7 +127,12 @@ VALUES ($1, $2, $3, $4, $5) RETURNING *;
 
 -- name: BeginActionAttempt :one
 UPDATE workflow_action_attempts SET attempts = attempts + 1, updated_at = now()
-WHERE execution_id = $1 AND position = $2 RETURNING attempts;
+WHERE execution_id = $1 AND position = $2 RETURNING attempts, waits;
+
+-- name: RecordActionWait :exec
+-- The visit found the external job still running.
+UPDATE workflow_action_attempts SET waits = waits + 1, state = 'pending', last_error = $3, updated_at = now()
+WHERE execution_id = $1 AND position = $2;
 
 -- name: RecordActionOutcome :exec
 UPDATE workflow_action_attempts SET state = $3, last_error = $4, response = $5, updated_at = now()
@@ -134,6 +141,7 @@ WHERE execution_id = $1 AND position = $2;
 -- name: ListWorkspaceExecutions :many
 SELECT x.id, x.workflow_id, w.name AS workflow_name, x.version, x.status, x.error_code,
     x.created_at, x.started_at, x.finished_at, x.trigger_kind,
+    (x.status = 'running' AND EXISTS (SELECT 1 FROM workflow_approvals a WHERE a.execution_id = x.id AND a.state = 'open'))::bool AS waiting_approval,
     coalesce(e.connector, '')::text AS trigger_connector, coalesce(e.type, '')::text AS trigger_type,
     coalesce(e.resource_key, '')::text AS trigger_resource,
     coalesce((SELECT n.node_id FROM workflow_node_executions n

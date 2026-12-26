@@ -23,6 +23,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/accounts"
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent"
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent/runner"
+	"github.com/BrightNetworks-kr/B-Flow/internal/approvals"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
@@ -210,18 +211,21 @@ func Run(ctx context.Context, args []string) error {
 		}
 		// Failure digests need a mailer; without SMTP or Resend they are off (ADR 0024).
 		var notifier *notify.Notifier
+		var approvalMail approvals.MailWorker
 		if accountConfig, err := accounts.FromEnvironment(); err == nil {
 			if mailer := accountConfig.Mailer(); mailer != nil {
 				notifier = &notify.Notifier{Pool: pool, Mailer: mailer, PublicURL: accountConfig.PublicURL}
+				approvalMail = approvals.MailWorker{Mailer: mailer, PublicURL: accountConfig.PublicURL}
 			}
 		}
 		client, err := queue.New(pool, queue.Config{
 			Workers: count, Workflows: mode != "poller", Polling: mode != "worker", PollingWorkers: pollers, Engine: engine,
-			EventRetention: time.Duration(retention) * 24 * time.Hour, Limits: limits, Notifier: notifier,
+			EventRetention: time.Duration(retention) * 24 * time.Hour, Limits: limits, Notifier: notifier, ApprovalMail: approvalMail,
 		})
 		if err != nil {
 			return err
 		}
+		integrations.ConfigureApprovals(approvals.New(pool, client))
 		if err = client.Start(ctx); err != nil {
 			return err
 		}
@@ -286,6 +290,7 @@ func Run(ctx context.Context, args []string) error {
 			}
 		}
 		options = append(options, server.WithAgents(agents), server.WithAgentDownloads(downloadDir))
+		options = append(options, server.WithApprovals(approvals.New(pool, jobs)))
 		if aiAgents != nil {
 			options = append(options, server.WithAIAgents(aiAgents))
 		}

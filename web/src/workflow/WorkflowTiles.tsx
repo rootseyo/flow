@@ -10,6 +10,7 @@ import {
   Webhook,
 } from "lucide-react";
 import type { components } from "../api/schema";
+import { statusKey } from "./model";
 
 export type WorkflowSummary = components["schemas"]["Workflow"];
 export type TileState = "failed" | "succeeded" | "running" | "never";
@@ -245,7 +246,7 @@ export function LastRun({
       title={new Date(w.lastExecution.createdAt).toLocaleString(lang)}
     >
       {t("last_run", {
-        status: t("status_" + w.lastExecution.status),
+        status: t(statusKey(w.lastExecution)),
         time: relativeTime(w.lastExecution.createdAt, lang, now.getTime()),
       })}
     </time>

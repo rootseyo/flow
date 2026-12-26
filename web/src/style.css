@@ -2739,3 +2739,71 @@ dialog.confirmDialog p {
 .aiCallDetail p {
   margin: 0;
 }
+
+/* Approvals (ADR 0029): decided on phones as often as on desktops. */
+.approvalList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.approvalCard {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  min-width: 0;
+}
+.approvalCard h3 {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.approvalMessage {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.approvalCard textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.approvalActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.approvalActions button {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
+/* On phones the menu is a strip that scrolls sideways, so approvers reach the
+   page without the email link. */
+@media (max-width: 650px) {
+  aside nav {
+    display: flex;
+    overflow-x: auto;
+    margin: 12px -20px 0;
+    padding: 0 20px;
+    scrollbar-width: none;
+  }
+  aside nav button.railItem {
+    display: block;
+    width: auto;
+    flex: none;
+    min-height: 40px;
+    margin: 0;
+    padding: 8px 12px;
+    white-space: nowrap;
+  }
+  aside nav .railIcon {
+    display: none;
+  }
+}
+.approvalPanel {
+  margin-bottom: 16px;
+}
+.approvalPanel > h2 {
+  margin-bottom: 14px;
+}

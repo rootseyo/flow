@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
@@ -54,8 +55,16 @@ type ActionError struct {
 
 func (e *ActionError) Error() string { return e.Code }
 
+// BranchResult is an action output that also selects one of the branches the
+// node type declares.
+type BranchResult struct {
+	Branch string
+	Output any
+}
+
 // ActionPending means a durable external job is still running. Its handler
-// must impose a deadline and reconcile the same job on every resume.
+// must impose a deadline and reconcile the same job on every resume. Such
+// visits do not count towards MaxActionAttempts.
 type ActionPending struct{ Delay time.Duration }
 
 func (ActionPending) Error() string { return "action_pending" }
@@ -66,6 +75,8 @@ type pendingAction struct {
 	position    int
 	node        compiledNode
 	call        ActionCall
+	// tries is the number of invocations without the ones that only waited.
+	tries int
 }
 
 // prepareAction records the attempt (evaluating the node's expressions only on
@@ -108,16 +119,19 @@ func (c *checkpoint) prepareAction(ctx context.Context, q *dbsql.Queries, row db
 	if err != nil {
 		return nil, err
 	}
-	return &pendingAction{executionID: row.ID, workspace: row.WorkspaceID, position: c.next, node: node, call: ActionCall{
-		Workspace: row.WorkspaceID, ExecutionID: row.ID, NodeID: node.id, IdempotencyKey: key, Params: params, Attempt: int(count),
+	return &pendingAction{executionID: row.ID, workspace: row.WorkspaceID, position: c.next, node: node, tries: int(count.Attempts - count.Waits), call: ActionCall{
+		Workspace: row.WorkspaceID, ExecutionID: row.ID, NodeID: node.id, IdempotencyKey: key, Params: params, Attempt: int(count.Attempts),
 	}}, nil
 }
 
 type actionOutcome struct {
 	output    any
+	branch    string
 	errorCode string
 	state     string
 	retry     error
+	// waiting: the external job is still running, which is not a failed try.
+	waiting bool
 }
 
 // perform runs outside any database transaction.
@@ -129,26 +143,37 @@ func perform(ctx context.Context, p *pendingAction) actionOutcome {
 	if p.call.Attempt > 1 {
 		output, applied, err := handler.Reconcile(ctx, p.call)
 		if err != nil {
-			return classify(err, p.call.Attempt)
+			return classify(err, p.tries)
 		}
 		if applied {
-			return actionOutcome{output: output, state: succeeded}
+			return completed(p.node, output)
 		}
-		if p.call.Attempt > MaxActionAttempts {
+		if p.tries > MaxActionAttempts {
 			return actionOutcome{errorCode: "action_outcome_uncertain", state: failed}
 		}
 	}
 	output, err := handler.Perform(ctx, p.call)
 	if err != nil {
-		return classify(err, p.call.Attempt)
+		return classify(err, p.tries)
 	}
-	return actionOutcome{output: output, state: succeeded}
+	return completed(p.node, output)
+}
+
+func completed(node compiledNode, output any) actionOutcome {
+	result, ok := output.(BranchResult)
+	if !ok {
+		return actionOutcome{output: output, state: succeeded}
+	}
+	if !slices.Contains(node.branches, result.Branch) {
+		return actionOutcome{errorCode: "action_branch_unknown", state: failed}
+	}
+	return actionOutcome{output: result.Output, branch: result.Branch, state: succeeded}
 }
 
 func classify(err error, attempt int) actionOutcome {
 	var pending ActionPending
 	if errors.As(err, &pending) {
-		return actionOutcome{errorCode: pending.Error(), state: "pending", retry: river.JobSnooze(pending.Delay)}
+		return actionOutcome{errorCode: pending.Error(), state: "pending", waiting: true, retry: river.JobSnooze(pending.Delay)}
 	}
 	var action *ActionError
 	if !errors.As(err, &action) {
@@ -179,7 +204,7 @@ func (c *checkpoint) completeAction(ctx context.Context, q *dbsql.Queries, p *pe
 		if err != nil || len(output) > maxOutputBytes || len(output)+c.stored > maxStoredBytes {
 			entry.Status, entry.ErrorCode = failed, errOutput.Error()
 		} else {
-			entry.Output = output
+			entry.Output, entry.Branch = output, outcome.branch
 		}
 	} else {
 		entry.ErrorCode = outcome.errorCode

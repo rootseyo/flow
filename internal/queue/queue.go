@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/BrightNetworks-kr/B-Flow/internal/approvals"
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/notify"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
@@ -54,6 +55,9 @@ type Config struct {
 	// Notifier emails Administrators about failed executions (ADR 0024); nil
 	// when the installation cannot send email.
 	Notifier *notify.Notifier
+	// ApprovalMail tells approvers about requests (ADR 0029); without a mailer
+	// the requests appear only on the Approvals page.
+	ApprovalMail approvals.MailWorker
 	// RetryPolicy overrides River's exponential backoff (tests use a short fixed delay).
 	RetryPolicy river.ClientRetryPolicy
 }
@@ -71,6 +75,7 @@ func New(pool *pgxpool.Pool, cfg Config) (*river.Client[pgx.Tx], error) {
 		river.NewPeriodicJob(river.PeriodicInterval(24*time.Hour), func() (river.JobArgs, *river.InsertOpts) { return schedule.RetentionArgs{}, nil }, nil),
 	}
 	river.AddWorker(workers, &notify.Worker{Notifier: cfg.Notifier})
+	river.AddWorker(workers, &approvals.MailWorker{Pool: pool, Mailer: cfg.ApprovalMail.Mailer, PublicURL: cfg.ApprovalMail.PublicURL})
 	if cfg.Notifier != nil {
 		periodic = append(periodic, river.NewPeriodicJob(river.PeriodicInterval(notify.Interval),
 			func() (river.JobArgs, *river.InsertOpts) { return notify.Args{}, nil }, nil))

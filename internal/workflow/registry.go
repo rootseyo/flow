@@ -31,7 +31,10 @@ type Extension struct {
 	// Schema is the JSON Schema of the node configuration.
 	Schema   json.RawMessage
 	Branches []string
-	Trigger  bool
+	// RequireBranch refuses edges that leave the node without naming a branch,
+	// for steps such as approvals where following every result would be unsafe.
+	RequireBranch bool
+	Trigger       bool
 	// Sample is an example execution input of a trigger, shown in the editor
 	// to test a workflow before real events arrive. It may be nil.
 	Sample json.RawMessage
@@ -89,6 +92,8 @@ type nodeType struct {
 	action ActionHandler
 	admin  func(map[string]any) bool
 	sample json.RawMessage
+	// requireBranch: every outgoing edge must name a branch.
+	requireBranch bool
 }
 
 type registry struct {
@@ -158,10 +163,11 @@ func newRegistry(extra []Extension) registry {
 			build = buildAction(base, expressions, templates...)
 		}
 		nodes = append(nodes, nodeType{
-			NodeType: NodeType{e.Type, "#/$defs/" + definitionName(e.Type), append([]string{}, e.Branches...), e.Trigger},
-			action:   e.Action,
-			admin:    e.AdministratorOnly,
-			sample:   e.Sample,
+			NodeType:      NodeType{e.Type, "#/$defs/" + definitionName(e.Type), append([]string{}, e.Branches...), e.Trigger},
+			action:        e.Action,
+			admin:         e.AdministratorOnly,
+			sample:        e.Sample,
+			requireBranch: e.RequireBranch,
 			build: func(config map[string]any) (evaluateNode, error) {
 				if validate != nil {
 					if err := validate(config); err != nil {

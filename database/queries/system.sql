@@ -3,8 +3,10 @@ SELECT status, count(*)::int AS executions FROM workflow_executions
 WHERE (sqlc.narg(workspace_id)::uuid IS NULL OR workspace_id = sqlc.narg(workspace_id)::uuid) AND created_at > sqlc.arg(since)::timestamptz GROUP BY status;
 
 -- name: StalledExecutions :one
-SELECT count(*)::int FROM workflow_executions
-WHERE (sqlc.narg(workspace_id)::uuid IS NULL OR workspace_id = sqlc.narg(workspace_id)::uuid) AND status IN ('queued', 'running') AND created_at < sqlc.arg(before)::timestamptz;
+-- A run that waits for a person's decision is not stalled (ADR 0029).
+SELECT count(*)::int FROM workflow_executions x
+WHERE (sqlc.narg(workspace_id)::uuid IS NULL OR x.workspace_id = sqlc.narg(workspace_id)::uuid) AND x.status IN ('queued', 'running') AND x.created_at < sqlc.arg(before)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM workflow_approvals a WHERE a.execution_id = x.id AND a.state = 'open' AND a.expires_at > now());
 
 -- name: PollingHealth :one
 SELECT count(*)::int AS streams,

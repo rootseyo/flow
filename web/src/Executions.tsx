@@ -3,7 +3,7 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import type { components } from "./api/schema";
 import { ApiError, request } from "./api/client";
 import { ExecutionDetail } from "./workflow/ExecutionDetail";
-import type { Execution } from "./workflow/model";
+import { statusKey, type Execution } from "./workflow/model";
 import i18n from "./locale";
 import { navigate } from "./route";
 
@@ -239,7 +239,7 @@ export function Executions({
                       </td>
                       <td>
                         <span className={"status " + e.status}>
-                          {t("status_" + e.status)}
+                          {t(statusKey(e))}
                         </span>
                         {e.failedNode && (
                           <div className="badge">

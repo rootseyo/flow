@@ -16,17 +16,19 @@ var ErrInvalidHistoryFilter = errors.New("invalid execution filter")
 
 // ExecutionSummary is one row of the workspace execution history.
 type ExecutionSummary struct {
-	ID           string     `json:"id"`
-	WorkflowID   string     `json:"workflowId"`
-	WorkflowName string     `json:"workflowName"`
-	Version      int32      `json:"version"`
-	Status       string     `json:"status"`
-	ErrorCode    string     `json:"errorCode,omitempty"`
-	FailedNode   string     `json:"failedNode,omitempty"`
-	Trigger      Trigger    `json:"trigger"`
-	CreatedAt    time.Time  `json:"createdAt"`
-	StartedAt    *time.Time `json:"startedAt,omitempty"`
-	FinishedAt   *time.Time `json:"finishedAt,omitempty"`
+	ID           string `json:"id"`
+	WorkflowID   string `json:"workflowId"`
+	WorkflowName string `json:"workflowName"`
+	Version      int32  `json:"version"`
+	Status       string `json:"status"`
+	// WaitingFor is "approval" while a running execution waits for a person.
+	WaitingFor string     `json:"waitingFor,omitempty"`
+	ErrorCode  string     `json:"errorCode,omitempty"`
+	FailedNode string     `json:"failedNode,omitempty"`
+	Trigger    Trigger    `json:"trigger"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	StartedAt  *time.Time `json:"startedAt,omitempty"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
 
 // Trigger says what started an execution. Kind is "manual" or "event"; event
@@ -93,11 +95,18 @@ func (s *Service) History(ctx context.Context, workspace string, filter HistoryF
 		}
 		page.Items = append(page.Items, ExecutionSummary{
 			ID: row.ID, WorkflowID: row.WorkflowID, WorkflowName: row.WorkflowName, Version: row.Version,
-			Status: row.Status, ErrorCode: row.ErrorCode, FailedNode: row.FailedNode, Trigger: trigger,
+			Status: row.Status, WaitingFor: waitingFor(row.WaitingApproval), ErrorCode: row.ErrorCode, FailedNode: row.FailedNode, Trigger: trigger,
 			CreatedAt: row.CreatedAt.Time, StartedAt: timePointer(row.StartedAt), FinishedAt: timePointer(row.FinishedAt),
 		})
 	}
 	return page, nil
+}
+
+func waitingFor(approval bool) string {
+	if approval {
+		return "approval"
+	}
+	return ""
 }
 
 func encodeCursor(created time.Time, id string) string {

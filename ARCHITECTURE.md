@@ -17,7 +17,7 @@ External systems (Jira Cloud, …)
 └──────────────────────────────────────┬────────────────────────────────────────┘
                                        ▼
 PostgreSQL: users, workspaces, sessions, connections, credentials, oauth_tokens,
-workflows, workflow_versions, workflow_drafts, ai_agents, ai_agent_calls, workflow_executions, node records,
+workflows, workflow_versions, workflow_drafts, ai_agents, ai_agent_calls, workflow_executions, workflow_approvals, node records,
 polling_streams, polling_subscriptions, polling_runs, resource_snapshots,
 normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 ```
@@ -28,6 +28,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | --- | --- |
 | pkg/connector | Public-candidate SDK: Connector, AuthProvider, ConnectionValidator, PollingProvider, EventNormalizer, Event, error classes. Imports nothing internal. |
 | connectors/jira | Jira Cloud client, SSRF-safe transport, OAuth token request, operations, polling, normalization |
+| internal/approvals | Requests and decisions of `core.approval` steps, approver emails; wakes the waiting River job (ADR 0029). Not the passkey approval of agent commands, which is internal/agent/approval |
 | internal/connection | Connection manager: CRUD, secrets, runtime resolution, health and usage. Refuses new Jira Data Center connections unless `BRIGHTFLOW_JIRA_DATA_CENTER=allow` (ADR 0022) |
 | internal/oauth | Client-credentials token cache with cross-process single flight |
 | internal/polling | Engine (dispatch, poll, commit, route) and management (activation, streams, events, usage) |

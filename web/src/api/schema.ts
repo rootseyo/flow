@@ -633,6 +633,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requests of approval steps (ADR 0029): up to 200 that wait, those the caller can decide first, and the 50 most recent decisions of the workspace. */
+        get: operations["listApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records the caller's decision and continues the execution. Any role may be named as an approver. */
+        post: operations["decideApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members": {
         parameters: {
             query?: never;
@@ -1528,6 +1564,53 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ApprovalList: {
+            open: components["schemas"]["OpenApproval"][];
+            recent: components["schemas"]["DecidedApproval"][];
+        };
+        OpenApproval: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            executionId: string;
+            nodeId: string;
+            /** Format: uuid */
+            workflowId: string;
+            workflowName: string;
+            title: string;
+            message: string;
+            trigger: {
+                /** @enum {string} */
+                kind: "manual" | "event";
+                connector?: string;
+                resource?: string;
+            };
+            /** @description Who started the run by hand */
+            requestedBy?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            canDecide: boolean;
+        };
+        DecidedApproval: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            executionId: string;
+            nodeId: string;
+            /** Format: uuid */
+            workflowId: string;
+            workflowName: string;
+            title: string;
+            /** @enum {string} */
+            decision: "approved" | "rejected";
+            comment?: string;
+            /** @description Empty once the account was deleted */
+            decidedBy?: string;
+            /** Format: date-time */
+            decidedAt: string;
+        };
         Member: {
             /** Format: uuid */
             id: string;
@@ -1667,10 +1750,10 @@ export interface components {
                 from: string;
                 to: string;
                 /**
-                 * @description error is allowed only from a step that continues on error
+                 * @description error is allowed only from a step that continues on error; approved and rejected leave an approval step
                  * @enum {string}
                  */
-                when?: "true" | "false" | "error";
+                when?: "true" | "false" | "error" | "approved" | "rejected";
             }[];
         };
         NodeType: {
@@ -1702,6 +1785,11 @@ export interface components {
                 id: string;
                 /** @enum {string} */
                 status: "queued" | "running" | "succeeded" | "failed";
+                /**
+                 * @description Set while the running execution waits for a person
+                 * @enum {string}
+                 */
+                waitingFor?: "approval";
                 /** Format: date-time */
                 createdAt: string;
             };
@@ -1762,6 +1850,11 @@ export interface components {
             version: number;
             /** @enum {string} */
             status: "queued" | "running" | "succeeded" | "failed";
+            /**
+             * @description Set while the running execution waits for a person
+             * @enum {string}
+             */
+            waitingFor?: "approval";
             input: {
                 [key: string]: unknown;
             };
@@ -1805,6 +1898,11 @@ export interface components {
             version: number;
             /** @enum {string} */
             status: "queued" | "running" | "succeeded" | "failed";
+            /**
+             * @description Set while the running execution waits for a person
+             * @enum {string}
+             */
+            waitingFor?: "approval";
             errorCode?: string;
             /** @description First node that failed */
             failedNode?: string;
@@ -2060,7 +2158,7 @@ export interface components {
              * @description error marks a failure handled by onError continue
              * @enum {string}
              */
-            branch?: "true" | "false" | "error";
+            branch?: "true" | "false" | "error" | "approved" | "rejected";
             /** @description Stable code, e.g. expression_failed, expression_budget_exceeded, loop_limit_exceeded, invalid_node_output, or an action code such as transition_unavailable, jira_access_denied, action_outcome_uncertain. */
             errorCode?: string;
             /** Format: date-time */
@@ -3514,6 +3612,97 @@ export interface operations {
         responses: {
             /** @description Redirect */
             303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalList"];
+                };
+            };
+            /** @description approvals_disabled */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decideApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approved" | "rejected";
+                    /** @description Required to reject */
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Decided */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approval_not_approver or approval_own_request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approval_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approval_closed (already decided, expired or the execution ended) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approval_comment_required or invalid_approval_decision */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approvals_disabled */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

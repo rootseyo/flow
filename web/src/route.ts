@@ -5,6 +5,7 @@ export type Route =
   | { page: "workflows"; id?: string }
   | { page: "executions"; id?: string }
   | { page: "events" }
+  | { page: "approvals" }
   | { page: "agents" }
   | { page: "system" }
   | { page: "members" }
@@ -13,6 +14,7 @@ export type Route =
 
 const uuidPattern = /^[0-9a-f-]{36}$/;
 const topPages = new Set([
+  "approvals",
   "events",
   "agents",
   "system",
@@ -82,6 +84,7 @@ export function parseRoute(pathname: string): Route {
     return {
       page: parts[0] as
         | "events"
+        | "approvals"
         | "agents"
         | "system"
         | "members"

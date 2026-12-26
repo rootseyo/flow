@@ -4,7 +4,7 @@ import type { TFunction } from "i18next";
 import { ApiError } from "../api/client";
 import { useConfirm } from "../ConfirmDialog";
 import i18n from "../locale";
-import type { Execution } from "./model";
+import { statusKey, type Execution } from "./model";
 import { download } from "./workflowFile";
 
 /**
@@ -153,7 +153,7 @@ export function ExecutionDetail({
         <div>
           <dt>{t("execution_status")}</dt>
           <dd data-testid="execution-status">
-            {t("status_" + execution.status)}
+            {t(statusKey(execution))}
           </dd>
         </div>
         <div>
@@ -182,7 +182,7 @@ export function ExecutionDetail({
               <strong>{n.nodeId}</strong>
               <span className="badge">
                 {t("status_" + n.status)}
-                {n.branch ? ` · ${n.branch}` : ""}
+                {n.branch ? ` · ${t("branch_" + n.branch, { defaultValue: n.branch })}` : ""}
               </span>
             </div>
             {n.errorCode && (

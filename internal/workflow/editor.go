@@ -158,7 +158,9 @@ func (s *Service) ListExecutions(ctx context.Context, workspace, id string) ([]E
 	}
 	result := make([]Execution, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, executionEntity(row, nil))
+		entity := executionEntity(row.WorkflowExecution, nil)
+		entity.WaitingFor = waitingFor(row.WaitingApproval)
+		result = append(result, entity)
 	}
 	return result, nil
 }
