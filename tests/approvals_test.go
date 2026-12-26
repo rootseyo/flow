@@ -467,6 +467,47 @@ func TestApprovals(t *testing.T) {
 		call(editor, "PUT", hookPath+"/activation", map[string]any{"version": 2}, 200, nil)
 		call(editor, "POST", hookPath+"/activation/webhook-token", nil, 200, nil)
 		call("admin", "DELETE", hookPath, nil, 204, nil)
+		// A run of the old version that meets an administrator's publish waits for
+		// it and is then refused.
+		var racing workflow.Workflow
+		call(editor, "POST", "/api/v1/workflows", map[string]any{"name": "Racing", "definition": plain}, 201, &racing)
+		tx, err := p.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, `UPDATE workflows SET latest_version = 2 WHERE id = $1`, racing.ID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO workflow_versions (workspace_id, workflow_id, version, definition, layout, published_by)
+			SELECT workspace_id, workflow_id, 2, $2, layout, published_by FROM workflow_versions WHERE workflow_id = $1`, racing.ID, approved); err != nil {
+			t.Fatal(err)
+		}
+		status := make(chan int, 1)
+		go func() {
+			req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/api/v1/workflows/"+racing.ID+"/versions/1/executions", bytes.NewReader(mustJSON(input)))
+			req.Header.Set("Content-Type", "application/json")
+			req.AddCookie(&http.Cookie{Name: "brightflow_session", Value: sessions[editor]})
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				status <- 0
+				return
+			}
+			res.Body.Close()
+			status <- res.StatusCode
+		}()
+		select {
+		case code := <-status:
+			t.Fatalf("the run did not wait for the publish: %d", code)
+		case <-time.After(time.Second):
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if code := <-status; code != 403 {
+			t.Fatalf("the old version ran: %d", code)
+		}
+		call("admin", "DELETE", "/api/v1/workflows/"+racing.ID, nil, 204, nil)
 		// The editor's draft survives a refused publish and an administrator publishes it.
 		var draft workflow.Draft
 		call(editor, "PUT", path+"/draft", map[string]any{"revision": 0, "baseVersion": 3, "definition": scheduled(plain)}, 200, &draft)
@@ -547,6 +588,57 @@ func TestApprovals(t *testing.T) {
 		if x := finish(id); x.Status != "succeeded" || !strings.Contains(x.statuses(), "ask=succeededapproved") {
 			t.Fatal(x.statuses())
 		}
+	})
+
+	// Errors spread over a long wait do not add up; each successful check clears them.
+	t.Run("errors between checks", func(t *testing.T) {
+		service := approvals.New(p, worker)
+		service.Recheck = time.Second
+		integrations.ConfigureApprovals(service)
+		id := run(leadFlow)
+		item := waitOpen("lead", id)
+		// As if the step had failed four times in a row before its next check.
+		if _, err := p.Exec(ctx, `UPDATE workflow_action_attempts SET attempts = attempts + $2 WHERE execution_id = $1`, id, workflow.MaxActionAttempts-1); err != nil {
+			t.Fatal(err)
+		}
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			var counted int
+			if err := p.QueryRow(ctx, `SELECT attempts - waits FROM workflow_action_attempts WHERE execution_id = $1`, id).Scan(&counted); err != nil {
+				t.Fatal(err)
+			}
+			if counted <= 1 {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%d errors still count after a successful check", counted)
+			}
+		}
+		expect("lead", item.ID, "approved", "", 204, "")
+		finish(id)
+		// The next tests look for a parked job.
+		integrations.ConfigureApprovals(approvals.New(p, worker))
+	})
+
+	t.Run("requester deleted their account", func(t *testing.T) {
+		id := run(leadFlow)
+		item := waitOpen("lead", id)
+		parked(id)
+		var email string
+		if err := p.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, ids["admin"]).Scan(&email); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Exec(ctx, `UPDATE users SET deleted_at = now(), email = 'deleted-x@deleted.invalid' WHERE id = $1`, ids["admin"]); err != nil {
+			t.Fatal(err)
+		}
+		shown := waitOpen("lead", id).RequestedBy
+		if _, err := p.Exec(ctx, `UPDATE users SET deleted_at = NULL, email = $2 WHERE id = $1`, ids["admin"], email); err != nil {
+			t.Fatal(err)
+		}
+		if shown != "" {
+			t.Fatalf("requester shown as %q", shown)
+		}
+		expect("lead", item.ID, "approved", "", 204, "")
+		finish(id)
 	})
 
 	t.Run("deletion and migration rollback", func(t *testing.T) {

@@ -42,6 +42,10 @@ UPDATE workflows SET name = $3 WHERE workspace_id = $1 AND id = $2 RETURNING *;
 -- name: GetWorkflow :one
 SELECT * FROM workflows WHERE workspace_id = $1 AND id = $2;
 
+-- name: LockLatestVersion :one
+-- Keeps a new version from being published until the caller has committed.
+SELECT latest_version FROM workflows WHERE workspace_id = $1 AND id = $2 FOR SHARE;
+
 -- name: AdvanceWorkflowVersion :one
 UPDATE workflows SET latest_version = latest_version + 1
 WHERE workspace_id = $1 AND id = $2 AND latest_version = sqlc.arg(base_version)
@@ -130,8 +134,10 @@ UPDATE workflow_action_attempts SET attempts = attempts + 1, updated_at = now()
 WHERE execution_id = $1 AND position = $2 RETURNING attempts, waits;
 
 -- name: RecordActionWait :exec
--- The visit found the external job still running.
-UPDATE workflow_action_attempts SET waits = waits + 1, state = 'pending', last_error = $3, updated_at = now()
+-- The visit found the external job still running. It proves that checking works
+-- again, so earlier errors no longer count towards the limit: a step may wait
+-- for weeks. waits is the number of attempts up to the last such visit.
+UPDATE workflow_action_attempts SET waits = attempts, state = 'pending', last_error = $3, updated_at = now()
 WHERE execution_id = $1 AND position = $2;
 
 -- name: RecordActionOutcome :exec

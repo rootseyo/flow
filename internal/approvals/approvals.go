@@ -201,7 +201,8 @@ func (s *Service) Decide(ctx context.Context, actor auth.Identity, id, decision,
 	})
 }
 
-// Open is a request waiting for a decision.
+// Open is a request waiting for a decision. RequestedBy is empty when an event
+// started the run or the account was deleted.
 type Open struct {
 	ID           string           `json:"id"`
 	ExecutionID  string           `json:"executionId"`

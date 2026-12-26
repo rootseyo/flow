@@ -45,7 +45,7 @@ WHERE id = $1 AND state = 'open';
 -- the caller can decide comes first.
 SELECT a.id, a.execution_id, a.node_id, x.workflow_id, w.name AS workflow_name, a.title, a.message, a.created_at, a.expires_at,
     x.trigger_kind, coalesce(e.connector, '')::text AS trigger_connector, coalesce(e.resource_key, '')::text AS trigger_resource,
-    CASE WHEN x.trigger_kind = 'manual' THEN coalesce(nullif(r.name, ''), r.email) ELSE '' END::text AS requested_by,
+    CASE WHEN x.trigger_kind = 'manual' AND r.deleted_at IS NULL THEN coalesce(nullif(r.name, ''), r.email) ELSE '' END::text AS requested_by,
     ((sqlc.arg(user_id)::uuid = ANY(a.approver_ids) OR (cardinality(a.approver_ids) = 0 AND sqlc.arg(administrator)::bool))
      AND (a.allow_requester OR x.trigger_kind <> 'manual' OR x.requested_by <> sqlc.arg(user_id)::uuid))::bool AS can_decide
 FROM workflow_approvals a

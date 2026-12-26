@@ -75,7 +75,7 @@ type pendingAction struct {
 	position    int
 	node        compiledNode
 	call        ActionCall
-	// tries is the number of invocations without the ones that only waited.
+	// tries counts the invocations since the last one that found the job waiting.
 	tries int
 }
 

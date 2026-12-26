@@ -68,6 +68,15 @@ test("rejecting needs a reason and approving a confirmation", async () => {
   await screen.findByText("Nothing is waiting for your decision.");
 });
 
+test("a requester who deleted their account is named as such", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+    open: [{ ...base, requestedBy: undefined, id: "a", title: "Deploy billing", canDecide: true }], recent: [],
+  })));
+  render(<Approvals lang="en" back={() => undefined} />);
+  await screen.findByRole("heading", { name: "Deploy billing" });
+  expect(screen.getByText(/Deleted account/)).toBeTruthy();
+});
+
 test("a request someone else decided first is explained", async () => {
   server(() => Response.json({ error: "approval_closed" }, { status: 409 }));
   render(<Approvals lang="ko" back={() => undefined} />);

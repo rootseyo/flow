@@ -866,6 +866,23 @@ func (q *Queries) ListWorkspaceExecutions(ctx context.Context, arg ListWorkspace
 	return items, nil
 }
 
+const lockLatestVersion = `-- name: LockLatestVersion :one
+SELECT latest_version FROM workflows WHERE workspace_id = $1 AND id = $2 FOR SHARE
+`
+
+type LockLatestVersionParams struct {
+	WorkspaceID string
+	ID          string
+}
+
+// Keeps a new version from being published until the caller has committed.
+func (q *Queries) LockLatestVersion(ctx context.Context, arg LockLatestVersionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, lockLatestVersion, arg.WorkspaceID, arg.ID)
+	var latest_version int32
+	err := row.Scan(&latest_version)
+	return latest_version, err
+}
+
 const lockWorkflow = `-- name: LockWorkflow :one
 
 SELECT name FROM workflows WHERE workspace_id = $1 AND id = $2 FOR UPDATE
@@ -977,7 +994,7 @@ func (q *Queries) RecordActionOutcome(ctx context.Context, arg RecordActionOutco
 }
 
 const recordActionWait = `-- name: RecordActionWait :exec
-UPDATE workflow_action_attempts SET waits = waits + 1, state = 'pending', last_error = $3, updated_at = now()
+UPDATE workflow_action_attempts SET waits = attempts, state = 'pending', last_error = $3, updated_at = now()
 WHERE execution_id = $1 AND position = $2
 `
 
@@ -987,7 +1004,9 @@ type RecordActionWaitParams struct {
 	LastError   string
 }
 
-// The visit found the external job still running.
+// The visit found the external job still running. It proves that checking works
+// again, so earlier errors no longer count towards the limit: a step may wait
+// for weeks. waits is the number of attempts up to the last such visit.
 func (q *Queries) RecordActionWait(ctx context.Context, arg RecordActionWaitParams) error {
 	_, err := q.db.Exec(ctx, recordActionWait, arg.ExecutionID, arg.Position, arg.LastError)
 	return err

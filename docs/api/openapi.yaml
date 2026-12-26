@@ -1857,7 +1857,7 @@ components:
             kind: {type: string, enum: [manual, event]}
             connector: {type: string}
             resource: {type: string}
-        requestedBy: {type: string, description: Who started the run by hand}
+        requestedBy: {type: string, description: Who started the run by hand; absent once that account was deleted}
         createdAt: {type: string, format: date-time}
         expiresAt: {type: string, format: date-time}
         canDecide: {type: boolean}

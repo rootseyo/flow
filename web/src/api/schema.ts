@@ -1585,7 +1585,7 @@ export interface components {
                 connector?: string;
                 resource?: string;
             };
-            /** @description Who started the run by hand */
+            /** @description Who started the run by hand; absent once that account was deleted */
             requestedBy?: string;
             /** Format: date-time */
             createdAt: string;

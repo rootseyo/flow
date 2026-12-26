@@ -76,7 +76,7 @@ export function Approvals({ lang, back }: { lang: string; back: () => void }) {
   const when = (value: string) => new Date(value).toLocaleString(lang);
   const source = (item: Open) =>
     item.trigger.kind === "manual"
-      ? t("approval_started_by", { name: item.requestedBy })
+      ? t("approval_started_by", { name: item.requestedBy || t("deleted_account") })
       : t("approval_started_event", {
           source:
             [item.trigger.connector, item.trigger.resource]

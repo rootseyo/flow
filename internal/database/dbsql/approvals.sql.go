@@ -284,7 +284,7 @@ func (q *Queries) ListDecidedApprovals(ctx context.Context, workspaceID string) 
 const listOpenApprovals = `-- name: ListOpenApprovals :many
 SELECT a.id, a.execution_id, a.node_id, x.workflow_id, w.name AS workflow_name, a.title, a.message, a.created_at, a.expires_at,
     x.trigger_kind, coalesce(e.connector, '')::text AS trigger_connector, coalesce(e.resource_key, '')::text AS trigger_resource,
-    CASE WHEN x.trigger_kind = 'manual' THEN coalesce(nullif(r.name, ''), r.email) ELSE '' END::text AS requested_by,
+    CASE WHEN x.trigger_kind = 'manual' AND r.deleted_at IS NULL THEN coalesce(nullif(r.name, ''), r.email) ELSE '' END::text AS requested_by,
     (($2::uuid = ANY(a.approver_ids) OR (cardinality(a.approver_ids) = 0 AND $3::bool))
      AND (a.allow_requester OR x.trigger_kind <> 'manual' OR x.requested_by <> $2::uuid))::bool AS can_decide
 FROM workflow_approvals a

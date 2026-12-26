@@ -377,13 +377,14 @@ func checkProtected(ctx context.Context, q *dbsql.Queries, actor auth.Identity, 
 }
 
 // CheckVersionUse refuses to run or activate an older version when the latest
-// one contains a protected step: the older one may lack it.
+// one contains a protected step: the older one may lack it. It locks the
+// workflow, so that a version published at the same moment counts as well.
 func CheckVersionUse(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32) error {
-	w, err := q.GetWorkflow(ctx, dbsql.GetWorkflowParams{WorkspaceID: actor.WorkspaceID, ID: id})
-	if err != nil || w.LatestVersion == version {
+	latest, err := q.LockLatestVersion(ctx, dbsql.LockLatestVersionParams{WorkspaceID: actor.WorkspaceID, ID: id})
+	if err != nil || latest == version {
 		return err
 	}
-	return checkProtected(ctx, q, actor, id, w.LatestVersion)
+	return checkProtected(ctx, q, actor, id, latest)
 }
 
 func publish(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32, document, layout json.RawMessage) (dbsql.WorkflowVersion, error) {
