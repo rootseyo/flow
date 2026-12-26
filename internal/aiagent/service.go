@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"regexp"
 	"strings"
 	"time"
@@ -145,7 +146,8 @@ func (in *Input) normalize(create bool) error {
 	in.Model = model
 	switch {
 	case !namePattern.MatchString(in.Name), !ok, !ai.ValidProvider(in.Provider),
-		len(in.SystemPrompt) > ai.MaxSystem, !utf8.ValidString(in.SystemPrompt):
+		utf8.RuneCountInString(in.SystemPrompt) > ai.MaxSystem, !utf8.ValidString(in.SystemPrompt),
+		strings.ContainsRune(in.SystemPrompt, 0):
 		return ErrInvalid
 	case create && in.APIKey == "", in.APIKey != "" && !ai.ValidKey(in.APIKey):
 		return ErrInvalid
@@ -333,7 +335,12 @@ type Result struct {
 	DurationMs int64  `json:"durationMs"`
 }
 
+// clean removes NUL characters, which neither PostgreSQL text nor workflow
+// values can hold.
+func clean(text string) string { return strings.ReplaceAll(text, "\x00", "") }
+
 func clip(text string) string {
+	text = clean(text)
 	if len(text) <= maxStored {
 		return text
 	}
@@ -368,6 +375,7 @@ func (s *Service) Run(ctx context.Context, workspace, id string, p Prompt) (Resu
 	response, callErr := s.client.Complete(callCtx, r.row.Provider, r.key, ai.Request{Model: model, System: system, Prompt: p.Prompt, MaxTokens: p.MaxTokens})
 	cancel()
 	elapsed := time.Since(started)
+	response.Text, response.Model, response.StopReason = clean(response.Text), clean(response.Model), clean(response.StopReason)
 	status, code := "succeeded", pgtype.Text{}
 	if callErr != nil {
 		status = "failed"
@@ -389,7 +397,9 @@ func (s *Service) Run(ctx context.Context, workspace, id string, p Prompt) (Resu
 	defer cancelRecord()
 	row, err := q.InsertAIAgentCall(recordCtx, params)
 	if err != nil {
-		return Result{}, err
+		// Failing here would make the workflow send, and the customer pay for,
+		// the same prompt again. The answer is worth more than its record.
+		slog.Error("AI agent call not recorded", "agent", id, "source", p.Source, "error", err)
 	}
 	if p.Source == "test" {
 		_ = q.RecordAIAgentTest(recordCtx, dbsql.RecordAIAgentTestParams{

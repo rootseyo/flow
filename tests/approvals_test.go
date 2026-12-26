@@ -447,6 +447,26 @@ func TestApprovals(t *testing.T) {
 			call(who, "PUT", path+"/activation", map[string]any{"version": 3}, 200, nil)
 		}
 		call("admin", "POST", path+"/versions/2/executions", input, 202, nil)
+		// A webhook that still runs an older version keeps its URL: a new one would
+		// let its holder start the flow without the approval.
+		hooked := func(definition json.RawMessage) json.RawMessage {
+			return json.RawMessage(strings.Replace(string(definition), `"core.trigger"`, `"core.webhook"`, 1))
+		}
+		var hook workflow.Workflow
+		call(editor, "POST", "/api/v1/workflows", map[string]any{"name": "Hooked", "definition": hooked(plain)}, 201, &hook)
+		hookPath := "/api/v1/workflows/" + hook.ID
+		call(editor, "PUT", hookPath+"/activation", map[string]any{"version": 1}, 200, nil)
+		call(editor, "POST", hookPath+"/activation/webhook-token", nil, 200, nil)
+		publish(editor, hook.ID, 1, hooked(approved), 201)
+		for _, who := range []string{editor, "lead"} {
+			if body := call(who, "POST", hookPath+"/activation/webhook-token", nil, 403, nil); !strings.Contains(body, "administrator_required_for_approval") {
+				t.Fatal(body)
+			}
+		}
+		call("admin", "POST", hookPath+"/activation/webhook-token", nil, 200, nil)
+		call(editor, "PUT", hookPath+"/activation", map[string]any{"version": 2}, 200, nil)
+		call(editor, "POST", hookPath+"/activation/webhook-token", nil, 200, nil)
+		call("admin", "DELETE", hookPath, nil, 204, nil)
 		// The editor's draft survives a refused publish and an administrator publishes it.
 		var draft workflow.Draft
 		call(editor, "PUT", path+"/draft", map[string]any{"revision": 0, "baseVersion": 3, "definition": scheduled(plain)}, 200, &draft)

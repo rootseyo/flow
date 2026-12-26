@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/BrightNetworks-kr/B-Flow/connectors/ai"
 	"github.com/BrightNetworks-kr/B-Flow/internal/aiagent"
@@ -14,6 +15,13 @@ import (
 func WithAIAgents(service *aiagent.Service) Option {
 	return func(a *api) { a.ai = service }
 }
+
+// Request bodies: the longest system prompt and test prompt with every
+// character escaped, and room for the other fields.
+const (
+	aiAgentBody  = 6*ai.MaxSystem + 8192
+	aiPromptBody = 6*ai.MaxPrompt + 8192
+)
 
 type aiProvider struct {
 	ID        string   `json:"id"`
@@ -92,7 +100,7 @@ func (a *api) registerAI(r chi.Router) {
 		})
 		r.Post("/api/v1/ai-agents", func(w http.ResponseWriter, r *http.Request) {
 			var in aiagent.Input
-			if !enabled(w) || !readBody(w, r, &in) {
+			if !enabled(w) || !readJSON(w, r, &in, aiAgentBody) {
 				return
 			}
 			who := actor(r)
@@ -125,7 +133,7 @@ func (a *api) registerAI(r chi.Router) {
 			r.Use(validUUID("id", "ai_agent_not_found"))
 			r.Put("/", func(w http.ResponseWriter, r *http.Request) {
 				var in aiagent.Input
-				if !enabled(w) || !readBody(w, r, &in) {
+				if !enabled(w) || !readJSON(w, r, &in, aiAgentBody) {
 					return
 				}
 				who := actor(r)
@@ -148,9 +156,12 @@ func (a *api) registerAI(r chi.Router) {
 					Prompt    string `json:"prompt"`
 					MaxTokens int    `json:"maxTokens"`
 				}
-				if !enabled(w) || !readBody(w, r, &in) {
+				if !enabled(w) || !readJSON(w, r, &in, aiPromptBody) {
 					return
 				}
+				// The answer may take longer than the server's write timeout, and
+				// losing it would lose a billed request.
+				_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(ai.DefaultTimeout + 10*time.Second))
 				if in.Prompt == "" {
 					in.Prompt = "Reply with the single word OK."
 				}

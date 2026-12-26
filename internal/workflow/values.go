@@ -52,6 +52,26 @@ func asCELValue(data []byte) (any, error) {
 	return jsonValue(value, 0, &remaining, true)
 }
 
+// storable encodes a node output, or reports false when it is too large or
+// later steps could not read it back. Such an output must never reach the
+// checkpoint: the save would fail and the step's effect would be repeated.
+func storable(value any, stored int) (json.RawMessage, bool) {
+	output, err := json.Marshal(value)
+	if err != nil || len(output) > maxOutputBytes || len(output)+stored > maxStoredBytes {
+		return nil, false
+	}
+	if _, err := asCELValue(output); err != nil {
+		return nil, false
+	}
+	return output, true
+}
+
+// ValidOutput reports whether an action may return value as its output.
+func ValidOutput(value any) bool {
+	_, ok := storable(value, 0)
+	return ok
+}
+
 func jsonValue(value any, depth int, remaining *int, normalize bool) (any, error) {
 	*remaining--
 	if depth > maxJSONDepth || *remaining < 0 {

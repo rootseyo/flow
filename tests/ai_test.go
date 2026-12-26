@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -40,6 +41,9 @@ const aiGoodKey = "sk-ant-good-key-123456"
 type mockAI struct {
 	requests atomic.Int32
 	lastBody atomic.Value
+	// sent counts requests by prompt.
+	mu   sync.Mutex
+	sent map[string]int
 }
 
 func (m *mockAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -71,6 +75,34 @@ func (m *mockAI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if body.Model == "claude-missing" {
 			w.WriteHeader(404)
 			_, _ = io.WriteString(w, `{"type":"error","error":{"type":"not_found_error"}}`)
+			return
+		}
+		prompt := body.Messages[0].Content
+		m.mu.Lock()
+		if m.sent == nil {
+			m.sent = map[string]int{}
+		}
+		m.sent[prompt]++
+		m.mu.Unlock()
+		special := ""
+		switch prompt {
+		case "nul":
+			special = "a\x00b"
+		case "nul in JSON":
+			special = `{"a":"\u0000"}`
+		case "deep":
+			special = strings.Repeat("[", 40) + strings.Repeat("]", 40)
+		case "slow":
+			// Leaves the job too little time for another step.
+			time.Sleep(6 * time.Second)
+		case "slow test":
+			time.Sleep(3 * time.Second)
+		}
+		if special != "" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"model": body.Model, "stop_reason": "end_turn", "content": []map[string]any{{"type": "text", "text": special}},
+				"usage": map[string]int{"input_tokens": 12, "output_tokens": 5},
+			})
 			return
 		}
 		answer, _ := json.Marshal(map[string]string{"echo": body.Messages[0].Content, "system": body.System})
@@ -118,8 +150,9 @@ func TestAIAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	master.PremiumOnly = true
-	srv := httptest.NewServer(server.New(store, web.Assets(), false, nil, workflow.New(p, inserter), nil,
-		server.WithAIAgents(service), server.WithAgents(master)))
+	handler := server.New(store, web.Assets(), false, nil, workflow.New(p, inserter), nil,
+		server.WithAIAgents(service), server.WithAgents(master))
+	srv := httptest.NewServer(handler)
 	defer srv.Close()
 	worker, err := queue.New(p, queue.Config{Workers: 2, Workflows: true, RetryPolicy: fastRetry{}})
 	if err != nil {
@@ -331,6 +364,110 @@ func TestAIAgents(t *testing.T) {
 		}
 		t.Log(string(out))
 	}
+
+	// Every request is billed, so an answer must never be thrown away and asked for again.
+	t.Run("one billed request per step", func(t *testing.T) {
+		ask := func(id, prompt string) string {
+			return `{"id":"` + id + `","type":"ai.prompt","config":{"aiAgentId":"` + created.ID + `","prompt":"` + prompt + `"}}`
+		}
+		run := func(name, nodes, edges string) executionView {
+			t.Helper()
+			var w, execution struct{ ID string }
+			call("POST", "/api/v1/workflows", map[string]any{"name": name, "definition": json.RawMessage(
+				`{"schemaVersion":1,"nodes":[{"id":"start","type":"core.trigger","config":{}},` + nodes + `],"edges":[{"from":"start","to":"a"}` + edges + `]}`)}, 201, &w)
+			call("POST", "/api/v1/workflows/"+w.ID+"/versions/1/executions", map[string]any{"input": map[string]any{}}, 202, &execution)
+			var result executionView
+			for deadline := time.Now().Add(40 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+				call("GET", "/api/v1/executions/"+execution.ID, nil, 200, &result)
+				if result.Status != "queued" && result.Status != "running" {
+					break
+				}
+			}
+			if result.Status != "succeeded" {
+				t.Fatalf("%s: %s %s", name, result.Status, result.ErrorCode)
+			}
+			return result
+		}
+		once := func(prompt string) {
+			t.Helper()
+			mock.mu.Lock()
+			sent := mock.sent[prompt]
+			mock.mu.Unlock()
+			var recorded int
+			if err := p.QueryRow(ctx, `SELECT count(*) FROM ai_agent_calls WHERE prompt = $1`, prompt).Scan(&recorded); err != nil {
+				t.Fatal(err)
+			}
+			if sent != 1 || recorded != 1 {
+				t.Fatalf("%q: %d requests, %d recorded", prompt, sent, recorded)
+			}
+		}
+		result := run("NUL", ask("a", "nul"), "")
+		if out := result.output("a"); !strings.Contains(out, `"text":"ab"`) {
+			t.Fatal(out)
+		}
+		once("nul")
+		for _, prompt := range []string{"deep", "nul in JSON"} {
+			result = run(prompt, ask("a", prompt), "")
+			if out := result.output("a"); strings.Contains(out, `"json"`) || !strings.Contains(out, `"text"`) {
+				t.Fatalf("%s: %s", prompt, out)
+			}
+			once(prompt)
+		}
+		result = run("Slow", ask("a", "slow")+","+ask("b", "after slow"), `,{"from":"a","to":"b"}`)
+		once("slow")
+		once("after slow")
+		var visits int
+		if err := p.QueryRow(ctx, `SELECT coalesce((j.metadata->>'snoozes')::int, 0) FROM river_job j JOIN workflow_executions e ON e.job_id = j.id WHERE e.id = $1`, result.ID).Scan(&visits); err != nil {
+			t.Fatal(err)
+		}
+		if visits != 1 {
+			t.Fatalf("the second step should start in a new job visit, got %d", visits)
+		}
+		// A call that cannot be recorded still returns its answer.
+		if _, err := p.Exec(ctx, `ALTER TABLE ai_agent_calls ADD CONSTRAINT refuse CHECK (prompt <> 'unrecorded') NOT VALID`); err != nil {
+			t.Fatal(err)
+		}
+		defer p.Exec(ctx, `ALTER TABLE ai_agent_calls DROP CONSTRAINT refuse`)
+		run("Unrecorded", ask("a", "unrecorded"), "")
+		mock.mu.Lock()
+		defer mock.mu.Unlock()
+		if mock.sent["unrecorded"] != 1 {
+			t.Fatalf("%d requests", mock.sent["unrecorded"])
+		}
+	})
+
+	t.Run("long system prompt and slow test run", func(t *testing.T) {
+		agent := func(system string) map[string]any {
+			return map[string]any{"name": "Long", "provider": "anthropic", "model": "claude-sonnet-5-5", "systemPrompt": system, "apiKey": aiGoodKey}
+		}
+		var long struct{ ID string }
+		call("POST", "/api/v1/ai-agents", agent(strings.Repeat("가", ai.MaxSystem)), 201, &long)
+		call("PUT", "/api/v1/ai-agents/"+long.ID, agent(strings.Repeat("나", ai.MaxSystem)), 204, nil)
+		call("PUT", "/api/v1/ai-agents/"+long.ID, agent(strings.Repeat("나", ai.MaxSystem+1)), 422, nil)
+		call("PUT", "/api/v1/ai-agents/"+long.ID, agent("a\x00b"), 422, nil)
+		var test struct{ OK bool }
+		call("POST", "/api/v1/ai-agents/"+long.ID+"/test", map[string]any{"prompt": strings.Repeat("다", 10_000)}, 200, &test)
+		if !test.OK {
+			t.Fatal("a long test prompt failed")
+		}
+		// The answer takes longer than the server's read and write timeouts.
+		impatient := httptest.NewUnstartedServer(handler)
+		impatient.Config.ReadTimeout, impatient.Config.WriteTimeout = time.Second, time.Second
+		impatient.Start()
+		defer impatient.Close()
+		req, _ := http.NewRequestWithContext(ctx, "POST", impatient.URL+"/api/v1/ai-agents/"+long.ID+"/test", strings.NewReader(`{"prompt":"slow test"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: "brightflow_session", Value: session})
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if err := json.NewDecoder(res.Body).Decode(&test); err != nil || !test.OK {
+			t.Fatalf("slow test run: %d %+v %v", res.StatusCode, test, err)
+		}
+		call("DELETE", "/api/v1/ai-agents/"+long.ID, nil, 204, nil)
+	})
 
 	t.Run("machine agents are premium", func(t *testing.T) {
 		var inventory struct {

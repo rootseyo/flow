@@ -200,11 +200,10 @@ func (c *checkpoint) completeAction(ctx context.Context, q *dbsql.Queries, p *pe
 		StartedAt: pgtype.Timestamptz{Time: started, Valid: true}, FinishedAt: pgtype.Timestamptz{Time: time.Now(), Valid: true},
 	}
 	if outcome.state == succeeded {
-		output, err := json.Marshal(outcome.output)
-		if err != nil || len(output) > maxOutputBytes || len(output)+c.stored > maxStoredBytes {
-			entry.Status, entry.ErrorCode = failed, errOutput.Error()
-		} else {
+		if output, ok := storable(outcome.output, c.stored); ok {
 			entry.Output, entry.Branch = output, outcome.branch
+		} else {
+			entry.Status, entry.ErrorCode = failed, errOutput.Error()
 		}
 	} else {
 		entry.ErrorCode = outcome.errorCode

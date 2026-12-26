@@ -19,6 +19,10 @@ type JobArgs struct {
 
 func (JobArgs) Kind() string { return "workflow.execute.v1" }
 
+// actionBudget is the job time an action needs: the longest call (an AI step's
+// 50 seconds) and saving its result. The job timeout is one minute.
+const actionBudget = 55 * time.Second
+
 type Worker struct {
 	river.WorkerDefaults[JobArgs]
 	Pool *pgxpool.Pool
@@ -51,8 +55,9 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
 		}
 		return row, false, run.restore(ctx, q, row)
 	}
+	first := -1
 	for {
-		var done bool
+		var done, handover bool
 		var pending *pendingAction
 		err := pgx.BeginFunc(ctx, w.Pool, func(tx pgx.Tx) error {
 			q := dbsql.New(tx)
@@ -61,8 +66,17 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
 				done = finished
 				return err
 			}
+			if first < 0 {
+				first = run.next
+			}
 			node := run.plan[run.next]
 			if node.action != nil && run.shouldRun(node) {
+				// Earlier steps used up part of this job's time. A new visit gives the
+				// action a full one instead of cutting it off and repeating it.
+				if deadline, ok := ctx.Deadline(); ok && run.next > first && time.Until(deadline) < actionBudget {
+					handover = true
+					return nil
+				}
 				// Side effects run outside the transaction; the attempt is committed first.
 				pending, err = run.prepareAction(ctx, q, row, node)
 				return err
@@ -72,6 +86,9 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[JobArgs]) error {
 		})
 		if err != nil || done {
 			return err
+		}
+		if handover {
+			return river.JobSnooze(0)
 		}
 		if pending == nil {
 			continue
@@ -269,8 +286,8 @@ func (c *checkpoint) handleFailure(node compiledNode, entry *dbsql.SaveWorkflowN
 	if len(entry.Output) > 0 {
 		value["detail"] = json.RawMessage(entry.Output)
 	}
-	output, err := json.Marshal(value)
-	if err != nil || len(output) > maxOutputBytes || len(output)+c.stored > maxStoredBytes {
+	output, ok := storable(value, c.stored)
+	if !ok {
 		output, _ = json.Marshal(map[string]any{"error": entry.ErrorCode})
 	}
 	entry.Branch, entry.Output = errorBranch, output

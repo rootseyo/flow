@@ -1640,6 +1640,7 @@ paths:
       security: [{session: []}]
       responses:
         '200': {$ref: '#/components/responses/Activation'}
+        '403': {description: administrator_required_for_approval (the active version is older than the latest, which contains an approval step)}
         '404': {description: workflow_not_active (no active webhook trigger)}
   /api/hooks/{token}:
     parameters: [{name: token, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}}]

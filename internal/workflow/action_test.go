@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 )
 
 type stubAction struct {
@@ -61,5 +63,40 @@ func TestRequireBranch(t *testing.T) {
 	typ, _, err = r.build(Node{ID: "c", Type: "core.condition", Config: map[string]any{"expression": "true"}})
 	if err != nil || typ.requireBranch || !strings.Contains(strings.Join(typ.Branches, " "), "true") {
 		t.Fatalf("%+v %v", typ, err)
+	}
+}
+
+func nested(depth int) any {
+	var value any = "x"
+	for range depth {
+		value = []any{value}
+	}
+	return value
+}
+
+// An output that later steps cannot read back must not reach the checkpoint:
+// saving it would fail and the action would be performed again.
+func TestOutputsThatCannotBeReadBack(t *testing.T) {
+	for name, value := range map[string]any{
+		"too deep": nested(maxJSONDepth + 1), "NUL": map[string]any{"a": "x\x00y"}, "number": json.RawMessage("99999999999999999999999"),
+		"too many values": make([]int, maxJSONValues), "too large": strings.Repeat("a", maxOutputBytes),
+	} {
+		if ValidOutput(value) {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if !ValidOutput(nested(maxJSONDepth-1)) || !ValidOutput(nil) {
+		t.Error("a valid output was refused")
+	}
+	// The detail of a failure gains one level inside {"error", "detail"}.
+	detail, _ := json.Marshal(nested(maxJSONDepth))
+	entry := dbsql.SaveWorkflowNodeExecutionParams{NodeID: "a", Status: failed, ErrorCode: "broken", Output: detail}
+	c := checkpoint{results: map[string]nodeResult{}}
+	c.handleFailure(compiledNode{continueOnError: true}, &entry)
+	if string(entry.Output) != `{"error":"broken"}` {
+		t.Errorf("detail kept: %s", entry.Output)
+	}
+	if err := c.addResult(entry.NodeID, entry.Status, entry.Branch, entry.Output); err != nil {
+		t.Error(err)
 	}
 }

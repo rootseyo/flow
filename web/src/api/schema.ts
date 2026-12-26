@@ -5506,6 +5506,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Activation"];
+            /** @description administrator_required_for_approval (the active version is older than the latest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description workflow_not_active (no active webhook trigger) */
             404: {
                 headers: {

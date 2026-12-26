@@ -153,6 +153,17 @@ func TestValidation(t *testing.T) {
 			t.Fatalf("accepted %+v", r)
 		}
 	}
+	// Limits count characters, as the API and the editor do.
+	offline := New(&http.Client{Transport: refuse{}})
+	r := Request{Model: "gpt-4.1", Prompt: strings.Repeat("가", MaxPrompt), System: strings.Repeat("가", MaxSystem)}
+	var e *Error
+	if _, err := offline.Complete(ctx, OpenAI, "sk-openai-key", r); !errors.As(err, &e) || e.Code != "ai_provider_unreachable" {
+		t.Fatalf("Korean text at the limit: %v", err)
+	}
+	r.System += "가"
+	if _, err := offline.Complete(ctx, OpenAI, "sk-openai-key", r); !errors.As(err, &e) || e.Code != "ai_invalid_system_prompt" {
+		t.Fatalf("Korean text over the limit: %v", err)
+	}
 	if ValidKey("short") || ValidKey("has space key") || !ValidKey("sk-ant-api03-abcdef") {
 		t.Fatal("key validation")
 	}
@@ -160,3 +171,7 @@ func TestValidation(t *testing.T) {
 		t.Fatal("hint")
 	}
 }
+
+type refuse struct{}
+
+func (refuse) RoundTrip(*http.Request) (*http.Response, error) { return nil, errors.New("offline") }

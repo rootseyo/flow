@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Providers.
@@ -46,8 +47,8 @@ var Default = map[string]string{Anthropic: "claude-opus-5-5", OpenAI: "gpt-4.1",
 
 // Limits.
 const (
-	MaxPrompt        = 100_000
-	MaxSystem        = 20_000
+	MaxPrompt        = 100_000 // characters
+	MaxSystem        = 20_000  // characters
 	DefaultMaxTokens = 4096
 	MaxMaxTokens     = 16_000
 	DefaultTimeout   = 50 * time.Second
@@ -150,10 +151,10 @@ func (c *Client) Complete(ctx context.Context, provider, key string, r Request) 
 	if !ok {
 		return Response{}, failure("ai_invalid_model", 0, false)
 	}
-	if strings.TrimSpace(r.Prompt) == "" || len(r.Prompt) > MaxPrompt {
+	if strings.TrimSpace(r.Prompt) == "" || utf8.RuneCountInString(r.Prompt) > MaxPrompt {
 		return Response{}, failure("ai_invalid_prompt", 0, false)
 	}
-	if len(r.System) > MaxSystem {
+	if utf8.RuneCountInString(r.System) > MaxSystem {
 		return Response{}, failure("ai_invalid_system_prompt", 0, false)
 	}
 	if r.MaxTokens <= 0 {

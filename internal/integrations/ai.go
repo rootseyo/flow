@@ -73,6 +73,10 @@ func (aiPrompt) Perform(ctx context.Context, call workflow.ActionCall) (any, err
 	if flag(call, "parseJson", true) && !truncated && len(answer) <= maxAIOutput/2 {
 		if value, ok := parseJSON(result.Text); ok {
 			out["json"] = value
+			// An answer nested too deeply, for example, stays available as text.
+			if !workflow.ValidOutput(out) {
+				delete(out, "json")
+			}
 		}
 	}
 	return out, nil
