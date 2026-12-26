@@ -514,7 +514,9 @@ paths:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     post:
       operationId: publishWorkflowVersion
-      description: Publishes an immutable version. Requires the Administrator or Editor role.
+      description: >-
+        Publishes an immutable version. Requires the Administrator or Editor role. When the latest version contains
+        an approval step, only an Administrator may publish the next one.
       security: [{session: []}]
       requestBody:
         required: true
@@ -537,6 +539,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/WorkflowVersion'}
+        '403': {description: administrator_required_for_step or administrator_required_for_approval}
         '409': {description: baseVersion is no longer the latest version, or the draft revision changed}
         '422': {$ref: '#/components/responses/InvalidWorkflow'}
   /api/v1/workflows/{id}/versions/{version}:
@@ -574,7 +577,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Execution'}
-        '403': {description: execution_limit_reached (the workspace used its monthly executions)}
+        '403': {description: 'execution_limit_reached (the workspace used its monthly executions), or administrator_required_for_approval (an older version while the latest contains an approval step)'}
         '404': {description: Version not found}
         '422': {description: Input is not a supported JSON object}
   /api/v1/auth/options:
@@ -1619,7 +1622,7 @@ paths:
                 confirmHistorical: {type: boolean}
       responses:
         '200': {$ref: '#/components/responses/Activation'}
-        '403': {description: active_workflow_limit_reached (the workspace has the maximum number of active workflows)}
+        '403': {description: 'active_workflow_limit_reached (the workspace has the maximum number of active workflows), or administrator_required_for_approval (an older version while the latest contains an approval step)'}
         '409': {description: confirmation_required}
         '422': {$ref: '#/components/responses/InvalidWorkflow'}
     delete:

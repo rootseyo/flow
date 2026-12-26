@@ -391,6 +391,78 @@ func TestApprovals(t *testing.T) {
 		finish(id)
 	})
 
+	t.Run("only administrators change a flow with an approval", func(t *testing.T) {
+		plain := json.RawMessage(`{"schemaVersion": 1, "nodes": [{"id": "start", "type": "core.trigger", "config": {}},
+		  {"id": "deploy", "type": "core.transform", "config": {"expression": "'deployed'"}}], "edges": [{"from": "start", "to": "deploy"}]}`)
+		scheduled := func(definition json.RawMessage) json.RawMessage {
+			return json.RawMessage(strings.Replace(string(definition), `"core.trigger", "config": {}`, `"core.schedule", "config": {"cron": "0 9 * * *"}`, 1))
+		}
+		approved := flow(byLead, onError)
+		setRole := func(who, role string) {
+			t.Helper()
+			if _, err := p.Exec(ctx, `UPDATE workspace_members SET role = $1 WHERE user_id = $2 AND workspace_id = $3`, role, ids[who], workspace); err != nil {
+				t.Fatal(err)
+			}
+		}
+		setRole("viewer", "Editor")
+		setRole("lead", "Operator")
+		defer func() { setRole("viewer", "Viewer"); setRole("lead", "Viewer") }()
+		publish := func(who, id string, base int, definition json.RawMessage, want int) {
+			t.Helper()
+			body := call(who, "POST", "/api/v1/workflows/"+id+"/versions", map[string]any{"baseVersion": base, "definition": definition}, want, nil)
+			if want == 403 && !strings.Contains(body, "administrator_required_for_approval") {
+				t.Fatal(body)
+			}
+		}
+		const editor = "viewer"
+		var w workflow.Workflow
+		call(editor, "POST", "/api/v1/workflows", map[string]any{"name": "Protected", "definition": scheduled(plain)}, 201, &w)
+		path := "/api/v1/workflows/" + w.ID
+		publish(editor, w.ID, 1, scheduled(plain), 201)
+		// An editor may add the approval, but not remove, weaken or go around it.
+		publish(editor, w.ID, 2, scheduled(approved), 201)
+		weaker := strings.Replace(string(approved), `"timeoutHours": 24`, `"timeoutHours": 24, "allowRequester": true`, 1)
+		around := strings.Replace(string(approved), `{"from": "start", "to": "ask"}`, `{"from": "start", "to": "ask"}, {"from": "start", "to": "yes"}`, 1)
+		if weaker == string(approved) || around == string(approved) {
+			t.Fatal("the fixture did not change")
+		}
+		for _, definition := range []json.RawMessage{plain, json.RawMessage(weaker), json.RawMessage(around)} {
+			publish(editor, w.ID, 3, scheduled(definition), 403)
+		}
+		call(editor, "GET", path, nil, 200, &w)
+		if w.LatestVersion != 3 {
+			t.Fatalf("a refused publish left version %d", w.LatestVersion)
+		}
+		// Older versions lack the approval; the latest one stays usable.
+		for _, who := range []string{editor, "lead"} {
+			for _, body := range []string{
+				call(who, "POST", path+"/versions/2/executions", input, 403, nil),
+				call(who, "PUT", path+"/activation", map[string]any{"version": 2}, 403, nil),
+			} {
+				if !strings.Contains(body, "administrator_required_for_approval") {
+					t.Fatal(body)
+				}
+			}
+			call(who, "POST", path+"/versions/3/executions", input, 202, nil)
+			call(who, "PUT", path+"/activation", map[string]any{"version": 3}, 200, nil)
+		}
+		call("admin", "POST", path+"/versions/2/executions", input, 202, nil)
+		// The editor's draft survives a refused publish and an administrator publishes it.
+		var draft workflow.Draft
+		call(editor, "PUT", path+"/draft", map[string]any{"revision": 0, "baseVersion": 3, "definition": scheduled(plain)}, 200, &draft)
+		input := map[string]any{"baseVersion": 3, "definition": scheduled(plain), "draftRevision": draft.Revision}
+		call(editor, "POST", path+"/versions", input, 403, nil)
+		call("admin", "GET", path+"/draft", nil, 200, &draft)
+		if draft.Revision == 0 {
+			t.Fatal("the refused publish removed the draft")
+		}
+		call("admin", "POST", path+"/versions", input, 201, nil)
+		// Without an approval in the latest version, editors may publish again.
+		publish(editor, w.ID, 4, scheduled(plain), 201)
+		// Its open requests must not show up in the tests below.
+		call("admin", "DELETE", path, nil, 204, nil)
+	})
+
 	if *browser {
 		t.Run("browser", func(t *testing.T) {
 			browserCtx, cancelBrowser := context.WithTimeout(ctx, 90*time.Second)

@@ -435,7 +435,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Publishes an immutable version. Requires the Administrator or Editor role. */
+        /** @description Publishes an immutable version. Requires the Administrator or Editor role. When the latest version contains an approval step, only an Administrator may publish the next one. */
         post: operations["publishWorkflowVersion"];
         delete?: never;
         options?: never;
@@ -3296,6 +3296,13 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowVersion"];
                 };
             };
+            /** @description administrator_required_for_step or administrator_required_for_approval */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description baseVersion is no longer the latest version */
             409: {
                 headers: {
@@ -3359,7 +3366,7 @@ export interface operations {
                     "application/json": components["schemas"]["Execution"];
                 };
             };
-            /** @description execution_limit_reached (the workspace used its monthly executions) */
+            /** @description execution_limit_reached (the workspace used its monthly executions), or administrator_required_for_approval (an older version while the latest contains an approval step) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5450,7 +5457,7 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["Activation"];
-            /** @description active_workflow_limit_reached (the workspace has the maximum number of active workflows) */
+            /** @description active_workflow_limit_reached (the workspace has the maximum number of active workflows), or administrator_required_for_approval (an older version while the latest contains an approval step) */
             403: {
                 headers: {
                     [name: string]: unknown;

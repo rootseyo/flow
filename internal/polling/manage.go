@@ -158,6 +158,9 @@ func (m *Manager) Activate(ctx context.Context, actor auth.Identity, workflowID 
 		if err := workflow.Validate(row.Definition); err != nil {
 			return err
 		}
+		if err := workflow.CheckVersionUse(ctx, q, actor, workflowID, version); err != nil {
+			return err
+		}
 		if err := m.Limits.CheckActivation(ctx, q, actor.WorkspaceID, workflowID); err != nil {
 			return err
 		}

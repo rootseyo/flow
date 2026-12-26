@@ -52,6 +52,10 @@ type Extension struct {
 	// AdministratorOnly reports whether a node configuration may only be
 	// published by a workspace administrator. It may be nil.
 	AdministratorOnly func(config map[string]any) bool
+	// Protected marks a control such as an approval. While the latest version
+	// of a workflow contains one, only administrators may publish the next
+	// version, or run or activate an older one.
+	Protected bool
 }
 
 var (
@@ -94,6 +98,7 @@ type nodeType struct {
 	sample json.RawMessage
 	// requireBranch: every outgoing edge must name a branch.
 	requireBranch bool
+	protected     bool
 }
 
 type registry struct {
@@ -168,6 +173,7 @@ func newRegistry(extra []Extension) registry {
 			admin:         e.AdministratorOnly,
 			sample:        e.Sample,
 			requireBranch: e.RequireBranch,
+			protected:     e.Protected,
 			build: func(config map[string]any) (evaluateNode, error) {
 				if validate != nil {
 					if err := validate(config); err != nil {
@@ -224,13 +230,23 @@ func (r registry) build(node Node) (nodeType, evaluateNode, error) {
 // requiresAdministrator reports whether a valid definition contains a node
 // that only workspace administrators may publish.
 func (r registry) requiresAdministrator(document json.RawMessage) bool {
+	return r.contains(document, func(typ nodeType, node Node) bool { return typ.admin != nil && typ.admin(node.Config) })
+}
+
+// protects reports whether a valid definition contains a protected node.
+func (r registry) protects(document json.RawMessage) bool {
+	return r.contains(document, func(typ nodeType, _ Node) bool { return typ.protected })
+}
+
+// contains errs on the safe side: an unreadable definition matches.
+func (r registry) contains(document json.RawMessage, match func(nodeType, Node) bool) bool {
 	var graph definition
 	if json.Unmarshal(document, &graph) != nil {
 		return true
 	}
 	for _, node := range graph.Nodes {
 		for _, typ := range r.nodes {
-			if typ.Type == node.Type && typ.admin != nil && typ.admin(node.Config) {
+			if typ.Type == node.Type && match(typ, node) {
 				return true
 			}
 		}

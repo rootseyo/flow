@@ -285,6 +285,8 @@ func replyWorkflow(w http.ResponseWriter, r *http.Request, code int, value any, 
 		problem(w, 409, "stale_workflow_draft")
 	case errors.Is(err, workflow.ErrAdministratorRequired):
 		problem(w, 403, "administrator_required_for_step")
+	case errors.Is(err, workflow.ErrProtected):
+		problem(w, 403, "administrator_required_for_approval")
 	case errors.As(err, &validation):
 		respond(w, 422, map[string]string{"error": "invalid_workflow", "detail": validation.Error()})
 	default:

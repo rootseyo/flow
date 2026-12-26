@@ -26,7 +26,7 @@ BrightFlow is a hosted SaaS at app.brightnetworks.kr (ADR 0014, 0015). The backl
 
 IT and operations teams of companies with 50–500 people that use Jira, served by the hosted service plus in-house agents. The first flow is Jira request → approval → task on an in-house server → record.
 
-1. Approval step in workflows. Done (ADR 0029); delivery through a real mail provider is not verified. Restricting who may publish flows with named agent tasks is open.
+1. Approval step in workflows. Done (ADR 0029); delivery through a real mail provider is not verified. Only Administrators change a flow that has the step; restricting who may publish other flows with named agent tasks is open.
 2. Live verification of that flow: a Jira Cloud test tenant (P1.4) and an agent installed on real Linux and Windows hosts.
 3. Approval and execution report for auditors.
 

@@ -35,7 +35,7 @@ var ApprovalSchema = json.RawMessage(fmt.Sprintf(`{"type":"object","additionalPr
 func registerApproval() {
 	workflow.Register(workflow.Extension{
 		Type: Approval, Schema: ApprovalSchema, Action: approvalStep{}, Templates: []string{"title", "message"},
-		Branches: []string{approvals.Approved, approvals.Rejected}, RequireBranch: true,
+		Branches: []string{approvals.Approved, approvals.Rejected}, RequireBranch: true, Protected: true,
 		Validate: func(config map[string]any) error {
 			members, _ := config["members"].([]any)
 			if config["approvers"] == "members" && len(members) == 0 {

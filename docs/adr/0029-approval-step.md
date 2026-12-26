@@ -36,11 +36,14 @@ What the code allowed and prevented before this decision:
 
 **Finding requests.** An Approvals page that works at phone width shows the workflow, title, message, who or what started the run and the deadline. When the installation can send email, one job per approver emails a link to that page. The email has the title and the deadline but not the message. The email has no approve button, because mail scanners open links.
 
+**Changing a protected flow.** While the latest version contains an approval step, only Administrators may publish the next version, or run or activate an older one; others get `administrator_required_for_approval`. The rule covers every change, not only the approval step itself, because reordering steps, adding a path around the approval or rewording the request also changes what is approved. Editors save a draft and an Administrator publishes it. Editors may still create such a flow, add an approval to one without it, and run or activate its latest version. The node type sets `Protected`; the workflow core does not know about approvals.
+
 **State.** The execution stays `running`. The API adds `waitingFor: "approval"`, the UI shows "Waiting for approval", and the stalled check ignores executions with an open approval. Approvals are deleted with their execution or workspace.
 
 ## Limits
 
-- **An Editor can publish a version without the approval step.** Flows with a fixed shell command are safe from this, because only Administrators may publish them. Flows whose agent steps run named tasks, or that only write to Jira, are not. Until a workspace can restrict publishing those to Administrators, do not sell the step as a control against editors.
+- **An Editor can build a separate workflow without an approval.** The rule above protects a flow that has the step; it does not stop an Editor from creating another flow that runs the same named agent task or Jira write, or from deleting the flow. Fixed shell commands are safe from this, because only Administrators may publish them. Until a workspace can restrict named agent tasks to Administrators, do not sell the step as a complete control against editors.
+- **Publishing does not move an active trigger.** If an older version without the approval is already active, it keeps running until someone activates the new version.
 - **The master enforces the approval, not the agent.** The agent still runs only commands or tasks its host allows, but a compromised master could skip the approval. Do not describe the step as cryptographically enforced.
 - **The Jira reporter is not checked against the approver.** Jira may hide email addresses, so the page shows the reporter only if the message includes it.
 - Steps run one at a time, so an approval on one branch also holds steps on parallel branches that come later in the order.
@@ -65,5 +68,7 @@ Integration tests must show:
 6. A decision made while the job is running is still picked up.
 7. More than five waiting visits followed by a temporary error do not fail the step, for approvals and for agent steps.
 8. Migration 00030 rolls back and re-applies.
+
+9. An Editor cannot publish over a version with an approval, nor an Editor or Operator run or activate an older one; an Administrator can, and a refused publish keeps the draft.
 
 A browser test in Chrome covers building the flow and deciding at phone width.
