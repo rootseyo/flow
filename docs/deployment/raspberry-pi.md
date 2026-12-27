@@ -64,7 +64,7 @@ Migrations run on start. Roll back by restoring `app.old` and rebuilding; a sche
 
 ## Backups
 
-`scripts/backup-db.sh` (ADR 0017) runs from `~/services/brightflow`, dumps the database through the `postgres` service into `backups/` (0600, custom format), checks the dump with `pg_restore --list` and deletes dumps older than 14 days (`BRIGHTFLOW_BACKUP_KEEP_DAYS`). Daily at 03:30 with the user's crontab (`crontab -e`):
+`scripts/backup-db.sh` (ADR 0017) runs from `~/services/brightflow`, dumps the database through the `postgres` service into `backups/` (0600, custom format), checks the dump with `pg_restore --list` and deletes dumps older than 14 days (`BRIGHTFLOW_BACKUP_KEEP_DAYS`). It runs daily at 03:30 from the user's crontab (installed 2026-12-27); check `backups/backup.log` for the last run:
 
 ```
 30 3 * * * cd $HOME/services/brightflow && sh app/scripts/backup-db.sh >> backups/backup.log 2>&1
