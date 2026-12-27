@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, Copy, Download, KeyRound, Play, RefreshCw, SquareTerminal, Square, ListChecks, Tags } from "lucide-react";
+import { ArrowLeft, Bot, Copy, Download, KeyRound, Play, RefreshCw, Server, Sparkles, SquareTerminal, Square, ListChecks, Tags } from "lucide-react";
 import { ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
 import i18n from "./locale";
 import { approve, createPasskey, passkeysSupported, runPayload } from "./passkey";
 import { useConfirm } from "./ConfirmDialog";
+import { AIAgents } from "./AIAgents";
 
 type Inventory = components["schemas"]["AgentInventory"];
 type AgentStatus = components["schemas"]["AgentStatus"];
@@ -98,10 +99,12 @@ export function Agents({
   lang,
   identity,
   back,
+  initialTab = "ai",
 }: {
   lang: string;
   identity: Identity;
   back: () => void;
+  initialTab?: "ai" | "machines";
 }) {
   const t = i18n.getFixedT(lang);
   const [inventory, setInventory] = useState<Inventory>();
@@ -125,8 +128,11 @@ export function Agents({
   const [copied, setCopied] = useState("");
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  const [tab, setTab] = useState<"ai" | "machines">(initialTab);
   const [confirm, confirmDialog] = useConfirm();
   const admin = identity.role === "Administrator";
+  // Hosted plans can reserve machine agents for premium workspaces.
+  const locked = Boolean(inventory?.premium?.required && !inventory.premium.active);
   const origin = window.location.origin;
   const secure = window.location.protocol === "https:";
   const manualFile = `brightflow-agent-${platform}-${manualArch}${platform === "windows" ? ".exe" : ""}`;
@@ -507,10 +513,34 @@ export function Agents({
       <button className="secondary" onClick={back}><ArrowLeft size={15} /> {t("overview")}</button>
       <h1>{t("agents")}</h1>
       <p className="sub">{t("agents_sub")}</p>
+      <div className="agentTabs" role="tablist" aria-label={t("agents")}>
+        <button type="button" role="tab" id="agents-tab-ai" aria-selected={tab === "ai"} aria-controls="agents-panel-ai"
+          onClick={() => setTab("ai")}>
+          <Bot size={15} /> {t("ai_agents")}
+        </button>
+        <button type="button" role="tab" id="agents-tab-machines" aria-selected={tab === "machines"} aria-controls="agents-panel-machines"
+          onClick={() => setTab("machines")}>
+          <Server size={15} /> {t("machine_agents")}
+          {inventory?.premium?.required && <span className="pill premium">{t("premium")}</span>}
+        </button>
+      </div>
+      {tab === "ai" && (
+        <div role="tabpanel" id="agents-panel-ai" aria-labelledby="agents-tab-ai">
+          <AIAgents lang={lang} identity={identity} />
+        </div>
+      )}
+      {tab === "machines" && (
+      <div role="tabpanel" id="agents-panel-machines" aria-labelledby="agents-tab-machines">
       {loadError && <p role="alert" className="error">{t(loadError)}</p>}
       {error && <p role="alert" className="error">{t(error)}</p>}
+      {locked && (
+        <section className="panel premiumNotice">
+          <h2><Sparkles size={16} /> {t("premium_agents_title")}</h2>
+          <p className="hint">{t("premium_agents_body")}</p>
+        </section>
+      )}
       {/* Without agents, adding one is the first thing to do. */}
-      {inventory?.items.length === 0 && addPanel}
+      {!locked && inventory?.items.length === 0 && addPanel}
 
       <section className="panel">
         <div className="connectionHeader">
@@ -561,7 +591,7 @@ export function Agents({
                         onSave={async (text) => { if (await saveTasks(item.name, text)) setEditing(undefined); }} />}
                     </div>
                     <div className="agentRowActions">
-                      {admin && <button className={open ? "primary" : "secondary"} aria-expanded={open}
+                      {admin && !locked && <button className={open ? "primary" : "secondary"} aria-expanded={open}
                         aria-label={t("agent_open_named", { name: item.name })}
                         onClick={() => setSelected(open ? undefined : item.name)}>
                         <SquareTerminal size={14} /> {t("agent_runs")}
@@ -590,9 +620,11 @@ export function Agents({
             </ul>}
       </section>
 
-      {admin && selectedAgent && <AgentConsole key={selectedAgent.name} agent={selectedAgent} lang={lang} signers={mySigners} />}
+      {admin && !locked && selectedAgent && <AgentConsole key={selectedAgent.name} agent={selectedAgent} lang={lang} signers={mySigners} />}
 
-      {inventory?.items.length !== 0 && addPanel}
+      {!locked && inventory?.items.length !== 0 && addPanel}
+      </div>
+      )}
       {confirmDialog}
     </div>
   );

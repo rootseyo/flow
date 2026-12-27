@@ -83,8 +83,17 @@ func (a *api) registerAgents(r chi.Router) {
 		if downloads == nil {
 			downloads = []agentDownload{}
 		}
+		premium := map[string]bool{"required": master != nil && master.PremiumOnly, "active": true}
+		if master != nil {
+			ok, err := master.Premium(r.Context(), actor(r).WorkspaceID)
+			if err != nil {
+				internal(w, r, err)
+				return
+			}
+			premium["active"] = ok
+		}
 		respond(w, 200, map[string]any{
-			"mode": mode, "items": items, "downloads": downloads,
+			"mode": mode, "items": items, "downloads": downloads, "premium": premium,
 			"checksums": a.agentFileExists("SHA256SUMS"),
 		})
 	})
@@ -309,6 +318,8 @@ func (a *api) agentMutation(w http.ResponseWriter, r *http.Request, err error) {
 		problem(w, 422, "agent_approval_invalid")
 	case errors.Is(err, agent.ErrApprovalUsed):
 		problem(w, 409, "agent_approval_used")
+	case errors.Is(err, agent.ErrPremiumRequired):
+		problem(w, 403, "premium_required")
 	default:
 		internal(w, r, err)
 	}

@@ -84,7 +84,7 @@ func (h workflowRoutes) events(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			if next.Status == current.Status && len(next.Nodes) == len(current.Nodes) {
+			if next.Status == current.Status && next.WaitingFor == current.WaitingFor && len(next.Nodes) == len(current.Nodes) {
 				continue
 			}
 			current = next

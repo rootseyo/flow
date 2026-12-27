@@ -102,6 +102,7 @@ test("Agents navigation shows workspace presence and the selected native install
   render(<App />);
   fireEvent.change(screen.getByLabelText(/Language|언어/), { target: { value: "en" } });
   fireEvent.click(await screen.findByRole("button", { name: /^Agents$/ }));
+  fireEvent.click(await screen.findByRole("tab", { name: /Machine agents/ }));
   await screen.findByText("runner-01");
   await screen.findByText("Online");
   // The install command is visible before registration, with placeholders.
@@ -190,6 +191,7 @@ test("an administrator runs a command on an agent and sees its output", async ()
   render(<App />);
   fireEvent.change(screen.getByLabelText(/Language|언어/), { target: { value: "en" } });
   fireEvent.click(await screen.findByRole("button", { name: /^Agents$/ }));
+  fireEvent.click(await screen.findByRole("tab", { name: /Machine agents/ }));
   await screen.findByText("build-01");
   expect(screen.getByText("Commands not allowed")).toBeTruthy();
 

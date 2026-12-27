@@ -158,6 +158,9 @@ func (m *Manager) Activate(ctx context.Context, actor auth.Identity, workflowID 
 		if err := workflow.Validate(row.Definition); err != nil {
 			return err
 		}
+		if err := workflow.CheckVersionUse(ctx, q, actor, workflowID, version); err != nil {
+			return err
+		}
 		if err := m.Limits.CheckActivation(ctx, q, actor.WorkspaceID, workflowID); err != nil {
 			return err
 		}
@@ -354,6 +357,10 @@ func (m *Manager) RotateWebhook(ctx context.Context, actor auth.Identity, workfl
 		q := dbsql.New(tx)
 		sub, err := q.GetWebhookSubscription(ctx, dbsql.GetWebhookSubscriptionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: workflowID})
 		if err != nil {
+			return err
+		}
+		// The new URL starts the active version, which may lack the approval step.
+		if err := workflow.CheckVersionUse(ctx, q, actor, workflowID, sub.Version); err != nil {
 			return err
 		}
 		result, err = activateWebhook(ctx, q, actor, workflowID, sub.Version, sub.NodeID, true)

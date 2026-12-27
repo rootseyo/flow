@@ -68,11 +68,24 @@ func buildExpression(env *cel.Env, resultType *cel.Type) func(map[string]any) (e
 
 // buildAction compiles the expression fields of an action node. Evaluation
 // yields the action parameters: static fields as configured, expressions as results.
-func buildAction(env *cel.Env, expressions []string) func(map[string]any) (evaluateNode, error) {
+func buildAction(env *cel.Env, expressions []string, templateFields ...string) func(map[string]any) (evaluateNode, error) {
 	return func(config map[string]any) (evaluateNode, error) {
 		programs := map[string]cel.Program{}
+		templates := map[string]template{}
 		static := map[string]any{}
 		for key, value := range config {
+			if slices.Contains(templateFields, key) {
+				source, ok := value.(string)
+				if !ok {
+					return nil, fmt.Errorf("%s must be text", key)
+				}
+				compiled, err := compileTemplate(env, source)
+				if err != nil {
+					return nil, fmt.Errorf("%s: %w", key, err)
+				}
+				templates[key] = compiled
+				continue
+			}
 			if !slices.Contains(expressions, key) {
 				static[key] = value
 				continue
@@ -100,6 +113,15 @@ func buildAction(env *cel.Env, expressions []string) func(map[string]any) (evalu
 					return nil, "", err
 				}
 				if params[key], err = budget.convert(value, 1); err != nil {
+					return nil, "", err
+				}
+			}
+			for key, t := range templates {
+				text, err := t.render(ctx, &eval, vars)
+				if err != nil {
+					return nil, "", err
+				}
+				if params[key], err = budget.convert(types.String(text), 1); err != nil {
 					return nil, "", err
 				}
 			}

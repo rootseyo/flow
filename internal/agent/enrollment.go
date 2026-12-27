@@ -30,6 +30,8 @@ var (
 	// workspace signer; ErrApprovalUsed that its run was already queued.
 	ErrApproval     = errors.New("agent_approval_invalid")
 	ErrApprovalUsed = errors.New("agent_approval_used")
+	// ErrPremiumRequired means the workspace's plan does not include machine agents.
+	ErrPremiumRequired = errors.New("premium_required")
 )
 
 type Status struct {
@@ -138,6 +140,9 @@ func (m *Master) Register(ctx context.Context, workspace, actor string, in Regis
 	if !m.managed {
 		return ErrDisabled
 	}
+	if err := m.requirePremium(ctx, workspace); err != nil {
+		return err
+	}
 	var digest, code []byte
 	ok := protocol.ValidName(in.Name) && validNames(in.Tasks, 32, true) && validNames(in.Labels, 16, false)
 	if in.TokenHash == "" && in.CodeHash == "" {
@@ -182,6 +187,9 @@ func decodeHashAnd(hash string, ok bool) ([]byte, bool) {
 // reinstall it or recover a lost credential. The current credential keeps
 // working until the code is used.
 func (m *Master) Reissue(ctx context.Context, workspace, actor, name, codeHash string) error {
+	if err := m.requirePremium(ctx, workspace); err != nil {
+		return err
+	}
 	if !m.managed {
 		return ErrDisabled
 	}
@@ -292,6 +300,9 @@ type Run struct {
 // which the approval names. origin is the master's HTTPS origin the browser
 // signed for. The agent verifies the approval again with its pinned signers.
 func (m *Master) RunCommand(ctx context.Context, workspace, user, name, origin string, signed approval.Approval) (string, error) {
+	if err := m.requirePremium(ctx, workspace); err != nil {
+		return "", err
+	}
 	var id string
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)

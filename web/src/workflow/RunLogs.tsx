@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import { X } from "lucide-react";
 import { request } from "../api/client";
 import { ExecutionDetail } from "./ExecutionDetail";
-import type { Execution } from "./model";
+import { statusKey, type Execution } from "./model";
 import { relativeTime } from "./WorkflowTiles";
 
 const finished = (status?: string) =>
@@ -122,7 +122,7 @@ export function RunLogs({
                       aria-hidden="true"
                     />
                     <span className="runListMain">
-                      <strong>{t("status_" + run.status)}</strong>
+                      <strong>{t(statusKey(run))}</strong>
                       <time
                         dateTime={run.createdAt}
                         title={new Date(run.createdAt).toLocaleString(lang)}

@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/BrightNetworks-kr/B-Flow/connectors/ai"
+	"github.com/BrightNetworks-kr/B-Flow/internal/aiagent"
 	"io"
 	"log/slog"
 	"net"
@@ -21,6 +23,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/accounts"
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent"
 	"github.com/BrightNetworks-kr/B-Flow/internal/agent/runner"
+	"github.com/BrightNetworks-kr/B-Flow/internal/approvals"
 	"github.com/BrightNetworks-kr/B-Flow/internal/auth"
 	"github.com/BrightNetworks-kr/B-Flow/internal/connection"
 	"github.com/BrightNetworks-kr/B-Flow/internal/credential"
@@ -129,6 +132,14 @@ func Run(ctx context.Context, args []string) error {
 	default:
 		return errors.New("BRIGHTFLOW_AGENT_ENROLLMENT must be managed or unset")
 	}
+	// Machine agents can be a premium feature of hosted plans (ADR 0028).
+	switch os.Getenv("BRIGHTFLOW_AGENTS_PLAN") {
+	case "premium":
+		agents.PremiumOnly = true
+	case "", "all":
+	default:
+		return errors.New("BRIGHTFLOW_AGENTS_PLAN must be premium, all or unset")
+	}
 	workflow.Register(agents.Extension())
 	limits, err := quota.FromEnvironment()
 	if err != nil {
@@ -140,12 +151,17 @@ func Run(ctx context.Context, args []string) error {
 	}
 	var connections *connection.Service
 	var engine *polling.Engine
+	var aiAgents *aiagent.Service
 	if key != nil {
 		network, err := jira.NetworkFromEnvironment()
 		if err != nil {
 			return err
 		}
-		connections = connection.New(pool, key, jira.NewNetworkClient(network))
+		client := jira.NewNetworkClient(network)
+		connections = connection.New(pool, key, client)
+		// AI agents use the same outbound transport (ADR 0028).
+		aiAgents = aiagent.New(pool, key, ai.New(client.HTTP()))
+		integrations.ConfigureAI(aiAgents)
 		// API tokens are internal-use only (Atlassian forbids collecting them).
 		connections.RefuseInternalAuth = os.Getenv("BRIGHTFLOW_INTERNAL_AUTH") != "allow"
 		// BrightFlow connects to Atlassian Cloud only; new Jira Data Center
@@ -195,18 +211,21 @@ func Run(ctx context.Context, args []string) error {
 		}
 		// Failure digests need a mailer; without SMTP or Resend they are off (ADR 0024).
 		var notifier *notify.Notifier
+		var approvalMail approvals.MailWorker
 		if accountConfig, err := accounts.FromEnvironment(); err == nil {
 			if mailer := accountConfig.Mailer(); mailer != nil {
 				notifier = &notify.Notifier{Pool: pool, Mailer: mailer, PublicURL: accountConfig.PublicURL}
+				approvalMail = approvals.MailWorker{Mailer: mailer, PublicURL: accountConfig.PublicURL}
 			}
 		}
 		client, err := queue.New(pool, queue.Config{
 			Workers: count, Workflows: mode != "poller", Polling: mode != "worker", PollingWorkers: pollers, Engine: engine,
-			EventRetention: time.Duration(retention) * 24 * time.Hour, Limits: limits, Notifier: notifier,
+			EventRetention: time.Duration(retention) * 24 * time.Hour, Limits: limits, Notifier: notifier, ApprovalMail: approvalMail,
 		})
 		if err != nil {
 			return err
 		}
+		integrations.ConfigureApprovals(approvals.New(pool, client))
 		if err = client.Start(ctx); err != nil {
 			return err
 		}
@@ -271,6 +290,10 @@ func Run(ctx context.Context, args []string) error {
 			}
 		}
 		options = append(options, server.WithAgents(agents), server.WithAgentDownloads(downloadDir))
+		options = append(options, server.WithApprovals(approvals.New(pool, jobs)))
+		if aiAgents != nil {
+			options = append(options, server.WithAIAgents(aiAgents))
+		}
 		slog.Info("Usage limits", "connections", limits.Connections, "active_workflows", limits.ActiveWorkflows, "monthly_executions", limits.MonthlyExecutions)
 		handler = server.New(store, web.Assets(), secure, connections, workflows, manager, options...)
 		if operatorAddr != "" {

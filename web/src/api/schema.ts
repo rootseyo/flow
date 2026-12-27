@@ -435,7 +435,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Publishes an immutable version. Requires the Administrator or Editor role. */
+        /** @description Publishes an immutable version. Requires the Administrator or Editor role. When the latest version contains an approval step, only an Administrator may publish the next one. */
         post: operations["publishWorkflowVersion"];
         delete?: never;
         options?: never;
@@ -627,6 +627,42 @@ export interface paths {
         get: operations["completeGoogle"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Requests of approval steps (ADR 0029): up to 200 that wait, those the caller can decide first, and the 50 most recent decisions of the workspace. */
+        get: operations["listApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Records the caller's decision and continues the execution. Any role may be named as an approver. */
+        post: operations["decideApproval"];
         delete?: never;
         options?: never;
         head?: never;
@@ -907,6 +943,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description AI agents of the workspace with 30-day usage, and the supported providers. Keys are never returned (ADR 0028). */
+        get: operations["listAIAgents"];
+        put?: never;
+        /** @description Store an AI agent with a provider API key, encrypted. Administrators only. */
+        post: operations["createAIAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agent-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description AI agents to choose in the workflow editor (ID, name, provider, model). */
+        get: operations["listAIAgentOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agents/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Models the provider offers to a key, either one being entered or the stored key of an agent. Administrators only. */
+        post: operations["listAIModels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Change name, model or system prompt; a non-empty apiKey replaces the stored key. The provider cannot change. Administrators only. */
+        put: operations["updateAIAgent"];
+        post?: never;
+        /** @description Delete an AI agent and its call history. Administrators only. */
+        delete: operations["deleteAIAgent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agents/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Send a prompt with the agent's key and model (a real, billed request) and record it. Administrators only. */
+        post: operations["testAIAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-agents/{id}/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description Recorded calls, newest first (kept 90 days), and calls and tokens per day for the last 30 days. */
+        get: operations["listAIAgentCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agents": {
         parameters: {
             query?: never;
@@ -1003,6 +1149,23 @@ export interface paths {
         get?: never;
         /** @description Replace a managed agent's labels. Administrators only. */
         put: operations["setAgentLabels"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agents/{name}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Replace the named tasks workflows and the console may request from a managed agent. The agent runs only tasks its own configuration defines. Administrators only. */
+        put: operations["setAgentTasks"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1401,6 +1564,53 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ApprovalList: {
+            open: components["schemas"]["OpenApproval"][];
+            recent: components["schemas"]["DecidedApproval"][];
+        };
+        OpenApproval: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            executionId: string;
+            nodeId: string;
+            /** Format: uuid */
+            workflowId: string;
+            workflowName: string;
+            title: string;
+            message: string;
+            trigger: {
+                /** @enum {string} */
+                kind: "manual" | "event";
+                connector?: string;
+                resource?: string;
+            };
+            /** @description Who started the run by hand; absent once that account was deleted */
+            requestedBy?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            canDecide: boolean;
+        };
+        DecidedApproval: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            executionId: string;
+            nodeId: string;
+            /** Format: uuid */
+            workflowId: string;
+            workflowName: string;
+            title: string;
+            /** @enum {string} */
+            decision: "approved" | "rejected";
+            comment?: string;
+            /** @description Empty once the account was deleted */
+            decidedBy?: string;
+            /** Format: date-time */
+            decidedAt: string;
+        };
         Member: {
             /** Format: uuid */
             id: string;
@@ -1540,10 +1750,10 @@ export interface components {
                 from: string;
                 to: string;
                 /**
-                 * @description error is allowed only from a step that continues on error
+                 * @description error is allowed only from a step that continues on error; approved and rejected leave an approval step
                  * @enum {string}
                  */
-                when?: "true" | "false" | "error";
+                when?: "true" | "false" | "error" | "approved" | "rejected";
             }[];
         };
         NodeType: {
@@ -1575,6 +1785,11 @@ export interface components {
                 id: string;
                 /** @enum {string} */
                 status: "queued" | "running" | "succeeded" | "failed";
+                /**
+                 * @description Set while the running execution waits for a person
+                 * @enum {string}
+                 */
+                waitingFor?: "approval";
                 /** Format: date-time */
                 createdAt: string;
             };
@@ -1635,6 +1850,11 @@ export interface components {
             version: number;
             /** @enum {string} */
             status: "queued" | "running" | "succeeded" | "failed";
+            /**
+             * @description Set while the running execution waits for a person
+             * @enum {string}
+             */
+            waitingFor?: "approval";
             input: {
                 [key: string]: unknown;
             };
@@ -1678,6 +1898,11 @@ export interface components {
             version: number;
             /** @enum {string} */
             status: "queued" | "running" | "succeeded" | "failed";
+            /**
+             * @description Set while the running execution waits for a person
+             * @enum {string}
+             */
+            waitingFor?: "approval";
             errorCode?: string;
             /** @description First node that failed */
             failedNode?: string;
@@ -1728,9 +1953,103 @@ export interface components {
             /** @description Executions started in the current month */
             monthlyExecutions: number;
         };
+        AIAgentInventory: {
+            /** @description False without a credential key */
+            enabled: boolean;
+            providers: {
+                /** @enum {string} */
+                id: "anthropic" | "openai" | "gemini";
+                defaultModel: string;
+                suggestedModels: string[];
+            }[];
+            items: components["schemas"]["AIAgent"][];
+        };
+        AIAgent: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            provider: "anthropic" | "openai" | "gemini";
+            model: string;
+            systemPrompt: string;
+            /** @description Last four characters of the key */
+            keyHint: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            lastTestAt?: string;
+            lastTestOk?: boolean;
+            lastError?: string;
+            usage: {
+                /** Format: int64 */
+                calls: number;
+                /** Format: int64 */
+                failures: number;
+                /** Format: int64 */
+                inputTokens: number;
+                /** Format: int64 */
+                outputTokens: number;
+                /** Format: date-time */
+                lastCallAt?: string;
+            };
+        };
+        AIAgentInput: {
+            name: string;
+            /**
+             * @description Required when creating; fixed afterwards
+             * @enum {string}
+             */
+            provider?: "anthropic" | "openai" | "gemini";
+            model: string;
+            systemPrompt?: string;
+            /** @description Required when creating; empty keeps the stored key */
+            apiKey?: string;
+        };
+        AIResult: {
+            text: string;
+            model: string;
+            stopReason: string;
+            inputTokens: number;
+            outputTokens: number;
+            /** Format: int64 */
+            callId: number;
+            agent: string;
+            provider: string;
+            /** Format: int64 */
+            durationMs: number;
+        };
+        AIAgentCall: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            source: "test" | "workflow";
+            /** Format: uuid */
+            executionId?: string;
+            nodeId?: string;
+            model: string;
+            /** @description First 16 KiB */
+            prompt: string;
+            /** @description First 16 KiB */
+            response: string;
+            inputTokens: number;
+            outputTokens: number;
+            durationMs: number;
+            /** @enum {string} */
+            status: "succeeded" | "failed";
+            errorCode?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
         AgentInventory: {
             /** @enum {string} */
             mode: "managed" | "registry" | "disabled";
+            /** @description Whether machine agents need the premium plan here and whether the workspace has it (ADR 0028) */
+            premium: {
+                required: boolean;
+                active: boolean;
+            };
             items: components["schemas"]["AgentStatus"][];
             downloads: {
                 /** @enum {string} */
@@ -1839,7 +2158,7 @@ export interface components {
              * @description error marks a failure handled by onError continue
              * @enum {string}
              */
-            branch?: "true" | "false" | "error";
+            branch?: "true" | "false" | "error" | "approved" | "rejected";
             /** @description Stable code, e.g. expression_failed, expression_budget_exceeded, loop_limit_exceeded, invalid_node_output, or an action code such as transition_unavailable, jira_access_denied, action_outcome_uncertain. */
             errorCode?: string;
             /** Format: date-time */
@@ -2977,6 +3296,13 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowVersion"];
                 };
             };
+            /** @description administrator_required_for_step or administrator_required_for_approval */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description baseVersion is no longer the latest version */
             409: {
                 headers: {
@@ -3040,7 +3366,7 @@ export interface operations {
                     "application/json": components["schemas"]["Execution"];
                 };
             };
-            /** @description execution_limit_reached (the workspace used its monthly executions) */
+            /** @description execution_limit_reached (the workspace used its monthly executions), or administrator_required_for_approval (an older version while the latest contains an approval step) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3293,6 +3619,97 @@ export interface operations {
         responses: {
             /** @description Redirect */
             303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalList"];
+                };
+            };
+            /** @description approvals_disabled */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decideApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approved" | "rejected";
+                    /** @description Required to reject */
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Decided */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approval_not_approver or approval_own_request */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approval_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approval_closed (already decided, expired or the execution ended) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approval_comment_required or invalid_approval_decision */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description approvals_disabled */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3962,6 +4379,305 @@ export interface operations {
             };
         };
     };
+    listAIAgents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description AI agents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIAgentInventory"];
+                };
+            };
+        };
+    };
+    createAIAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIAgentInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            /** @description Administrator required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ai_agent_name_taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_ai_agent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAIAgentOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Options */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: {
+                            /** Format: uuid */
+                            id: string;
+                            name: string;
+                            provider: string;
+                            model: string;
+                        }[];
+                    };
+                };
+            };
+        };
+    };
+    listAIModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    id?: string;
+                    /** @enum {string} */
+                    provider?: "anthropic" | "openai" | "gemini";
+                    apiKey?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Model identifiers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: string[];
+                    };
+                };
+            };
+            /** @description invalid_ai_agent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The provider refused the request; the code names the reason (for example ai_authentication_failed) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateAIAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIAgentInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ai_agent_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ai_agent_name_taken */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_ai_agent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteAIAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ai_agent_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    testAIAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Defaults to a short prompt that asks for OK */
+                    prompt?: string;
+                    maxTokens?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The outcome; ok is false with an error code when the provider refused */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ok: boolean;
+                        error?: string;
+                        result?: components["schemas"]["AIResult"];
+                    };
+                };
+            };
+            /** @description ai_agent_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAIAgentCalls: {
+        parameters: {
+            query?: {
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calls */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AIAgentCall"][];
+                        days: {
+                            /** Format: date */
+                            day: string;
+                            /** Format: int64 */
+                            calls: number;
+                            /** Format: int64 */
+                            inputTokens: number;
+                            /** Format: int64 */
+                            outputTokens: number;
+                        }[];
+                    };
+                };
+            };
+            /** @description ai_agent_not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listAgents: {
         parameters: {
             query?: never;
@@ -4002,7 +4718,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Administrator required or managed enrollment disabled */
+            /** @description Administrator required */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4243,6 +4959,53 @@ export interface operations {
                 content?: never;
             };
             /** @description Invalid labels */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    setAgentTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    tasks: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Administrator required or managed enrollment disabled */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Agent not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid tasks */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4694,7 +5457,7 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["Activation"];
-            /** @description active_workflow_limit_reached (the workspace has the maximum number of active workflows) */
+            /** @description active_workflow_limit_reached (the workspace has the maximum number of active workflows), or administrator_required_for_approval (an older version while the latest contains an approval step) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4743,6 +5506,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Activation"];
+            /** @description administrator_required_for_approval (the active version is older than the latest */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description workflow_not_active (no active webhook trigger) */
             404: {
                 headers: {

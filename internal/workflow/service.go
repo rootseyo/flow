@@ -34,6 +34,10 @@ var ErrVersionConflict = errors.New("workflow version conflicts")
 // workspace administrator may publish.
 var ErrAdministratorRequired = errors.New("workflow requires an administrator")
 
+// ErrProtected means the latest version contains a protected step such as an
+// approval, so only a workspace administrator may replace or go around it.
+var ErrProtected = errors.New("workflow is protected by an approval step")
+
 type Service struct {
 	pool   *pgxpool.Pool
 	client *river.Client[pgx.Tx]
@@ -46,9 +50,10 @@ func New(pool *pgxpool.Pool, client *river.Client[pgx.Tx]) *Service {
 }
 
 type LastExecution struct {
-	ID        string    `json:"id"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID         string    `json:"id"`
+	Status     string    `json:"status"`
+	WaitingFor string    `json:"waitingFor,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
 }
 
 type Workflow struct {
@@ -99,10 +104,12 @@ type PublishInput struct {
 }
 
 type Execution struct {
-	ID         string          `json:"id"`
-	WorkflowID string          `json:"workflowId"`
-	Version    int32           `json:"version"`
-	Status     string          `json:"status"`
+	ID         string `json:"id"`
+	WorkflowID string `json:"workflowId"`
+	Version    int32  `json:"version"`
+	Status     string `json:"status"`
+	// WaitingFor is "approval" while a running execution waits for a person.
+	WaitingFor string          `json:"waitingFor,omitempty"`
 	Input      json.RawMessage `json:"input"`
 	ErrorCode  string          `json:"errorCode,omitempty"`
 	CreatedAt  time.Time       `json:"createdAt"`
@@ -219,9 +226,10 @@ func (s *Service) List(ctx context.Context, workspace, q, cursor string) (Workfl
 		}
 		if row.LastExecutionID != "" && row.LastExecutionAt.Valid {
 			w.LastExecution = &LastExecution{
-				ID:        row.LastExecutionID,
-				Status:    row.LastExecutionStatus,
-				CreatedAt: row.LastExecutionAt.Time,
+				ID:         row.LastExecutionID,
+				Status:     row.LastExecutionStatus,
+				WaitingFor: waitingFor(row.LastExecutionWaiting),
+				CreatedAt:  row.LastExecutionAt.Time,
 			}
 		}
 		result.Items = append(result.Items, w)
@@ -340,10 +348,43 @@ func (s *Service) Publish(ctx context.Context, actor auth.Identity, id string, i
 				return err
 			}
 		}
+		// The row is locked and baseVersion was the latest version. Any change can
+		// alter what is approved (other steps, their order, the request's text), so
+		// comparing only the approval step would not be enough.
+		if err := checkProtected(ctx, q, actor, id, baseVersion); err != nil {
+			return err
+		}
 		row, err = publish(ctx, q, actor, id, latest, input.Definition, layout)
 		return err
 	})
 	return versionEntity(row), err
+}
+
+// checkProtected refuses actors other than administrators when the given
+// version contains a protected step.
+func checkProtected(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32) error {
+	if actor.Role == "Administrator" {
+		return nil
+	}
+	row, err := q.GetWorkflowVersion(ctx, dbsql.GetWorkflowVersionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id, Version: version})
+	if err != nil {
+		return err
+	}
+	if current().protects(row.Definition) {
+		return ErrProtected
+	}
+	return nil
+}
+
+// CheckVersionUse refuses to run or activate an older version when the latest
+// one contains a protected step: the older one may lack it. It locks the
+// workflow, so that a version published at the same moment counts as well.
+func CheckVersionUse(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32) error {
+	latest, err := q.LockLatestVersion(ctx, dbsql.LockLatestVersionParams{WorkspaceID: actor.WorkspaceID, ID: id})
+	if err != nil || latest == version {
+		return err
+	}
+	return checkProtected(ctx, q, actor, id, latest)
 }
 
 func publish(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32, document, layout json.RawMessage) (dbsql.WorkflowVersion, error) {
@@ -380,6 +421,9 @@ func (s *Service) Execute(ctx context.Context, actor auth.Identity, id string, v
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
 		if _, err := q.GetWorkflowVersion(ctx, dbsql.GetWorkflowVersionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id, Version: version}); err != nil {
+			return err
+		}
+		if err := CheckVersionUse(ctx, q, actor, id, version); err != nil {
 			return err
 		}
 		if err := s.Limits.ReserveExecution(ctx, q, actor.WorkspaceID); err != nil {
@@ -419,7 +463,13 @@ func (s *Service) Execution(ctx context.Context, workspace, id string) (Executio
 		}
 		row, records, err = s.snapshot(ctx, workspace, id)
 	}
-	return executionEntity(row, records), err
+	result := executionEntity(row, records)
+	if err == nil && row.Status == running {
+		var waiting bool
+		waiting, err = dbsql.New(s.pool).ExecutionWaitsForApproval(ctx, id)
+		result.WaitingFor = waitingFor(waiting)
+	}
+	return result, err
 }
 
 func (s *Service) snapshot(ctx context.Context, workspace, id string) (dbsql.WorkflowExecution, []dbsql.WorkflowNodeExecution, error) {

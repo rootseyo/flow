@@ -209,7 +209,7 @@ func replyIntegration(w http.ResponseWriter, r *http.Request, code int, value an
 		problem(w, 422, input.Error())
 	default:
 		var validation workflow.ValidationError
-		if errors.As(err, &validation) || err == nil || errors.Is(err, pgx.ErrNoRows) {
+		if errors.As(err, &validation) || err == nil || errors.Is(err, pgx.ErrNoRows) || errors.Is(err, workflow.ErrProtected) {
 			replyWorkflow(w, r, code, value, err, missing)
 			return
 		}

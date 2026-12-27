@@ -26,7 +26,7 @@ function setUp(register: (body: Registration) => Response) {
     if (_url.endsWith("agents/signers")) return Response.json({ items: [signer] });
     return Response.json({ mode: "managed", checksums: true, downloads: [], items: [] });
   }));
-  render(<Agents lang="en" identity={admin} back={() => {}} />);
+  render(<Agents lang="en" identity={admin} back={() => {}} initialTab="machines" />);
   return () => copied;
 }
 
@@ -82,7 +82,7 @@ test("an administrator opens a new install command for a registered agent", asyn
       { name: "win-01", online: false, commands: true, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "windows", architecture: "amd64", tasks: ["version-check"], labels: ["gpu"], enrolling: false },
     ] });
   }));
-  render(<Agents lang="en" identity={admin} back={() => {}} />);
+  render(<Agents lang="en" identity={admin} back={() => {}} initialTab="machines" />);
   expect(await screen.findByText("gpu")).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: "New install command for win-01" }));
@@ -115,7 +115,7 @@ test("remote commands need a registered passkey before registering", async () =>
   vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", clipboard: { writeText: vi.fn() } });
   vi.stubGlobal("fetch", vi.fn(async (url: string) =>
     url.endsWith("agents/signers") ? Response.json({ items: [] }) : Response.json({ mode: "managed", checksums: true, downloads: [], items: [] })));
-  render(<Agents lang="en" identity={admin} back={() => {}} />);
+  render(<Agents lang="en" identity={admin} back={() => {}} initialTab="machines" />);
   fireEvent.change(await screen.findByLabelText("Agent name"), { target: { value: "build-01" } });
   expect(screen.getByText("Register a passkey before allowing remote commands.")).toBeTruthy();
   expect((screen.getByRole("button", { name: "Register and copy" }) as HTMLButtonElement).disabled).toBe(true);
@@ -139,7 +139,7 @@ test("revoking an agent asks for confirmation before deleting", async () => {
       items: [{ name: "win-01", online: false, commands: true, version: "1.0.0", lastSeen: "2026-12-04T03:00:00Z", platform: "windows", architecture: "amd64", tasks: ["version-check"], labels: [], enrolling: false }],
     });
   }));
-  render(<Agents lang="en" identity={admin} back={() => {}} />);
+  render(<Agents lang="en" identity={admin} back={() => {}} initialTab="machines" />);
   fireEvent.click(await screen.findByRole("button", { name: "Revoke win-01" }));
   await screen.findByRole("dialog", { name: "Revoke agent?" });
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

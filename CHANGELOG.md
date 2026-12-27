@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- AI agents: on the Agents page, administrators add AI agents with their own Anthropic, OpenAI or Google Gemini API key (stored encrypted), pick a model (suggested or loaded from the provider) and test them; everyone sees each agent's 30-day calls and tokens, tokens per day and every call's prompt and answer. The new "Ask AI agent" workflow step (`ai.prompt`) sends a prompt with `{{ expression }}` placeholders and passes `text`, parsed `json` and token usage to later steps. Migration 00029. See ADR 0028.
+- Machine agents can be a Premium feature: with `BRIGHTFLOW_AGENTS_PLAN=premium`, registering agents, running commands and agent steps need a premium workspace (`premium_required`); the operator API sets the plan (`PUT /operator/v1/workspaces/{id}/plan`). The Agents page has AI agents and Machine agents tabs.
 - Running workflows glow bright green on the dashboard, in table rows, badges and status dots, so they stand out from finished ones.
 - Each workflow tile and table row has a Logs button that opens a side panel with the workflow's recent runs and, for the chosen run, every step's result and logs; a run in progress is followed until it ends, and starting a run from the dashboard offers its logs. Agent output (`output`, `log`, `stdout`, `stderr`) reads as a log even when it is one line.
 - Each workflow tile and table row has a Run button (Administrator, Operator, Editor). It asks first, runs the active version (or the latest published one) once with empty input, and shows the run on the tile at once; unpublished or already running workflows cannot be started from the dashboard.

@@ -69,6 +69,42 @@ type AgentSigner struct {
 	CreatedAt    pgtype.Timestamptz
 }
 
+type AiAgent struct {
+	ID            string
+	WorkspaceID   string
+	Name          string
+	Provider      string
+	Model         string
+	SystemPrompt  string
+	KeyCiphertext []byte
+	KeyVersion    int32
+	KeyHint       string
+	CreatedBy     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	LastTestAt    pgtype.Timestamptz
+	LastTestOk    pgtype.Bool
+	LastError     pgtype.Text
+}
+
+type AiAgentCall struct {
+	ID           int64
+	WorkspaceID  string
+	AiAgentID    string
+	Source       string
+	ExecutionID  pgtype.UUID
+	NodeID       pgtype.Text
+	Model        string
+	Prompt       string
+	Response     string
+	InputTokens  int32
+	OutputTokens int32
+	DurationMs   int32
+	Status       string
+	ErrorCode    pgtype.Text
+	CreatedAt    pgtype.Timestamptz
+}
+
 type ApiRequestMetric struct {
 	ConnectionID string
 	Bucket       pgtype.Timestamptz
@@ -361,6 +397,24 @@ type WorkflowActionAttempt struct {
 	Response       []byte
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	Waits          int32
+}
+
+type WorkflowApproval struct {
+	ID             string
+	WorkspaceID    string
+	ExecutionID    string
+	NodeID         string
+	Title          string
+	Message        string
+	ApproverIds    []string
+	AllowRequester bool
+	State          string
+	CreatedAt      pgtype.Timestamptz
+	ExpiresAt      pgtype.Timestamptz
+	DecidedBy      pgtype.UUID
+	DecidedAt      pgtype.Timestamptz
+	Comment        string
 }
 
 type WorkflowDraft struct {
@@ -422,6 +476,7 @@ type Workspace struct {
 	SuspendedAt     pgtype.Timestamptz
 	SuspendedReason string
 	CreatedVia      string
+	Plan            string
 }
 
 type WorkspaceInvitation struct {

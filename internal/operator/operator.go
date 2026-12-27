@@ -235,6 +235,7 @@ type WorkspaceDetail struct {
 	CreatedVia      string              `json:"createdVia"`
 	SuspendedAt     *time.Time          `json:"suspendedAt,omitempty"`
 	SuspendedReason string              `json:"suspendedReason,omitempty"`
+	Plan            string              `json:"plan"`
 	Members         []Member            `json:"members"`
 	Connections     []ConnectionSummary `json:"connections"`
 	Usage           Usage               `json:"usage"`
@@ -256,7 +257,7 @@ func (s *Service) Workspace(ctx context.Context, id string) (WorkspaceDetail, er
 	}
 	out := WorkspaceDetail{
 		ID: row.ID, Name: row.Name, Timezone: row.Timezone, CreatedAt: row.CreatedAt.Time, CreatedVia: row.CreatedVia,
-		SuspendedAt: optional(row.SuspendedAt), SuspendedReason: row.SuspendedReason,
+		SuspendedAt: optional(row.SuspendedAt), SuspendedReason: row.SuspendedReason, Plan: row.Plan,
 		Members: []Member{}, Connections: []ConnectionSummary{},
 	}
 	members, err := q.OperatorMembers(ctx, id)
@@ -309,6 +310,16 @@ func (s *Service) Suspend(ctx context.Context, id, reason string) error {
 			err = q.RevokeWorkspaceSessions(ctx, id)
 		}
 		return n, err
+	})
+}
+
+// SetPlan changes a workspace's plan: standard or premium (ADR 0028).
+func (s *Service) SetPlan(ctx context.Context, id, plan string) error {
+	if plan != "standard" && plan != "premium" {
+		return ErrInvalid
+	}
+	return s.mutateWorkspace(ctx, id, "workspace.plan_changed", map[string]string{"plan": plan}, func(q *dbsql.Queries) (int64, error) {
+		return q.SetWorkspacePlan(ctx, dbsql.SetWorkspacePlanParams{ID: id, Plan: plan})
 	})
 }
 

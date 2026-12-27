@@ -6,6 +6,8 @@ services:
   brightflow:
     environment:
       BRIGHTFLOW_AGENT_ENROLLMENT: managed
+      # Machine agents are a premium feature of the hosted service (ADR 0028).
+      BRIGHTFLOW_AGENTS_PLAN: ${BRIGHTFLOW_AGENTS_PLAN:-premium}
       BRIGHTFLOW_OPERATOR_ADDR: ":9090"
       BRIGHTFLOW_OPERATOR_TOKEN_FILE: /run/secrets/brightflow_operator_token
       BRIGHTFLOW_SMTP_PASSWORD_FILE: /run/secrets/brightflow_smtp_password

@@ -16,7 +16,7 @@ export type StepData = {
   onError?: OnError;
 };
 export type StepNode = Node<StepData, "step">;
-export type Branch = "true" | "false" | "error";
+export type Branch = "true" | "false" | "error" | "approved" | "rejected";
 export const ERROR_BRANCH = "error" as const;
 
 export type Definition = {
@@ -45,7 +45,15 @@ export function starter(): Definition {
 }
 
 export const isBranch = (value: unknown): value is Branch =>
-  value === "true" || value === "false" || value === ERROR_BRANCH;
+  value === "true" ||
+  value === "false" ||
+  value === "approved" ||
+  value === "rejected" ||
+  value === ERROR_BRANCH;
+
+/** Locale key of a run's status; a run held by an approval step says so. */
+export const statusKey = (run: { status: string; waitingFor?: string }) =>
+  run.waitingFor === "approval" ? "status_waiting_approval" : "status_" + run.status;
 
 export function edgeId(source: string, target: string, when?: string) {
   return `${source}->${target}${when ? ":" + when : ""}`;

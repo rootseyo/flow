@@ -19,6 +19,10 @@ export type JSONSchema = {
   "x-options"?: string;
   /** Narrows "connections" options to one connector, e.g. "jira". */
   "x-connector"?: string;
+  /** "template": plain text in which {{ expression }} parts are CEL. */
+  "x-format"?: string;
+  /** Shows the field only while another field has the given value. */
+  "x-when"?: Record<string, unknown>;
   $defs?: Record<string, JSONSchema>;
 };
 
@@ -98,6 +102,12 @@ export function SchemaForm({
         const property = resolve(root, raw);
         // Values the editor manages itself, such as a command approval.
         if (property["x-hidden"]) return null;
+        if (
+          Object.entries(property["x-when"] ?? {}).some(
+            ([other, wanted]) => value[other] !== wanted,
+          )
+        )
+          return null;
         const id = `${prefix}-${name}`;
         const label = t([`field_${scope}_${name}`, `field_${name}`], {
           defaultValue: name,
@@ -115,16 +125,33 @@ export function SchemaForm({
           property["x-options"] &&
           property["x-options"] +
             (property["x-connector"] ? ":" + property["x-connector"] : "");
-        if (property.type === "array" && items?.enum) {
+        if (property.type === "array" && (items?.enum || dynamic)) {
           const selected = Array.isArray(current) ? current.map(String) : [];
+          // A chosen value that is no longer offered stays visible, so it can be removed.
+          const known = dynamic ? (options[dynamic] ?? []) : [];
+          const choices: Option[] = items?.enum
+            ? items.enum.map((option) => ({
+                value: String(option),
+                label: t("option_" + String(option).replace(/\./g, "_"), {
+                  defaultValue: String(option),
+                }),
+              }))
+            : [
+                ...known,
+                ...selected
+                  .filter((v) => !known.some((o) => o.value === v))
+                  .map((v) => ({ value: v, label: t("option_unavailable") })),
+              ];
           return (
             <fieldset className="field checks" key={name} disabled={disabled}>
               <legend>
                 {label}
                 {required && <span aria-hidden="true"> *</span>}
               </legend>
-              {items.enum.map((option) => {
-                const value = String(option);
+              {choices.length === 0 && (
+                <small className="hint">{t("no_options")}</small>
+              )}
+              {choices.map(({ value, label }) => {
                 return (
                   <label key={value} className="checkOption">
                     <input
@@ -140,9 +167,7 @@ export function SchemaForm({
                         )
                       }
                     />
-                    {t("option_" + value.replace(/\./g, "_"), {
-                      defaultValue: value,
-                    })}
+                    {label}
                   </label>
                 );
               })}
@@ -231,6 +256,27 @@ export function SchemaForm({
               disabled={disabled}
               checked={current === true}
               onChange={(e) => set(name, e.target.checked)}
+            />
+          );
+        } else if (property["x-format"] === "template") {
+          // Long text such as an AI prompt, with {{ expression }} placeholders.
+          control = (
+            <textarea
+              id={id}
+              className="template"
+              rows={name === "prompt" ? 6 : 3}
+              disabled={disabled}
+              required={required}
+              maxLength={property.maxLength}
+              value={typeof current === "string" ? current : ""}
+              onChange={(e) =>
+                set(
+                  name,
+                  e.target.value === "" && !required
+                    ? undefined
+                    : e.target.value,
+                )
+              }
             />
           );
         } else {

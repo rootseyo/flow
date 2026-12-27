@@ -22,6 +22,14 @@ Administrator setup and sessions, workspace, Goose and River migrations, contain
 
 BrightFlow is a hosted SaaS at app.brightnetworks.kr (ADR 0014, 0015). The backlog is ordered by what is needed to open sign-up. Start the items with long external lead times (P0.4 and P2.6) early, in parallel.
 
+### First customer (decided 2026-12-26)
+
+IT and operations teams of companies with 50–500 people that use Jira, served by the hosted service plus in-house agents. The first flow is Jira request → approval → task on an in-house server → record.
+
+1. Approval step in workflows. Done (ADR 0029); delivery through a real mail provider is not verified. Only Administrators change a flow that has the step; restricting who may publish other flows with named agent tasks is open.
+2. Live verification of that flow: a Jira Cloud test tenant (P1.4) and an agent installed on real Linux and Windows hosts.
+3. Approval and execution report for auditors.
+
 ### P0 — before sign-up opens
 
 1. Resend (API mailer added; domain and key pending) and Google OAuth client on app.brightnetworks.kr: verification mail, password reset and Google sign-in verified against the real providers.

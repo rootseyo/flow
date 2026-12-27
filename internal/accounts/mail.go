@@ -114,7 +114,9 @@ func message(from, to *mail.Address, subject, body string) []byte {
 	header := func(k, v string) { b.WriteString(k + ": " + v + "\r\n") }
 	header("From", from.String())
 	header("To", to.String())
-	header("Subject", mime.BEncoding.Encode("UTF-8", subject))
+	// One encoded word per line: a long subject would exceed the 998 bytes that
+	// RFC 5322 allows for a line.
+	header("Subject", strings.ReplaceAll(mime.BEncoding.Encode("UTF-8", subject), "?= =?", "?=\r\n =?"))
 	header("Date", time.Now().Format(time.RFC1123Z))
 	header("Message-ID", "<"+base64.RawURLEncoding.EncodeToString(id)+"@"+domain+">")
 	header("MIME-Version", "1.0")

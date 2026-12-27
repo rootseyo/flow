@@ -60,6 +60,15 @@ func Handler(service *Service, token string) http.Handler {
 		}
 		reply(w, r, 204, nil, service.Suspend(r.Context(), chi.URLParam(r, "id"), body.Reason))
 	})
+	r.Put("/operator/v1/workspaces/{id}/plan", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Plan string `json:"plan"`
+		}
+		if !read(w, r, &body) {
+			return
+		}
+		reply(w, r, 204, nil, service.SetPlan(r.Context(), chi.URLParam(r, "id"), body.Plan))
+	})
 	r.Post("/operator/v1/workspaces/{id}/resume", func(w http.ResponseWriter, r *http.Request) {
 		reply(w, r, 204, nil, service.Resume(r.Context(), chi.URLParam(r, "id")))
 	})

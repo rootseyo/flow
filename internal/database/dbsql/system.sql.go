@@ -153,8 +153,9 @@ func (q *Queries) ScheduleHealth(ctx context.Context, arg ScheduleHealthParams) 
 }
 
 const stalledExecutions = `-- name: StalledExecutions :one
-SELECT count(*)::int FROM workflow_executions
-WHERE ($1::uuid IS NULL OR workspace_id = $1::uuid) AND status IN ('queued', 'running') AND created_at < $2::timestamptz
+SELECT count(*)::int FROM workflow_executions x
+WHERE ($1::uuid IS NULL OR x.workspace_id = $1::uuid) AND x.status IN ('queued', 'running') AND x.created_at < $2::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM workflow_approvals a WHERE a.execution_id = x.id AND a.state = 'open' AND a.expires_at > now())
 `
 
 type StalledExecutionsParams struct {
@@ -162,6 +163,7 @@ type StalledExecutionsParams struct {
 	Before      pgtype.Timestamptz
 }
 
+// A run that waits for a person's decision is not stalled (ADR 0029).
 func (q *Queries) StalledExecutions(ctx context.Context, arg StalledExecutionsParams) (int32, error) {
 	row := q.db.QueryRow(ctx, stalledExecutions, arg.WorkspaceID, arg.Before)
 	var column_1 int32
