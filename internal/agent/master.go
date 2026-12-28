@@ -150,7 +150,8 @@ func (m *Master) Extension() workflow.Extension {
 			_, command := config["command"]
 			return command
 		},
-		Action: m,
+		Reservable: true,
+		Action:     m,
 	}
 }
 

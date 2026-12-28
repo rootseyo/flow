@@ -435,7 +435,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Publishes an immutable version. Requires the Administrator or Editor role. When the latest version contains an approval step, only an Administrator may publish the next one. */
+        /** @description Publishes an immutable version. Requires the Administrator or Editor role. When the latest version contains an approval step, only an Administrator may publish the next one. When the workspace reserves agent tasks to Administrators (ADR 0030), only they may publish a definition with an agent.run step, here or when creating a workflow. */
         post: operations["publishWorkflowVersion"];
         delete?: never;
         options?: never;
@@ -1276,6 +1276,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspace/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Rules for what the members of the caller's workspace may publish (ADR 0030). */
+        get: operations["getWorkspacePolicies"];
+        /** @description Changes the rules. Workflows that are already active keep running. */
+        put: operations["setWorkspacePolicies"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/executions/{id}": {
         parameters: {
             query?: never;
@@ -1945,6 +1963,10 @@ export interface components {
              * @description When the last digest was sent
              */
             lastSentAt?: string;
+        };
+        WorkspacePolicies: {
+            /** @description Only Administrators may publish workflows with agent.run steps; others may run and activate only versions that an Administrator published. */
+            agentTasksAdminOnly: boolean;
         };
         WorkspaceUsage: {
             limits: components["schemas"]["UsageLimits"];
@@ -3296,7 +3318,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowVersion"];
                 };
             };
-            /** @description administrator_required_for_step or administrator_required_for_approval */
+            /** @description administrator_required_for_step, administrator_required_for_approval or administrator_required_for_agent_task */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3366,7 +3388,7 @@ export interface operations {
                     "application/json": components["schemas"]["Execution"];
                 };
             };
-            /** @description execution_limit_reached (the workspace used its monthly executions), or administrator_required_for_approval (an older version while the latest contains an approval step) */
+            /** @description execution_limit_reached (the workspace used its monthly executions), administrator_required_for_approval (an older version while the latest contains an approval step), or administrator_required_for_agent_task (the workspace reserves agent tasks to Administrators and none of them published this version) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5275,6 +5297,64 @@ export interface operations {
             };
         };
     };
+    getWorkspacePolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePolicies"];
+                };
+            };
+        };
+    };
+    setWorkspacePolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspacePolicies"];
+            };
+        };
+        responses: {
+            /** @description Updated rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspacePolicies"];
+                };
+            };
+            /** @description invalid_json */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description permission_denied (Administrators only) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getExecution: {
         parameters: {
             query?: never;
@@ -5457,7 +5537,7 @@ export interface operations {
         };
         responses: {
             200: components["responses"]["Activation"];
-            /** @description active_workflow_limit_reached (the workspace has the maximum number of active workflows), or administrator_required_for_approval (an older version while the latest contains an approval step) */
+            /** @description active_workflow_limit_reached (the workspace has the maximum number of active workflows), administrator_required_for_approval (an older version while the latest contains an approval step), or administrator_required_for_agent_task (the workspace reserves agent tasks to Administrators and none of them published this version) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5506,7 +5586,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Activation"];
-            /** @description administrator_required_for_approval (the active version is older than the latest */
+            /** @description administrator_required_for_approval (the active version is older than the latest, which contains an approval step), or administrator_required_for_agent_task (the workspace reserves agent tasks to Administrators and none of them published this version) */
             403: {
                 headers: {
                     [name: string]: unknown;

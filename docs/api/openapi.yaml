@@ -516,7 +516,8 @@ paths:
       operationId: publishWorkflowVersion
       description: >-
         Publishes an immutable version. Requires the Administrator or Editor role. When the latest version contains
-        an approval step, only an Administrator may publish the next one.
+        an approval step, only an Administrator may publish the next one. When the workspace reserves agent tasks to
+        Administrators (ADR 0030), only they may publish a definition with an agent.run step, here or when creating a workflow.
       security: [{session: []}]
       requestBody:
         required: true
@@ -539,7 +540,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/WorkflowVersion'}
-        '403': {description: administrator_required_for_step or administrator_required_for_approval}
+        '403': {description: 'administrator_required_for_step, administrator_required_for_approval or administrator_required_for_agent_task'}
         '409': {description: baseVersion is no longer the latest version, or the draft revision changed}
         '422': {$ref: '#/components/responses/InvalidWorkflow'}
   /api/v1/workflows/{id}/versions/{version}:
@@ -577,7 +578,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Execution'}
-        '403': {description: 'execution_limit_reached (the workspace used its monthly executions), or administrator_required_for_approval (an older version while the latest contains an approval step)'}
+        '403': {description: 'execution_limit_reached (the workspace used its monthly executions), administrator_required_for_approval (an older version while the latest contains an approval step), or administrator_required_for_agent_task (the workspace reserves agent tasks to Administrators and none of them published this version)'}
         '404': {description: Version not found}
         '422': {description: Input is not a supported JSON object}
   /api/v1/auth/options:
@@ -1504,6 +1505,34 @@ paths:
               schema: {$ref: '#/components/schemas/WorkspaceNotifications'}
         '400': {description: invalid_json}
         '403': {description: permission_denied (Administrators only)}
+  /api/v1/workspace/policies:
+    get:
+      operationId: getWorkspacePolicies
+      description: Rules for what the members of the caller's workspace may publish (ADR 0030).
+      security: [{session: []}]
+      responses:
+        '200':
+          description: Current rules
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspacePolicies'}
+    put:
+      operationId: setWorkspacePolicies
+      description: Changes the rules. Workflows that are already active keep running.
+      security: [{session: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspacePolicies'}
+      responses:
+        '200':
+          description: Updated rules
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspacePolicies'}
+        '400': {description: invalid_json}
+        '403': {description: permission_denied (Administrators only)}
   /api/v1/executions/{id}:
     parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
     get:
@@ -1622,7 +1651,7 @@ paths:
                 confirmHistorical: {type: boolean}
       responses:
         '200': {$ref: '#/components/responses/Activation'}
-        '403': {description: 'active_workflow_limit_reached (the workspace has the maximum number of active workflows), or administrator_required_for_approval (an older version while the latest contains an approval step)'}
+        '403': {description: 'active_workflow_limit_reached (the workspace has the maximum number of active workflows), administrator_required_for_approval (an older version while the latest contains an approval step), or administrator_required_for_agent_task (the workspace reserves agent tasks to Administrators and none of them published this version)'}
         '409': {description: confirmation_required}
         '422': {$ref: '#/components/responses/InvalidWorkflow'}
     delete:
@@ -1640,7 +1669,7 @@ paths:
       security: [{session: []}]
       responses:
         '200': {$ref: '#/components/responses/Activation'}
-        '403': {description: administrator_required_for_approval (the active version is older than the latest, which contains an approval step)}
+        '403': {description: 'administrator_required_for_approval (the active version is older than the latest, which contains an approval step), or administrator_required_for_agent_task (the workspace reserves agent tasks to Administrators and none of them published this version)'}
         '404': {description: workflow_not_active (no active webhook trigger)}
   /api/hooks/{token}:
     parameters: [{name: token, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{43}$'}}]
@@ -2154,6 +2183,16 @@ components:
         failureEmail: {type: boolean, description: Email Administrators about failed executions}
         emailAvailable: {type: boolean, description: False when the installation cannot send email}
         lastSentAt: {type: string, format: date-time, description: When the last digest was sent}
+    WorkspacePolicies:
+      type: object
+      additionalProperties: false
+      required: [agentTasksAdminOnly]
+      properties:
+        agentTasksAdminOnly:
+          type: boolean
+          description: >-
+            Only Administrators may publish workflows with agent.run steps; others may run and activate only
+            versions that an Administrator published.
     WorkspaceUsage:
       type: object
       required: [limits, connections, activeWorkflows, monthlyExecutions]

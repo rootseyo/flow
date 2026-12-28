@@ -459,24 +459,26 @@ type WorkflowNodeExecution struct {
 }
 
 type WorkflowVersion struct {
-	WorkspaceID string
-	WorkflowID  string
-	Version     int32
-	Definition  []byte
-	PublishedBy string
-	CreatedAt   pgtype.Timestamptz
-	Layout      []byte
+	WorkspaceID    string
+	WorkflowID     string
+	Version        int32
+	Definition     []byte
+	PublishedBy    string
+	CreatedAt      pgtype.Timestamptz
+	Layout         []byte
+	AdminPublished bool
 }
 
 type Workspace struct {
-	ID              string
-	Name            string
-	Timezone        string
-	CreatedAt       pgtype.Timestamptz
-	SuspendedAt     pgtype.Timestamptz
-	SuspendedReason string
-	CreatedVia      string
-	Plan            string
+	ID                  string
+	Name                string
+	Timezone            string
+	CreatedAt           pgtype.Timestamptz
+	SuspendedAt         pgtype.Timestamptz
+	SuspendedReason     string
+	CreatedVia          string
+	Plan                string
+	AgentTasksAdminOnly bool
 }
 
 type WorkspaceInvitation struct {

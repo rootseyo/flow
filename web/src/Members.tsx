@@ -5,6 +5,7 @@ import { ApiError, request, type Identity } from "./api/client";
 import type { components } from "./api/schema";
 import { useConfirm } from "./ConfirmDialog";
 import { FailureAlerts } from "./FailureAlerts";
+import { WorkspacePolicies } from "./WorkspacePolicies";
 
 type Member = components["schemas"]["Member"];
 type Invitation = components["schemas"]["Invitation"];
@@ -282,6 +283,7 @@ export function Members({
                 </div>
               )}
             </section>
+            <WorkspacePolicies lang={lang} />
             <FailureAlerts lang={lang} />
           </>
         )}

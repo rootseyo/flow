@@ -492,6 +492,7 @@ const en = {
   agent_commands_disabled: "The agent's machine does not allow remote commands.",
   administrator_required_for_step: "Only a workspace administrator can publish a step that runs a command on an agent.",
   administrator_required_for_approval: "This workflow has an approval step, so only an administrator can publish changes or use an older version. Save your changes as a draft and ask an administrator to publish them.",
+  administrator_required_for_agent_task: "This workspace lets only administrators publish workflows with agent tasks, and no administrator published this one. Save your changes as a draft and ask an administrator to publish them.",
   agent_task_unavailable: "The agent or task is unavailable.",
   agent_task_failed: "The agent task failed.",
   agent_task_timed_out: "The agent task timed out.",
@@ -751,6 +752,12 @@ const en = {
   same_email: "That is already your email address.",
   shared_workspace:
     "Other members still use your workspace. Remove them or hand it over before deleting your account.",
+  workspace_policies: "Publishing rules",
+  agent_tasks_admin_only: "Only administrators publish workflows with agent tasks",
+  agent_tasks_admin_only_help:
+    "Editors can still save drafts. Editors and operators can run and activate only versions that an administrator published.",
+  agent_tasks_admin_only_active:
+    "Workflows that were already active keep running. Check the ones with agent tasks and publish them again as an administrator.",
   failure_alerts: "Failure alerts",
   failure_alerts_email: "Email administrators when a run fails",
   failure_alerts_help:
@@ -1787,6 +1794,7 @@ const ko: typeof en = {
   agent_commands_disabled: "에이전트 머신이 원격 명령을 허용하지 않습니다.",
   administrator_required_for_step: "에이전트에서 명령을 실행하는 단계는 워크스페이스 관리자만 게시할 수 있습니다.",
   administrator_required_for_approval: "승인 단계가 있는 워크플로는 관리자만 변경을 게시하거나 이전 버전을 사용할 수 있습니다. 초안으로 저장한 뒤 관리자에게 게시를 요청하세요.",
+  administrator_required_for_agent_task: "이 워크스페이스에서는 에이전트 작업이 있는 워크플로를 관리자만 게시할 수 있으며, 관리자가 게시하지 않은 버전은 사용할 수 없습니다. 초안으로 저장한 뒤 관리자에게 게시를 요청하세요.",
   agent_task_unavailable: "에이전트 또는 작업을 사용할 수 없습니다.",
   agent_task_failed: "에이전트 작업이 실패했습니다.",
   agent_task_timed_out: "에이전트 작업 실행 시간이 초과되었습니다.",
@@ -2041,6 +2049,12 @@ const ko: typeof en = {
   same_email: "이미 사용 중인 내 이메일 주소입니다.",
   shared_workspace:
     "다른 구성원이 아직 워크스페이스를 쓰고 있습니다. 구성원을 정리하거나 넘긴 뒤 계정을 삭제하세요.",
+  workspace_policies: "게시 규칙",
+  agent_tasks_admin_only: "에이전트 작업이 있는 워크플로는 관리자만 게시",
+  agent_tasks_admin_only_help:
+    "편집자는 초안을 저장할 수 있습니다. 편집자와 운영자는 관리자가 게시한 버전만 실행하고 활성화할 수 있습니다.",
+  agent_tasks_admin_only_active:
+    "이미 활성화된 워크플로는 계속 실행됩니다. 에이전트 작업이 있는 워크플로를 확인하고 관리자가 다시 게시하세요.",
   failure_alerts: "실패 알림",
   failure_alerts_email: "실행이 실패하면 관리자에게 이메일 보내기",
   failure_alerts_help:

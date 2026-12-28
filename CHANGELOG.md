@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Administrators can let only administrators publish workflows with agent tasks (Members page, `GET`/`PUT /api/v1/workspace/policies`, migration 00031). Others can then run and activate only versions that an administrator published. Off by default; already active workflows keep running. See ADR 0030.
 - AI agents: on the Agents page, administrators add AI agents with their own Anthropic, OpenAI or Google Gemini API key (stored encrypted), pick a model (suggested or loaded from the provider) and test them; everyone sees each agent's 30-day calls and tokens, tokens per day and every call's prompt and answer. The new "Ask AI agent" workflow step (`ai.prompt`) sends a prompt with `{{ expression }}` placeholders and passes `text`, parsed `json` and token usage to later steps. Migration 00029. See ADR 0028.
 - Machine agents can be a Premium feature: with `BRIGHTFLOW_AGENTS_PLAN=premium`, registering agents, running commands and agent steps need a premium workspace (`premium_required`); the operator API sets the plan (`PUT /operator/v1/workspaces/{id}/plan`). The Agents page has AI agents and Machine agents tabs.
 - Running workflows glow bright green on the dashboard, in table rows, badges and status dots, so they stand out from finished ones.

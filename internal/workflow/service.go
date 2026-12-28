@@ -38,6 +38,10 @@ var ErrAdministratorRequired = errors.New("workflow requires an administrator")
 // approval, so only a workspace administrator may replace or go around it.
 var ErrProtected = errors.New("workflow is protected by an approval step")
 
+// ErrReserved means the workspace lets only administrators publish workflows
+// with steps such as agent tasks, and no administrator published this one.
+var ErrReserved = errors.New("workspace reserves this workflow to administrators")
+
 type Service struct {
 	pool   *pgxpool.Pool
 	client *river.Client[pgx.Tx]
@@ -376,23 +380,55 @@ func checkProtected(ctx context.Context, q *dbsql.Queries, actor auth.Identity, 
 	return nil
 }
 
-// CheckVersionUse refuses to run or activate an older version when the latest
-// one contains a protected step: the older one may lack it. It locks the
-// workflow, so that a version published at the same moment counts as well.
-func CheckVersionUse(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32) error {
-	latest, err := q.LockLatestVersion(ctx, dbsql.LockLatestVersionParams{WorkspaceID: actor.WorkspaceID, ID: id})
-	if err != nil || latest == version {
+// checkReserved refuses actors other than administrators when the workspace
+// reserves the definition's steps to administrators.
+func checkReserved(ctx context.Context, q *dbsql.Queries, actor auth.Identity, document json.RawMessage) error {
+	if actor.Role == "Administrator" || !current().reservable(document) {
+		return nil
+	}
+	reserved, err := q.AgentTasksAdminOnly(ctx, actor.WorkspaceID)
+	if err != nil {
 		return err
 	}
-	return checkProtected(ctx, q, actor, id, latest)
+	if reserved {
+		return ErrReserved
+	}
+	return nil
+}
+
+// CheckVersionUse decides whether the actor may run or activate a version. It
+// refuses an older version when the latest one contains a protected step: the
+// older one may lack it. It locks the workflow, so that a version published at
+// the same moment counts as well. It also refuses a version with reserved steps
+// that no administrator published, such as one from before the workspace
+// reserved them.
+func CheckVersionUse(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32) error {
+	latest, err := q.LockLatestVersion(ctx, dbsql.LockLatestVersionParams{WorkspaceID: actor.WorkspaceID, ID: id})
+	if err != nil {
+		return err
+	}
+	if latest != version {
+		if err := checkProtected(ctx, q, actor, id, latest); err != nil {
+			return err
+		}
+	}
+	row, err := q.GetWorkflowVersion(ctx, dbsql.GetWorkflowVersionParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id, Version: version})
+	if err != nil || row.AdminPublished {
+		return err
+	}
+	return checkReserved(ctx, q, actor, row.Definition)
 }
 
 func publish(ctx context.Context, q *dbsql.Queries, actor auth.Identity, id string, version int32, document, layout json.RawMessage) (dbsql.WorkflowVersion, error) {
 	if actor.Role != "Administrator" && current().requiresAdministrator(document) {
 		return dbsql.WorkflowVersion{}, ErrAdministratorRequired
 	}
+	if err := checkReserved(ctx, q, actor, document); err != nil {
+		return dbsql.WorkflowVersion{}, err
+	}
 	row, err := q.PublishWorkflowVersion(ctx, dbsql.PublishWorkflowVersionParams{
 		WorkspaceID: actor.WorkspaceID, WorkflowID: id, Version: version, Definition: document, Layout: layout, PublishedBy: actor.UserID,
+		AdminPublished: actor.Role == "Administrator",
 	})
 	if err != nil {
 		return row, err

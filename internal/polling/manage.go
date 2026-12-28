@@ -359,7 +359,8 @@ func (m *Manager) RotateWebhook(ctx context.Context, actor auth.Identity, workfl
 		if err != nil {
 			return err
 		}
-		// The new URL starts the active version, which may lack the approval step.
+		// The new URL starts the active version, which may lack the approval step
+		// or contain an agent task that no administrator published.
 		if err := workflow.CheckVersionUse(ctx, q, actor, workflowID, sub.Version); err != nil {
 			return err
 		}

@@ -42,7 +42,7 @@ What the code allowed and prevented before this decision:
 
 ## Limits
 
-- **An Editor can build a separate workflow without an approval.** The rule above protects a flow that has the step; it does not stop an Editor from creating another flow that runs the same named agent task or Jira write, or from deleting the flow. Fixed shell commands are safe from this, because only Administrators may publish them. Until a workspace can restrict named agent tasks to Administrators, do not sell the step as a complete control against editors.
+- **An Editor can build a separate workflow without an approval.** The rule above protects a flow that has the step; it does not stop an Editor from creating another flow that runs the same named agent task or Jira write, or from deleting the flow. Fixed shell commands are safe from this, because only Administrators may publish them. A workspace can reserve agent tasks to Administrators (ADR 0030); this is off by default and does not cover Jira writes or other connectors, so do not sell the step as a complete control against editors.
 - **Publishing does not move an active trigger.** If an older version without the approval is already active, it keeps running until someone activates the new version.
 - **The master enforces the approval, not the agent.** The agent still runs only commands or tasks its host allows, but a compromised master could skip the approval. Do not describe the step as cryptographically enforced.
 - **The Jira reporter is not checked against the approver.** Jira may hide email addresses, so the page shows the reporter only if the message includes it.

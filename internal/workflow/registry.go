@@ -56,6 +56,9 @@ type Extension struct {
 	// of a workflow contains one, only administrators may publish the next
 	// version, or run or activate an older one.
 	Protected bool
+	// Reservable lets a workspace reserve publishing workflows with this node
+	// to administrators, for steps that act inside the customer's network.
+	Reservable bool
 }
 
 var (
@@ -99,6 +102,7 @@ type nodeType struct {
 	// requireBranch: every outgoing edge must name a branch.
 	requireBranch bool
 	protected     bool
+	reservable    bool
 }
 
 type registry struct {
@@ -174,6 +178,7 @@ func newRegistry(extra []Extension) registry {
 			sample:        e.Sample,
 			requireBranch: e.RequireBranch,
 			protected:     e.Protected,
+			reservable:    e.Reservable,
 			build: func(config map[string]any) (evaluateNode, error) {
 				if validate != nil {
 					if err := validate(config); err != nil {
@@ -236,6 +241,12 @@ func (r registry) requiresAdministrator(document json.RawMessage) bool {
 // protects reports whether a valid definition contains a protected node.
 func (r registry) protects(document json.RawMessage) bool {
 	return r.contains(document, func(typ nodeType, _ Node) bool { return typ.protected })
+}
+
+// reservable reports whether a valid definition contains a node that a
+// workspace may reserve to administrators.
+func (r registry) reservable(document json.RawMessage) bool {
+	return r.contains(document, func(typ nodeType, _ Node) bool { return typ.reservable })
 }
 
 // contains errs on the safe side: an unreadable definition matches.

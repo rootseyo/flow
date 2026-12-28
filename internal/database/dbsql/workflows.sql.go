@@ -380,7 +380,7 @@ func (q *Queries) GetActionAttempt(ctx context.Context, arg GetActionAttemptPara
 }
 
 const getLatestWorkflowVersion = `-- name: GetLatestWorkflowVersion :one
-SELECT v.workspace_id, v.workflow_id, v.version, v.definition, v.published_by, v.created_at, v.layout FROM workflow_versions v
+SELECT v.workspace_id, v.workflow_id, v.version, v.definition, v.published_by, v.created_at, v.layout, v.admin_published FROM workflow_versions v
 JOIN workflows w ON w.workspace_id = v.workspace_id AND w.id = v.workflow_id AND w.latest_version = v.version
 WHERE w.workspace_id = $1 AND w.id = $2
 `
@@ -401,6 +401,7 @@ func (q *Queries) GetLatestWorkflowVersion(ctx context.Context, arg GetLatestWor
 		&i.PublishedBy,
 		&i.CreatedAt,
 		&i.Layout,
+		&i.AdminPublished,
 	)
 	return i, err
 }
@@ -485,7 +486,7 @@ func (q *Queries) GetWorkflowExecution(ctx context.Context, arg GetWorkflowExecu
 }
 
 const getWorkflowVersion = `-- name: GetWorkflowVersion :one
-SELECT workspace_id, workflow_id, version, definition, published_by, created_at, layout FROM workflow_versions WHERE workspace_id = $1 AND workflow_id = $2 AND version = $3
+SELECT workspace_id, workflow_id, version, definition, published_by, created_at, layout, admin_published FROM workflow_versions WHERE workspace_id = $1 AND workflow_id = $2 AND version = $3
 `
 
 type GetWorkflowVersionParams struct {
@@ -505,6 +506,7 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 		&i.PublishedBy,
 		&i.CreatedAt,
 		&i.Layout,
+		&i.AdminPublished,
 	)
 	return i, err
 }
@@ -934,17 +936,18 @@ func (q *Queries) LockWorkflowExecution(ctx context.Context, arg LockWorkflowExe
 }
 
 const publishWorkflowVersion = `-- name: PublishWorkflowVersion :one
-INSERT INTO workflow_versions (workspace_id, workflow_id, version, definition, layout, published_by)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING workspace_id, workflow_id, version, definition, published_by, created_at, layout
+INSERT INTO workflow_versions (workspace_id, workflow_id, version, definition, layout, published_by, admin_published)
+VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING workspace_id, workflow_id, version, definition, published_by, created_at, layout, admin_published
 `
 
 type PublishWorkflowVersionParams struct {
-	WorkspaceID string
-	WorkflowID  string
-	Version     int32
-	Definition  []byte
-	Layout      []byte
-	PublishedBy string
+	WorkspaceID    string
+	WorkflowID     string
+	Version        int32
+	Definition     []byte
+	Layout         []byte
+	PublishedBy    string
+	AdminPublished bool
 }
 
 func (q *Queries) PublishWorkflowVersion(ctx context.Context, arg PublishWorkflowVersionParams) (WorkflowVersion, error) {
@@ -955,6 +958,7 @@ func (q *Queries) PublishWorkflowVersion(ctx context.Context, arg PublishWorkflo
 		arg.Definition,
 		arg.Layout,
 		arg.PublishedBy,
+		arg.AdminPublished,
 	)
 	var i WorkflowVersion
 	err := row.Scan(
@@ -965,6 +969,7 @@ func (q *Queries) PublishWorkflowVersion(ctx context.Context, arg PublishWorkflo
 		&i.PublishedBy,
 		&i.CreatedAt,
 		&i.Layout,
+		&i.AdminPublished,
 	)
 	return i, err
 }

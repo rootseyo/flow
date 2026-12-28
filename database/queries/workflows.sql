@@ -52,8 +52,8 @@ WHERE workspace_id = $1 AND id = $2 AND latest_version = sqlc.arg(base_version)
 RETURNING latest_version;
 
 -- name: PublishWorkflowVersion :one
-INSERT INTO workflow_versions (workspace_id, workflow_id, version, definition, layout, published_by)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
+INSERT INTO workflow_versions (workspace_id, workflow_id, version, definition, layout, published_by, admin_published)
+VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
 
 -- name: GetWorkflowVersion :one
 SELECT * FROM workflow_versions WHERE workspace_id = $1 AND workflow_id = $2 AND version = $3;
