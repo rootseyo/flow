@@ -243,6 +243,15 @@ const en = {
   approval_no_approver: "Nobody can approve this. Add an approver other than the person who starts the run.",
   approval_text_too_long: "The request text is too long.",
   approval_title_empty: "The request has no title.",
+  report_title: "Approval and execution report",
+  report_help:
+    "Who started each run, who decided, what ran and how it ended, as a CSV file for spreadsheets. Covers runs started in the period, in the workspace's time zone. Each download is recorded in the audit log.",
+  report_limits:
+    "Deleted workflows are not included, because deleting a workflow also deletes its runs and approvals. Commands run from the Agents page are not included either.",
+  report_from: "From",
+  report_to: "To",
+  report_download: "Download CSV",
+  invalid_report_period: "Choose a period of at most 366 days that ends on or after its start.",
   approvals_disabled: "Approvals are not available on this server.",
   deleted_account: "Deleted account",
   status_waiting_approval: "Waiting for approval",
@@ -1544,6 +1553,15 @@ const ko: typeof en = {
   approval_no_approver: "승인할 수 있는 사람이 없습니다. 실행을 시작하는 사람이 아닌 승인자를 추가하세요.",
   approval_text_too_long: "요청 내용이 너무 깁니다.",
   approval_title_empty: "요청 제목이 비어 있습니다.",
+  report_title: "승인·실행 보고서",
+  report_help:
+    "누가 실행하고 결정했는지, 무엇이 실행되고 어떻게 끝났는지를 스프레드시트용 CSV 파일로 받습니다. 워크스페이스 시간대 기준으로 기간 안에 시작된 실행이 들어갑니다. 내려받을 때마다 감사 로그에 남습니다.",
+  report_limits:
+    "삭제한 워크플로는 들어가지 않습니다. 워크플로를 삭제하면 실행과 승인 기록도 함께 지워집니다. 에이전트 화면에서 직접 실행한 명령도 들어가지 않습니다.",
+  report_from: "시작일",
+  report_to: "종료일",
+  report_download: "CSV 내려받기",
+  invalid_report_period: "종료일이 시작일보다 빠르지 않은 366일 이내의 기간을 고르세요.",
   approvals_disabled: "이 서버에서는 승인 기능을 사용할 수 없습니다.",
   deleted_account: "삭제된 계정",
   status_waiting_approval: "승인 대기 중",

@@ -28,7 +28,7 @@ IT and operations teams of companies with 50–500 people that use Jira, served 
 
 1. Approval step in workflows. Done (ADR 0029); delivery through a real mail provider is not verified. Only Administrators change a flow that has the step, and a workspace can reserve publishing agent tasks to them (ADR 0030).
 2. Live verification of that flow: a Jira Cloud test tenant (P1.4) and an agent installed on real Linux and Windows hosts.
-3. Approval and execution report for auditors.
+3. Approval and execution report for auditors. Done as CSV (ADR 0031); runs of deleted workflows are missing from it.
 
 ### P0 — before sign-up opens
 

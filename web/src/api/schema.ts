@@ -669,6 +669,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Approval and execution report as CSV (ADR 0031): one row per approval, agent task or other action step of the runs created in the period, with who started the run, who decided and the result. Administrators only. Each export is audited. Cells that a spreadsheet would read as a formula start with an apostrophe. */
+        get: operations["exportApprovalReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members": {
         parameters: {
             query?: never;
@@ -3732,6 +3749,47 @@ export interface operations {
             };
             /** @description approvals_disabled */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    exportApprovalReport: {
+        parameters: {
+            query: {
+                /** @description First day in the workspace's time zone */
+                from: string;
+                /** @description Last day */
+                to: string;
+                /** @description Language of headers and labels */
+                lang?: "en" | "ko";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UTF-8 with a byte order mark */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description permission_denied (Administrators only) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description invalid_report_period */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

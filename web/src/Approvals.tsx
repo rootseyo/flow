@@ -5,6 +5,7 @@ import { ApiError, request } from "./api/client";
 import type { components } from "./api/schema";
 import { useConfirm } from "./ConfirmDialog";
 import { navigate } from "./route";
+import { ReportExport } from "./ReportExport";
 
 type List = components["schemas"]["ApprovalList"];
 type Open = components["schemas"]["OpenApproval"];
@@ -12,7 +13,15 @@ type Open = components["schemas"]["OpenApproval"];
 const REFRESH = 15000;
 
 /** Requests of approval steps, waiting and recently decided (ADR 0029). */
-export function Approvals({ lang, back }: { lang: string; back: () => void }) {
+export function Approvals({
+  lang,
+  back,
+  role = "",
+}: {
+  lang: string;
+  back: () => void;
+  role?: string;
+}) {
   const t = i18n.getFixedT(lang);
   const [list, setList] = useState<List | null>(null);
   const [comments, setComments] = useState<Record<string, string>>({});
@@ -207,6 +216,7 @@ export function Approvals({ lang, back }: { lang: string; back: () => void }) {
           </ul>
         </section>
       )}
+      {role === "Administrator" && <ReportExport lang={lang} />}
       {confirmDialog}
     </>
   );

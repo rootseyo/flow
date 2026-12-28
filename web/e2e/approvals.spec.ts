@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 const password = process.env.BRIGHTFLOW_TEST_APPROVAL_PASSWORD;
@@ -70,9 +71,21 @@ test("build an approval flow and decide it on a phone", async ({ page, browser }
   await approve.tap();
   await mobile.getByRole("dialog").getByRole("button", { name: "Approve" }).tap();
   await expect(mobile.getByRole("status")).toContainText("Approved.");
+  await expect(mobile.getByTestId("report-export")).toHaveCount(0);
   await phone.close();
 
   // The desktop follows the run to its end without a reload.
   await expect(page.getByTestId("execution-status")).toHaveText("Succeeded");
   await expect(page.locator(".nodeResults li.succeeded", { hasText: "approval1" })).toContainText("approved");
+
+  // The administrator takes the decision out as a report; the approver cannot.
+  await page.getByRole("navigation").getByRole("button", { name: "Approvals" }).click();
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download CSV" }).click();
+  const file = await waiting;
+  expect(file.suggestedFilename()).toMatch(/^brightflow-report-.*\.csv$/);
+  const csv = await readFile(await file.path(), "utf8");
+  expect(csv.startsWith("\ufeffRun started,")).toBe(true);
+  expect(csv).toContain("Deploy warehouse,Version 1.4,");
+  if (shots) await page.screenshot({ path: `${shots}/report.png`, fullPage: true });
 });

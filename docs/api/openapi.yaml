@@ -724,6 +724,25 @@ paths:
         '409': {description: 'approval_closed (already decided, expired or the execution ended)'}
         '422': {description: approval_comment_required or invalid_approval_decision}
         '503': {description: approvals_disabled}
+  /api/v1/reports/approvals:
+    get:
+      operationId: exportApprovalReport
+      description: >-
+        Approval and execution report as CSV (ADR 0031): one row per approval, agent task or other action step of
+        the runs created in the period, with who started the run, who decided and the result. Administrators only.
+        Each export is audited. Cells that a spreadsheet would read as a formula start with an apostrophe.
+      security: [{session: []}]
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}, description: First day in the workspace's time zone}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}, description: Last day, at most 366 days including the first}
+        - {name: lang, in: query, schema: {type: string, enum: [en, ko], default: en}, description: Language of headers and labels}
+      responses:
+        '200':
+          description: UTF-8 with a byte order mark
+          content:
+            text/csv: {schema: {type: string}}
+        '403': {description: permission_denied (Administrators only)}
+        '422': {description: invalid_report_period}
   /api/v1/members:
     get:
       operationId: listMembers

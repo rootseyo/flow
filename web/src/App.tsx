@@ -406,7 +406,7 @@ export function App() {
           ) : page === "system" && identity.selfHosted ? (
             <System lang={lang} back={home} />
           ) : page === "approvals" ? (
-            <Approvals key={identity.workspaceId} lang={lang} back={home} />
+            <Approvals key={identity.workspaceId} lang={lang} back={home} role={identity.role} />
           ) : page === "events" ? (
             <EventSources lang={lang} role={identity.role} back={home} />
           ) : page === "account" ? (

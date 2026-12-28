@@ -2804,6 +2804,20 @@ dialog.confirmDialog p {
 .approvalPanel {
   margin-bottom: 16px;
 }
+.reportForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin: 12px 0;
+}
+.reportForm label,
+.reportForm input {
+  margin-bottom: 0;
+}
+.reportForm button {
+  min-height: 44px;
+}
 .approvalPanel > h2 {
   margin-bottom: 14px;
 }
