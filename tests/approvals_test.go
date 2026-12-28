@@ -644,6 +644,15 @@ func TestApprovals(t *testing.T) {
 	t.Run("deletion and migration rollback", func(t *testing.T) {
 		id := run(leadFlow)
 		waitOpen("lead", id)
+		if _, err := p.Exec(ctx, `UPDATE workspace_members SET role = 'Editor' WHERE user_id = $1`, ids["viewer"]); err != nil {
+			t.Fatal(err)
+		}
+		if body := call("viewer", "DELETE", "/api/v1/workflows/"+leadFlow.ID, nil, 403, nil); !strings.Contains(body, `"administrator_required_to_delete"`) {
+			t.Fatal(body)
+		}
+		if len(list("lead").Open) != 1 {
+			t.Fatal("a refused deletion removed the request")
+		}
 		call("admin", "DELETE", "/api/v1/workflows/"+leadFlow.ID, nil, 204, nil)
 		if len(list("lead").Open) != 0 {
 			t.Fatal("a deleted workflow left its request behind")

@@ -59,6 +59,29 @@ func (q *Queries) AdvanceWorkflowVersion(ctx context.Context, arg AdvanceWorkflo
 	return latest_version, err
 }
 
+const auditWorkflowDeleted = `-- name: AuditWorkflowDeleted :exec
+INSERT INTO audit_logs (workspace_id, actor_id, action, resource_id, detail)
+VALUES ($1, $2, 'workflow.deleted', $3, json_build_object('name', $4::text))
+`
+
+type AuditWorkflowDeletedParams struct {
+	WorkspaceID string
+	ActorID     pgtype.UUID
+	ResourceID  pgtype.UUID
+	Name        string
+}
+
+// The name is kept here because nothing else holds it afterwards.
+func (q *Queries) AuditWorkflowDeleted(ctx context.Context, arg AuditWorkflowDeletedParams) error {
+	_, err := q.db.Exec(ctx, auditWorkflowDeleted,
+		arg.WorkspaceID,
+		arg.ActorID,
+		arg.ResourceID,
+		arg.Name,
+	)
+	return err
+}
+
 const beginActionAttempt = `-- name: BeginActionAttempt :one
 UPDATE workflow_action_attempts SET attempts = attempts + 1, updated_at = now()
 WHERE execution_id = $1 AND position = $2 RETURNING attempts, waits
@@ -511,6 +534,32 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 	return i, err
 }
 
+const hasAccountableRuns = `-- name: HasAccountableRuns :one
+SELECT EXISTS (
+    SELECT 1 FROM workflow_executions x
+    JOIN workflow_versions v ON v.workspace_id = x.workspace_id AND v.workflow_id = x.workflow_id AND v.version = x.version
+    CROSS JOIN LATERAL json_array_elements(v.definition->'nodes') node
+    WHERE x.workspace_id = $1 AND x.workflow_id = $2
+      AND node->>'type' <> ALL ($3::text[])
+      AND (x.status IN ('queued', 'running')
+           OR EXISTS (SELECT 1 FROM workflow_action_attempts t WHERE t.execution_id = x.id AND t.node_id = node->>'id')))
+`
+
+type HasAccountableRunsParams struct {
+	WorkspaceID   string
+	WorkflowID    string
+	OrdinaryTypes []string
+}
+
+// Whether a run reached a step that is not one of the given ordinary types, or
+// still may because it has not ended.
+func (q *Queries) HasAccountableRuns(ctx context.Context, arg HasAccountableRunsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasAccountableRuns, arg.WorkspaceID, arg.WorkflowID, arg.OrdinaryTypes)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertWorkflowDraft = `-- name: InsertWorkflowDraft :one
 INSERT INTO workflow_drafts (workspace_id, workflow_id, definition, layout, base_version, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -933,6 +982,22 @@ func (q *Queries) LockWorkflowExecution(ctx context.Context, arg LockWorkflowExe
 		&i.TriggerKind,
 	)
 	return i, err
+}
+
+const lockWorkflowVersions = `-- name: LockWorkflowVersions :exec
+SELECT version FROM workflow_versions WHERE workspace_id = $1 AND workflow_id = $2 ORDER BY version FOR UPDATE
+`
+
+type LockWorkflowVersionsParams struct {
+	WorkspaceID string
+	WorkflowID  string
+}
+
+// Holds back new runs, whose foreign key needs these rows, until the
+// transaction ends.
+func (q *Queries) LockWorkflowVersions(ctx context.Context, arg LockWorkflowVersionsParams) error {
+	_, err := q.db.Exec(ctx, lockWorkflowVersions, arg.WorkspaceID, arg.WorkflowID)
+	return err
 }
 
 const publishWorkflowVersion = `-- name: PublishWorkflowVersion :one

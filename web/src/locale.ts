@@ -247,7 +247,7 @@ const en = {
   report_help:
     "Who started each run, who decided, what ran and how it ended, as a CSV file for spreadsheets. Covers runs started in the period, in the workspace's time zone. Each download is recorded in the audit log.",
   report_limits:
-    "Deleted workflows are not included, because deleting a workflow also deletes its runs and approvals. Commands run from the Agents page are not included either.",
+    "Deleted workflows are not included, because deleting a workflow also deletes its runs and approvals. Only administrators can delete a workflow with approvals or agent tasks in its runs. Commands run from the Agents page are not included either.",
   report_from: "From",
   report_to: "To",
   report_download: "Download CSV",
@@ -501,6 +501,7 @@ const en = {
   agent_commands_disabled: "The agent's machine does not allow remote commands.",
   administrator_required_for_step: "Only a workspace administrator can publish a step that runs a command on an agent.",
   administrator_required_for_approval: "This workflow has an approval step, so only an administrator can publish changes or use an older version. Save your changes as a draft and ask an administrator to publish them.",
+  administrator_required_to_delete: "This workflow has runs with approvals or agent tasks, so only an administrator can delete it and their records. You can turn it off instead.",
   administrator_required_for_agent_task: "This workspace lets only administrators publish workflows with agent tasks, and no administrator published this one. Save your changes as a draft and ask an administrator to publish them.",
   agent_task_unavailable: "The agent or task is unavailable.",
   agent_task_failed: "The agent task failed.",
@@ -1557,7 +1558,7 @@ const ko: typeof en = {
   report_help:
     "누가 실행하고 결정했는지, 무엇이 실행되고 어떻게 끝났는지를 스프레드시트용 CSV 파일로 받습니다. 워크스페이스 시간대 기준으로 기간 안에 시작된 실행이 들어갑니다. 내려받을 때마다 감사 로그에 남습니다.",
   report_limits:
-    "삭제한 워크플로는 들어가지 않습니다. 워크플로를 삭제하면 실행과 승인 기록도 함께 지워집니다. 에이전트 화면에서 직접 실행한 명령도 들어가지 않습니다.",
+    "삭제한 워크플로는 들어가지 않습니다. 워크플로를 삭제하면 실행과 승인 기록도 함께 지워집니다. 승인이나 에이전트 작업이 실행된 워크플로는 관리자만 삭제할 수 있습니다. 에이전트 화면에서 직접 실행한 명령도 들어가지 않습니다.",
   report_from: "시작일",
   report_to: "종료일",
   report_download: "CSV 내려받기",
@@ -1812,6 +1813,7 @@ const ko: typeof en = {
   agent_commands_disabled: "에이전트 머신이 원격 명령을 허용하지 않습니다.",
   administrator_required_for_step: "에이전트에서 명령을 실행하는 단계는 워크스페이스 관리자만 게시할 수 있습니다.",
   administrator_required_for_approval: "승인 단계가 있는 워크플로는 관리자만 변경을 게시하거나 이전 버전을 사용할 수 있습니다. 초안으로 저장한 뒤 관리자에게 게시를 요청하세요.",
+  administrator_required_to_delete: "승인이나 에이전트 작업이 포함된 실행 기록이 있어 관리자만 이 워크플로를 삭제할 수 있습니다. 삭제 대신 비활성화할 수 있습니다.",
   administrator_required_for_agent_task: "이 워크스페이스에서는 에이전트 작업이 있는 워크플로를 관리자만 게시할 수 있으며, 관리자가 게시하지 않은 버전은 사용할 수 없습니다. 초안으로 저장한 뒤 관리자에게 게시를 요청하세요.",
   agent_task_unavailable: "에이전트 또는 작업을 사용할 수 없습니다.",
   agent_task_failed: "에이전트 작업이 실패했습니다.",

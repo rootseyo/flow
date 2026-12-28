@@ -23,7 +23,7 @@ The migration cannot know earlier roles, so it marks existing versions by the pu
 - **Active triggers keep running.** Turning the setting on does not stop a schedule, a Jira trigger or a webhook that is already active, because that could break production automation without warning. The Members page says so. An Administrator has to check these workflows and publish them again, or deactivate them.
 - **Only agent steps are covered.** Editors can still publish Jira writes, HTTP requests and other connector actions without an approval.
 - **It does not require an approval.** An Administrator may publish an agent task without an approval step, and Editors and Operators may then run that version.
-- **Editors can still delete a workflow** or remove the agent step from it.
+- **Editors can still remove the agent step** from a workflow. They can no longer delete a workflow whose runs reached one (ADR 0032).
 
 ## Acceptance
 

@@ -54,10 +54,12 @@ type Extension struct {
 	AdministratorOnly func(config map[string]any) bool
 	// Protected marks a control such as an approval. While the latest version
 	// of a workflow contains one, only administrators may publish the next
-	// version, or run or activate an older one.
+	// version, or run or activate an older one. Only administrators may delete
+	// a workflow whose runs reached one.
 	Protected bool
 	// Reservable lets a workspace reserve publishing workflows with this node
-	// to administrators, for steps that act inside the customer's network.
+	// to administrators, for steps that act inside the customer's network. Only
+	// administrators may delete a workflow whose runs reached one.
 	Reservable bool
 }
 
@@ -247,6 +249,19 @@ func (r registry) protects(document json.RawMessage) bool {
 // workspace may reserve to administrators.
 func (r registry) reservable(document json.RawMessage) bool {
 	return r.contains(document, func(typ nodeType, _ Node) bool { return typ.reservable })
+}
+
+// ordinaryTypes lists the node types that are neither protected nor reservable.
+// Types that are no longer registered are missing from it, so their runs count
+// as accountable.
+func (r registry) ordinaryTypes() []string {
+	var types []string
+	for _, typ := range r.nodes {
+		if !typ.protected && !typ.reservable {
+			types = append(types, typ.Type)
+		}
+	}
+	return types
 }
 
 // contains errs on the safe side: an unreadable definition matches.

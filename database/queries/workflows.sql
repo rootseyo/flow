@@ -181,6 +181,28 @@ WITH s AS (DELETE FROM schedule_subscriptions WHERE schedule_subscriptions.works
 DELETE FROM polling_subscriptions WHERE polling_subscriptions.workspace_id = $1 AND polling_subscriptions.workflow_id = $2
 RETURNING stream_id;
 
+-- name: LockWorkflowVersions :exec
+-- Holds back new runs, whose foreign key needs these rows, until the
+-- transaction ends.
+SELECT version FROM workflow_versions WHERE workspace_id = $1 AND workflow_id = $2 ORDER BY version FOR UPDATE;
+
+-- name: HasAccountableRuns :one
+-- Whether a run reached a step that is not one of the given ordinary types, or
+-- still may because it has not ended.
+SELECT EXISTS (
+    SELECT 1 FROM workflow_executions x
+    JOIN workflow_versions v ON v.workspace_id = x.workspace_id AND v.workflow_id = x.workflow_id AND v.version = x.version
+    CROSS JOIN LATERAL json_array_elements(v.definition->'nodes') node
+    WHERE x.workspace_id = $1 AND x.workflow_id = $2
+      AND node->>'type' <> ALL (sqlc.arg(ordinary_types)::text[])
+      AND (x.status IN ('queued', 'running')
+           OR EXISTS (SELECT 1 FROM workflow_action_attempts t WHERE t.execution_id = x.id AND t.node_id = node->>'id')));
+
+-- name: AuditWorkflowDeleted :exec
+-- The name is kept here because nothing else holds it afterwards.
+INSERT INTO audit_logs (workspace_id, actor_id, action, resource_id, detail)
+VALUES ($1, $2, 'workflow.deleted', $3, json_build_object('name', sqlc.arg(name)::text));
+
 -- name: DeleteWorkflowExecutionDetails :exec
 WITH d AS (DELETE FROM event_deliveries WHERE event_deliveries.workflow_id = sqlc.arg(workflow_id)::uuid),
      a AS (DELETE FROM workflow_action_attempts WHERE execution_id IN (

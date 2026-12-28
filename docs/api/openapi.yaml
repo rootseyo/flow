@@ -427,10 +427,12 @@ paths:
       operationId: deleteWorkflow
       description: >-
         Deletes a workflow with its active trigger, versions, draft and execution history; a shared Jira polling
-        stream without other subscribers pauses. Normalized events stay. Requires the Administrator or Editor role.
+        stream without other subscribers pauses. Normalized events stay. Requires the Administrator or Editor role;
+        only Administrators may delete a workflow with runs that reached an approval or agent task, or that still may.
       security: [{session: []}]
       responses:
         '204': {description: Workflow deleted}
+        '403': {description: 'permission_denied, or administrator_required_to_delete (its runs hold approvals or agent tasks)'}
         '404': {description: Workflow not found in this workspace}
   /api/v1/workflows/{id}/draft:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]

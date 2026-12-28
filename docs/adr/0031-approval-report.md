@@ -22,7 +22,7 @@ IT and operations teams have to show an auditor who asked for a change, who appr
 
 ## Limits
 
-- **Deleted workflows are missing.** Deleting a workflow deletes its runs and approvals, and Editors may delete workflows. Only the audit log still has the deletion and the decisions, without the workflow's name. The page says so. The report is therefore not proof of completeness against someone who may delete workflows.
+- **Deleted workflows are missing.** Deleting a workflow deletes its runs and approvals. Only Administrators may delete one whose runs reached an approval or agent task (ADR 0032), but Editors may still delete workflows with only other action steps, such as Jira writes. The audit log keeps the deletion with the workflow's name, and the decisions. The page says so. The report is therefore not proof of completeness against an Administrator.
 - Commands that Administrators run from the Agents page are not included.
 - The source of an event run is unknown once retention has removed the event (90 days by default).
 - The file is not signed, so it can be changed after the download.

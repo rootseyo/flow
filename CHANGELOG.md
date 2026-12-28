@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Only Administrators can delete a workflow with runs that reached an approval or agent task, or that still may (`administrator_required_to_delete`). The audit entry of a deletion now holds the workflow's name. See ADR 0032.
 - Administrators can download an approval and execution report as CSV for a period on the Approvals page (`GET /api/v1/reports/approvals`): who started each run, who decided, what ran and how it ended. Each download is audited. Runs of deleted workflows are not included. See ADR 0031.
 - Administrators can let only administrators publish workflows with agent tasks (Members page, `GET`/`PUT /api/v1/workspace/policies`, migration 00031). Others can then run and activate only versions that an administrator published. Off by default; already active workflows keep running. See ADR 0030.
 - AI agents: on the Agents page, administrators add AI agents with their own Anthropic, OpenAI or Google Gemini API key (stored encrypted), pick a model (suggested or loaded from the provider) and test them; everyone sees each agent's 30-day calls and tokens, tokens per day and every call's prompt and answer. The new "Ask AI agent" workflow step (`ai.prompt`) sends a prompt with `{{ expression }}` placeholders and passes `text`, parsed `json` and token usage to later steps. Migration 00029. See ADR 0028.

@@ -70,6 +70,43 @@ test("Workflows shows status badges, Never run, and debounces search queries", a
   expect(urls.some((u) => u.includes("workflows?q=missing"))).toBe(true);
 });
 
+test("A refused deletion keeps the tile and says who may delete it", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "DELETE"
+        ? Response.json(
+            { error: "administrator_required_to_delete" },
+            { status: 403 },
+          )
+        : Response.json({
+            items: [
+              {
+                id: "w1",
+                name: "Deploy",
+                latestVersion: 1,
+                createdAt: "2026-12-01T00:00:00Z",
+                runs24h: 0,
+                failed24h: 0,
+              },
+            ],
+          }),
+    ),
+  );
+  render(<Workflows lang="en" role="Editor" back={() => {}} />);
+  await screen.findByText("Deploy");
+  fireEvent.click(screen.getByRole("button", { name: "Delete workflow" }));
+  fireEvent.click(
+    (await screen.findAllByRole("button", { name: "Delete workflow" })).find(
+      (b) => b.className.includes("destructive"),
+    )!,
+  );
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "only an administrator can delete it",
+  );
+  expect(screen.getAllByTestId("workflow-tile")).toHaveLength(1);
+});
+
 test("Workflow tiles show outcome borders, schedule, failures, filters and delete", async () => {
   const now = new Date();
   const later = new Date(now);

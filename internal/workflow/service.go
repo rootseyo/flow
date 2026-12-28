@@ -42,6 +42,10 @@ var ErrProtected = errors.New("workflow is protected by an approval step")
 // with steps such as agent tasks, and no administrator published this one.
 var ErrReserved = errors.New("workspace reserves this workflow to administrators")
 
+// ErrAccountable means the workflow has runs with approvals or steps such as
+// agent tasks, whose records only an administrator may delete with it.
+var ErrAccountable = errors.New("workflow has records that only an administrator may delete")
+
 type Service struct {
 	pool   *pgxpool.Pool
 	client *river.Client[pgx.Tx]
@@ -575,11 +579,13 @@ func EnqueueEventTx(ctx context.Context, tx pgx.Tx, client *river.Client[pgx.Tx]
 }
 
 // Delete removes a workflow with its trigger, versions, draft and execution
-// history. Shared polling streams without other subscribers pause.
+// history. Shared polling streams without other subscribers pause. Only
+// administrators may delete one whose runs an auditor may ask for (ADR 0032).
 func (s *Service) Delete(ctx context.Context, actor auth.Identity, id string) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := dbsql.New(tx)
-		if _, err := q.LockWorkflow(ctx, dbsql.LockWorkflowParams{WorkspaceID: actor.WorkspaceID, ID: id}); err != nil {
+		name, err := q.LockWorkflow(ctx, dbsql.LockWorkflowParams{WorkspaceID: actor.WorkspaceID, ID: id})
+		if err != nil {
 			return err
 		}
 		streams, err := q.DeleteWorkflowTriggers(ctx, dbsql.DeleteWorkflowTriggersParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id})
@@ -589,6 +595,21 @@ func (s *Service) Delete(ctx context.Context, actor auth.Identity, id string) er
 		for _, stream := range streams {
 			if err := q.RefreshStreamInterval(ctx, stream); err != nil {
 				return err
+			}
+		}
+		// After the triggers, in the order in which a trigger starts a run.
+		if err := q.LockWorkflowVersions(ctx, dbsql.LockWorkflowVersionsParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id}); err != nil {
+			return err
+		}
+		if actor.Role != "Administrator" {
+			accountable, err := q.HasAccountableRuns(ctx, dbsql.HasAccountableRunsParams{
+				WorkspaceID: actor.WorkspaceID, WorkflowID: id, OrdinaryTypes: current().ordinaryTypes(),
+			})
+			if err != nil {
+				return err
+			}
+			if accountable {
+				return ErrAccountable
 			}
 		}
 		if err := q.DeleteWorkflowExecutionDetails(ctx, dbsql.DeleteWorkflowExecutionDetailsParams{WorkspaceID: actor.WorkspaceID, WorkflowID: id}); err != nil {
@@ -603,6 +624,12 @@ func (s *Service) Delete(ctx context.Context, actor auth.Identity, id string) er
 		if err := q.DeleteWorkflowRow(ctx, dbsql.DeleteWorkflowRowParams{WorkspaceID: actor.WorkspaceID, ID: id}); err != nil {
 			return err
 		}
-		return audit(ctx, q, actor, id, "workflow.deleted")
+		var resource pgtype.UUID
+		if err := resource.Scan(id); err != nil {
+			return err
+		}
+		return q.AuditWorkflowDeleted(ctx, dbsql.AuditWorkflowDeletedParams{
+			WorkspaceID: actor.WorkspaceID, ActorID: auth.UUID(actor.UserID), ResourceID: resource, Name: name,
+		})
 	})
 }

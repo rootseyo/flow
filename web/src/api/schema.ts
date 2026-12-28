@@ -359,7 +359,7 @@ export interface paths {
         get: operations["getWorkflow"];
         put?: never;
         post?: never;
-        /** @description Deletes a workflow with its active trigger, versions, draft and execution history; a shared Jira polling stream without other subscribers pauses. Normalized events stay. Requires the Administrator or Editor role. */
+        /** @description Deletes a workflow with its active trigger, versions, draft and execution history; a shared Jira polling stream without other subscribers pauses. Normalized events stay. Requires the Administrator or Editor role; only Administrators may delete a workflow with runs that reached an approval or agent task, or that still may. */
         delete: operations["deleteWorkflow"];
         options?: never;
         head?: never;
@@ -3123,6 +3123,13 @@ export interface operations {
         responses: {
             /** @description Workflow deleted */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description permission_denied, or administrator_required_to_delete (its runs hold approvals or agent tasks) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
