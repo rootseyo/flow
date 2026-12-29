@@ -92,7 +92,7 @@ SELECT * FROM resource_snapshots WHERE stream_id = $1 AND resource_id = ANY(sqlc
 INSERT INTO resource_snapshots (stream_id, resource_id, resource_key, updated_at, fields)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (stream_id, resource_id) DO UPDATE SET
-    resource_key = EXCLUDED.resource_key, updated_at = EXCLUDED.updated_at, fields = EXCLUDED.fields
+    resource_key = EXCLUDED.resource_key, updated_at = EXCLUDED.updated_at, fields = EXCLUDED.fields, retrieved_at = now()
 WHERE resource_snapshots.updated_at <= EXCLUDED.updated_at;
 
 -- name: InsertEvent :one

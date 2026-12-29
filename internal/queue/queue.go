@@ -8,6 +8,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/database/dbsql"
 	"github.com/BrightNetworks-kr/B-Flow/internal/notify"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
+	"github.com/BrightNetworks-kr/B-Flow/internal/privacy"
 	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/schedule"
 	"github.com/BrightNetworks-kr/B-Flow/internal/workflow"
@@ -58,6 +59,9 @@ type Config struct {
 	// ApprovalMail tells approvers about requests (ADR 0029); without a mailer
 	// the requests appear only on the Approvals page.
 	ApprovalMail approvals.MailWorker
+	// Privacy reports stored Atlassian accounts and erases personal data on
+	// request (ADR 0033); nil without BrightFlow's Atlassian app.
+	Privacy *privacy.Reporter
 	// RetryPolicy overrides River's exponential backoff (tests use a short fixed delay).
 	RetryPolicy river.ClientRetryPolicy
 }
@@ -79,6 +83,11 @@ func New(pool *pgxpool.Pool, cfg Config) (*river.Client[pgx.Tx], error) {
 	if cfg.Notifier != nil {
 		periodic = append(periodic, river.NewPeriodicJob(river.PeriodicInterval(notify.Interval),
 			func() (river.JobArgs, *river.InsertOpts) { return notify.Args{}, nil }, nil))
+	}
+	river.AddWorker(workers, &privacy.Worker{Reporter: cfg.Privacy})
+	if cfg.Privacy != nil {
+		periodic = append(periodic, river.NewPeriodicJob(river.PeriodicInterval(privacy.Interval),
+			func() (river.JobArgs, *river.InsertOpts) { return privacy.Args{}, nil }, &river.PeriodicJobOpts{RunOnStart: true}))
 	}
 	if cfg.Engine != nil {
 		river.AddWorker(workers, &polling.DispatchWorker{Engine: cfg.Engine})

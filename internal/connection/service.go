@@ -39,6 +39,9 @@ type Service struct {
 	Google *GoogleApp
 	// Atlassian is the server-owned OAuth app used for Jira Cloud.
 	Atlassian *AtlassianApp
+	// ReportConnection is the Jira Cloud connection that signs personal data
+	// reports, normally one of the app owner's (ADR 0033). Empty: any.
+	ReportConnection string
 	// PublicURL is the origin the OAuth callback is served from.
 	PublicURL string
 	// RefuseInternalAuth rejects internal-use-only authentication methods (API

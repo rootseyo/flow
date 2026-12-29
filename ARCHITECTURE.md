@@ -44,6 +44,7 @@ normalized_events, event_deliveries, api_request_metrics, audit_logs, river_*
 | internal/webhook | Generic webhook trigger: URL tokens (hash only), receiving requests as events that start executions (ADR 0026) |
 | internal/notify | Failure email digests to workspace Administrators: periodic River job, per-workspace cursor and setting (ADR 0024) |
 | internal/operator | Operator API for the Bright admin console (separate listener, bearer token) |
+| internal/privacy | Reports stored Atlassian accounts to Atlassian and erases their personal data on request: periodic River job (ADR 0033). A new place that stores Jira user data must be added to its scan and erasure |
 | internal/system | Read-only health checks (database, River queue and leader, executions, polling, schedules, connections) |
 | internal/server | HTTP API and SSE |
 | internal/queue | River client per process role |

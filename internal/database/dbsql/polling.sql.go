@@ -277,7 +277,7 @@ func (q *Queries) GetPollingSubscription(ctx context.Context, arg GetPollingSubs
 }
 
 const getSnapshots = `-- name: GetSnapshots :many
-SELECT stream_id, resource_id, resource_key, updated_at, fields FROM resource_snapshots WHERE stream_id = $1 AND resource_id = ANY($2::text[])
+SELECT stream_id, resource_id, resource_key, updated_at, fields, retrieved_at FROM resource_snapshots WHERE stream_id = $1 AND resource_id = ANY($2::text[])
 `
 
 type GetSnapshotsParams struct {
@@ -300,6 +300,7 @@ func (q *Queries) GetSnapshots(ctx context.Context, arg GetSnapshotsParams) ([]R
 			&i.ResourceKey,
 			&i.UpdatedAt,
 			&i.Fields,
+			&i.RetrievedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -928,7 +929,7 @@ const upsertSnapshot = `-- name: UpsertSnapshot :exec
 INSERT INTO resource_snapshots (stream_id, resource_id, resource_key, updated_at, fields)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (stream_id, resource_id) DO UPDATE SET
-    resource_key = EXCLUDED.resource_key, updated_at = EXCLUDED.updated_at, fields = EXCLUDED.fields
+    resource_key = EXCLUDED.resource_key, updated_at = EXCLUDED.updated_at, fields = EXCLUDED.fields, retrieved_at = now()
 WHERE resource_snapshots.updated_at <= EXCLUDED.updated_at
 `
 

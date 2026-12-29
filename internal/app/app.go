@@ -31,6 +31,7 @@ import (
 	"github.com/BrightNetworks-kr/B-Flow/internal/notify"
 	"github.com/BrightNetworks-kr/B-Flow/internal/operator"
 	"github.com/BrightNetworks-kr/B-Flow/internal/polling"
+	"github.com/BrightNetworks-kr/B-Flow/internal/privacy"
 	"github.com/BrightNetworks-kr/B-Flow/internal/queue"
 	"github.com/BrightNetworks-kr/B-Flow/internal/quota"
 	"github.com/BrightNetworks-kr/B-Flow/internal/server"
@@ -172,6 +173,7 @@ func Run(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
+		connections.ReportConnection = strings.TrimSpace(os.Getenv("BRIGHTFLOW_ATLASSIAN_REPORT_CONNECTION"))
 		// Gmail connections use BrightFlow's Google OAuth client; every role
 		// that runs actions needs it to refresh tokens. The web role reports
 		// configuration errors when it reads the same settings below.
@@ -218,9 +220,13 @@ func Run(ctx context.Context, args []string) error {
 				approvalMail = approvals.MailWorker{Mailer: mailer, PublicURL: accountConfig.PublicURL}
 			}
 		}
+		var reporter *privacy.Reporter
+		if connections != nil && connections.Atlassian != nil {
+			reporter = &privacy.Reporter{Pool: pool, API: connections}
+		}
 		client, err := queue.New(pool, queue.Config{
 			Workers: count, Workflows: mode != "poller", Polling: mode != "worker", PollingWorkers: pollers, Engine: engine,
-			EventRetention: time.Duration(retention) * 24 * time.Hour, Limits: limits, Notifier: notifier, ApprovalMail: approvalMail,
+			EventRetention: time.Duration(retention) * 24 * time.Hour, Limits: limits, Notifier: notifier, ApprovalMail: approvalMail, Privacy: reporter,
 		})
 		if err != nil {
 			return err

@@ -115,6 +115,13 @@ type ApiRequestMetric struct {
 	TotalMs      int64
 }
 
+type AtlassianAccountReport struct {
+	AccountHash  []byte
+	State        string
+	ReportedAt   pgtype.Timestamptz
+	NextReportAt pgtype.Timestamptz
+}
+
 type AuditLog struct {
 	ID          string
 	WorkspaceID string
@@ -305,6 +312,7 @@ type ResourceSnapshot struct {
 	ResourceKey string
 	UpdatedAt   pgtype.Timestamptz
 	Fields      []byte
+	RetrievedAt pgtype.Timestamptz
 }
 
 type ScheduleSubscription struct {

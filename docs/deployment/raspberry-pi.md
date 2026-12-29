@@ -135,4 +135,6 @@ Register BrightFlow's OAuth 2.0 (3LO) app in the Atlassian developer console and
 
 Set `BRIGHTFLOW_ATLASSIAN_CLIENT_ID` and `BRIGHTFLOW_ATLASSIAN_CLIENT_SECRET_FILE` for the application and any roles that run Jira jobs. For Docker Compose, mount the secret file read-only at that container path using a local Compose override. See [Atlassian's OAuth 3LO documentation](https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/).
 
+With the app configured, the worker reports stored Atlassian accounts and erases personal data when Atlassian asks for it (ADR 0033). Set `BRIGHTFLOW_ATLASSIAN_REPORT_CONNECTION` to the ID of a Jira Cloud connection authorized by the app owner's Atlassian account; without it any Jira Cloud connection signs the reports. A failed `privacy.report` job or the log line "cannot be reported" means that reports are not arriving.
+
 Administrators start from Connections → Jira Cloud → Connect on Atlassian. BrightFlow names the connection after the granted site. If Atlassian returns several Jira sites, the administrator chooses which one to connect after returning to BrightFlow.

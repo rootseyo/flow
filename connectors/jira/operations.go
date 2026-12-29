@@ -223,7 +223,10 @@ type IssueSummary struct {
 	Status   string `json:"status"`
 	Priority string `json:"priority"`
 	Assignee string `json:"assignee"`
-	Updated  string `json:"updated"`
+	// AssigneeAccountID lets the stored name be found again when Atlassian asks
+	// for its erasure (ADR 0033). Empty for Jira Data Center.
+	AssigneeAccountID string `json:"assigneeAccountId"`
+	Updated           string `json:"updated"`
 }
 
 // SearchIssues returns up to limit issues matching a JQL query, in the query's order.
@@ -251,6 +254,7 @@ func (c *Client) SearchIssues(ctx context.Context, config Config, auth connector
 				Priority *struct{ Name string } `json:"priority"`
 				Assignee *struct {
 					DisplayName string `json:"displayName"`
+					AccountID   string `json:"accountId"`
 				} `json:"assignee"`
 			} `json:"fields"`
 		} `json:"issues"`
@@ -269,7 +273,7 @@ func (c *Client) SearchIssues(ctx context.Context, config Config, auth connector
 			item.Priority = issue.Fields.Priority.Name
 		}
 		if issue.Fields.Assignee != nil {
-			item.Assignee = issue.Fields.Assignee.DisplayName
+			item.Assignee, item.AssigneeAccountID = issue.Fields.Assignee.DisplayName, issue.Fields.Assignee.AccountID
 		}
 		issues = append(issues, item)
 	}
