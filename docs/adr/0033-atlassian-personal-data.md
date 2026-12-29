@@ -1,6 +1,6 @@
 # 0033. Report and erase Atlassian personal data
 
-Accepted and implemented 2026-12-29. Not deployed.
+Accepted, implemented and deployed 2026-12-29.
 
 ## Context
 
@@ -32,7 +32,7 @@ BrightFlow stores names, email addresses and account IDs of Jira users: in event
 - Backups hold erased data until they are pruned. After a restore, accounts closed since the backup are reported once more and erased again.
 - A pass reads all stored Jira events. That is fine at today's size; with millions of events it needs an index of accounts.
 - Without a 3LO connection nothing can be reported; the log says so.
-- Verified against a mock only. The real endpoint, its scopes and the header have not been tried.
+- Atlassian accepted the first live report on 2026-12-29 (one account, no erasure requested), with the scopes the app already has. An erasure request, a refusal and a different `Cycle-Period` have been tested against a mock only.
 
 ## Acceptance
 
