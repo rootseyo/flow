@@ -2,6 +2,7 @@ User-agent: *
 Allow: /$
 Allow: /terms
 Allow: /privacy
+Allow: /atlassian/
 Allow: /og-image.png
 Disallow: /
 

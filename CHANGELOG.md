@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a privacy policy and terms of service for the Atlassian connection, in English (`/atlassian/privacy`, `/atlassian/terms`) and Korean (`/atlassian/ko/privacy`, `/atlassian/ko/terms`), for registration with BrightFlow's Atlassian app. They explain the policies accepted at sign-up and do not replace them.
 - BrightFlow reports the Atlassian accounts whose personal data it stores to Atlassian's personal data reporting API once per cycle (7 days by default) and erases names, email addresses and account IDs when Atlassian says that an account was closed or changed. It runs only with BrightFlow's Atlassian app; `BRIGHTFLOW_ATLASSIAN_REPORT_CONNECTION` selects the app owner's connection. Jira search results now include `assigneeAccountId`. Migration 00032. See ADR 0033.
 - Only Administrators can delete a workflow with runs that reached an approval or agent task, or that still may (`administrator_required_to_delete`). The audit entry of a deletion now holds the workflow's name. See ADR 0032.
 - Administrators can download an approval and execution report as CSV for a period on the Approvals page (`GET /api/v1/reports/approvals`): who started each run, who decided, what ran and how it ended. Each download is audited. Runs of deleted workflows are not included. See ADR 0031.

@@ -193,7 +193,12 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 		r.Get(file, files.ServeHTTP)
 	}
 	// Policy pages are static documents linked from sign-up (BRIGHTFLOW_TERMS_URL, BRIGHTFLOW_PRIVACY_URL).
-	for path, file := range map[string]string{"/terms": "terms.html", "/privacy": "privacy.html"} {
+	// The /atlassian pages are registered with BrightFlow's app in the Atlassian developer console.
+	for path, file := range map[string]string{
+		"/terms": "terms.html", "/privacy": "privacy.html",
+		"/atlassian/terms": "atlassian-terms.en.html", "/atlassian/privacy": "atlassian-privacy.en.html",
+		"/atlassian/ko/terms": "atlassian-terms.ko.html", "/atlassian/ko/privacy": "atlassian-privacy.ko.html",
+	} {
 		r.Get(path, func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, assets, file) })
 	}
 	return r
