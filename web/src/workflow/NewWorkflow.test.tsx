@@ -1,11 +1,18 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
+  NewWorkflow,
   instantiate,
   startsFor,
   templatesFor,
   withAgentTask,
   type Template,
 } from "./NewWorkflow";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const tpl = (
   id: string,
@@ -100,4 +107,32 @@ test("an agent starter preserves the Jira trigger and runs the chosen task", () 
   expect(flow.nodes[1]).toEqual({ id: "runTask", type: "agent.run", config: { agent: "build-host", task: "check" } });
   expect(flow.edges).toEqual([{ from: "trigger", to: "runTask" }]);
   expect(base.definition.nodes).toHaveLength(1);
+});
+
+test("an app the server lacks offers no templates, and a blank name is refused", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      Response.json({
+        items: url.endsWith("connectors")
+          ? [{ type: "gmail", available: false }]
+          : url.endsWith("workflow-templates")
+            ? [tpl("t", "manual", ["gmail"])]
+            : [],
+      }),
+    ),
+  );
+  const run = vi.fn();
+  render(<NewWorkflow lang="en" busy={false} run={run} created={() => undefined} />);
+  await screen.findByText("Not configured");
+  fireEvent.click(screen.getByRole("radio", { name: /Gmail/ }));
+  screen.getByText(/not configured on this server yet/);
+  expect(screen.queryByRole("radiogroup", { name: "Templates" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("radio", { name: /Manual/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /Blank/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: /name/i }), { target: { value: "   " } });
+  fireEvent.submit(screen.getByRole("textbox", { name: /name/i }).closest("form")!);
+  screen.getByText("Enter a workflow name.");
+  expect(run).not.toHaveBeenCalled();
 });

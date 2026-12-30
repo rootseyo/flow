@@ -3,10 +3,12 @@ import {
   Activity,
   BadgeCheck,
   ChevronRight,
+  Gauge,
   GitBranch,
   History,
   Globe2,
   LayoutGrid,
+  Menu,
   MenuSquare,
   Moon,
   Plug,
@@ -15,6 +17,7 @@ import {
   Sun,
   UserRound,
   Users,
+  X,
 } from "lucide-react";
 import i18n from "./locale";
 import { Account, type AccountReturn } from "./Account";
@@ -29,8 +32,15 @@ import { Invitation, invitationKey } from "./Invitation";
 import { Members } from "./Members";
 import { Overview } from "./Overview";
 import { System } from "./System";
+import { Usage } from "./Usage";
 import { UsageBanner } from "./UsageBanner";
-import { api, ApiError, request, type Identity } from "./api/client";
+import {
+  api,
+  ApiError,
+  request,
+  setUnauthorizedHandler,
+  type Identity,
+} from "./api/client";
 import type { components } from "./api/schema";
 import {
   isKnownRoute,
@@ -58,6 +68,7 @@ type Page =
   | "executions"
   | "agents"
   | "system"
+  | "usage"
   | "account"
   | "members"
   | "invite"
@@ -74,6 +85,7 @@ const sections: Partial<Record<Page, string>> = {
   executions: "execution_history",
   agents: "agents",
   system: "system_health",
+  usage: "usage_page",
   account: "account_settings",
   members: "members",
   invite: "invitation_title",
@@ -92,6 +104,7 @@ export function App() {
   );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [accountReturn, setAccountReturn] = useState<AccountReturn>();
   const [returned, setReturned] = useState<
     { id?: string; error?: string } | undefined
@@ -100,6 +113,7 @@ export function App() {
   const [dark, setDark] = useState(
     () => localStorage.getItem("theme") === "dark",
   );
+  const [menuOpen, setMenuOpen] = useState(false);
   const t = i18n.getFixedT(lang);
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -178,6 +192,15 @@ export function App() {
   useEffect(() => {
     void open();
   }, []);
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setNavigationGuard(null);
+      setIdentity(null);
+      setSessionExpired(true);
+      setGate("auth");
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
   async function logout() {
     try {
       setNavigationGuard(null);
@@ -203,8 +226,8 @@ export function App() {
     }
     if (
       identity &&
-      route.page === "connections" &&
-      identity.role !== "Administrator"
+      ((route.page === "connections" && identity.role !== "Administrator") ||
+        (route.page === "system" && !identity.selfHosted))
     ) {
       navigate({ page: "home" }, { replace: true });
     }
@@ -231,7 +254,7 @@ export function App() {
     { page: "agents", name: "agents", icon: Server },
     ...(identity?.selfHosted
       ? [{ page: "system" as const, name: "system_health", icon: Activity }]
-      : []),
+      : [{ page: "usage" as const, name: "usage_page", icon: Gauge }]),
     { page: "members", name: "members", icon: Users },
     ...(identity?.role === "Administrator"
       ? [{ page: "connections" as const, name: "connections", icon: Plug }]
@@ -242,31 +265,56 @@ export function App() {
   // The account page shows what a returning link reported only once.
   useEffect(() => {
     if (page !== "account") setAccountReturn(undefined);
+    setMenuOpen(false);
   }, [page]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
   return (
     <div className="shell">
       <a className="skipLink" href="#main-content">
         {t("skip_to_content")}
       </a>
-      <aside>
-        <div className="brand">
-          <img className="brandIcon" src="/icon.svg" alt="" />
-          BrightFlow
+      <aside className={menuOpen ? "menuOpen" : undefined}>
+        <div className="railTop">
+          <div className="brand">
+            <img className="brandIcon" src="/icon.svg" alt="" />
+            BrightFlow
+          </div>
+          {signedIn && (
+            <button
+              type="button"
+              className="mobileMenuToggle"
+              aria-expanded={menuOpen}
+              aria-controls="workspace-nav"
+              aria-label={t(menuOpen ? "close_menu" : "open_menu")}
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              {menuOpen ? <X size={18} /> : <Menu size={18} />}
+              <span>{t(menuOpen ? "close_menu" : "open_menu")}</span>
+            </button>
+          )}
         </div>
         {signedIn ? (
           <>
             {workspaces.length > 1 ? (
               <select
-                className="railTitle"
+                className="railTitle workspaceSelect"
                 aria-label={t("switch_workspace")}
                 value={identity.workspaceId}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setMenuOpen(false);
                   void request("auth/workspace", "POST", {
                     workspaceId: e.target.value,
                   })
                     .then(open)
-                    .catch(() => setError("failed"))
-                }
+                    .catch(() => setError("failed"));
+                }}
               >
                 {workspaces.map((w) => (
                   <option key={w.id} value={w.id} disabled={w.suspended}>
@@ -277,13 +325,16 @@ export function App() {
             ) : (
               <div className="railTitle">{identity.workspace}</div>
             )}
-            <nav aria-label={t("navigation")}>
+            <nav id="workspace-nav" aria-label={t("navigation")}>
               {nav.map((item) => (
                 <button
                   key={item.page}
                   className={"railItem " + (page === item.page ? "active" : "")}
                   aria-current={page === item.page ? "page" : undefined}
-                  onClick={() => navigate({ page: item.page })}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    navigate({ page: item.page });
+                  }}
                 >
                   <span className="railIcon">
                     <item.icon size={17} />
@@ -361,7 +412,14 @@ export function App() {
                   onDone={() => setInvitation("")}
                 />
               )}
-              <Auth lang={lang} onSignedIn={open} />
+              <Auth
+                lang={lang}
+                noticeKey={sessionExpired ? "session_expired" : undefined}
+                onSignedIn={() => {
+                  setSessionExpired(false);
+                  return open();
+                }}
+              />
             </>
           ) : identity.policiesPending && page !== "account" ? (
             <Consent
@@ -405,6 +463,8 @@ export function App() {
             <Agents key={identity.workspaceId} lang={lang} identity={identity} back={home} />
           ) : page === "system" && identity.selfHosted ? (
             <System lang={lang} back={home} />
+          ) : page === "usage" ? (
+            <Usage lang={lang} back={home} />
           ) : page === "approvals" ? (
             <Approvals key={identity.workspaceId} lang={lang} back={home} role={identity.role} />
           ) : page === "events" ? (

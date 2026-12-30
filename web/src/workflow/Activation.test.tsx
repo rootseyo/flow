@@ -32,7 +32,7 @@ test("webhook URL is shown once and can be replaced", async () => {
       const method = init?.method ?? "GET";
       calls.push({ url, method });
       if (method === "GET")
-        return Response.json({ error: "workflow_not_active" }, { status: 404 });
+        return new Response(null, { status: 204 });
       if (url.endsWith("/webhook-token"))
         return Response.json({
           ...base,
@@ -95,4 +95,31 @@ test("a stored webhook activation shows no URL", async () => {
   expect(screen.getByTestId("activation-state").textContent).not.toContain(
     "none yet",
   );
+});
+
+test("an inactive workflow answers without a body and can be activated once", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "PUT"
+        ? Response.json(base)
+        : new Response(null, { status: 204 }),
+    ),
+  );
+  render(
+    <ActivationPanel
+      workflowId="w1"
+      version={1}
+      latest={1}
+      canActivate
+      t={t}
+      lang="en"
+    />,
+  );
+  await screen.findByText(/Not active\./);
+  expect(screen.queryByRole("alert")).toBeNull();
+  const activate = screen.getByRole("button", { name: /Activate version 1/ });
+  fireEvent.click(activate);
+  await screen.findByText(/webhook URL ending in/);
+  expect(activate).toHaveProperty("disabled", true);
 });

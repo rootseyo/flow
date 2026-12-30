@@ -20,6 +20,12 @@ export function api(
 export async function api(path: string, body?: unknown) {
   return request(path, body === undefined ? "GET" : "POST", body);
 }
+let onUnauthorized: (() => void) | null = null;
+/** Registers a callback invoked when an authenticated API call returns 401. */
+export function setUnauthorizedHandler(fn: (() => void) | null): void {
+  onUnauthorized = fn;
+}
+
 export async function request<T>(
   path: string,
   method = "GET",
@@ -36,7 +42,16 @@ export async function request<T>(
   });
   if (!response.ok) {
     const problem = await response.json().catch(() => ({}));
-    throw new ApiError(problem.error || "failed", problem.detail || "");
+    const code = problem.error || "failed";
+    if (
+      response.status === 401 &&
+      code === "sign_in_required" &&
+      !path.startsWith("auth/") &&
+      onUnauthorized
+    ) {
+      onUnauthorized();
+    }
+    throw new ApiError(code, problem.detail || "");
   }
   // 204 and bodiless 202 responses (sign-up, reset requests) carry no JSON.
   const text = response.status === 204 ? "" : await response.text();

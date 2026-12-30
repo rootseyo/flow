@@ -406,23 +406,31 @@ func (m *Manager) Deactivate(ctx context.Context, actor auth.Identity, workflowI
 	})
 }
 
-func (m *Manager) Activation(ctx context.Context, workspace, workflowID string) (Activation, error) {
+// Activation returns the active trigger of a workflow, nil while it is inactive.
+func (m *Manager) Activation(ctx context.Context, workspace, workflowID string) (*Activation, error) {
 	q := dbsql.New(m.pool)
 	if scheduled, err := q.GetScheduleSubscription(ctx, dbsql.GetScheduleSubscriptionParams{WorkspaceID: workspace, WorkflowID: workflowID}); err == nil {
-		return scheduleActivation(scheduled), nil
+		active := scheduleActivation(scheduled)
+		return &active, nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return Activation{}, err
+		return nil, err
 	}
 	if hooked, err := q.GetWebhookSubscription(ctx, dbsql.GetWebhookSubscriptionParams{WorkspaceID: workspace, WorkflowID: workflowID}); err == nil {
-		return webhookActivation(hooked), nil
+		active := webhookActivation(hooked)
+		return &active, nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
-		return Activation{}, err
+		return nil, err
 	}
 	row, err := q.GetPollingSubscription(ctx, dbsql.GetPollingSubscriptionParams{WorkspaceID: workspace, WorkflowID: workflowID})
-	if err != nil {
-		return Activation{}, err
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Inactive is a normal state; only an unknown workflow is an error.
+		_, err = q.GetWorkflow(ctx, dbsql.GetWorkflowParams{WorkspaceID: workspace, ID: workflowID})
+		return nil, err
 	}
-	return Activation{
+	if err != nil {
+		return nil, err
+	}
+	return &Activation{
 		WorkflowID: row.WorkflowID, Version: row.Version, Kind: "polling", StreamID: row.StreamID, ConnectionID: row.ConnectionID, JQL: row.ScopeJql,
 		Events: row.EventTypes, Fields: row.Fields, Interval: row.IntervalSeconds, IncludeSelf: row.IncludeSelf, StartsAt: row.StartsAt.Time, ActivatedAt: row.ActivatedAt.Time,
 	}, nil

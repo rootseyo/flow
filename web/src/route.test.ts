@@ -24,6 +24,7 @@ test("parseRoute and routePath round-trip all supported routes", () => {
     { page: "events" },
     { page: "agents" },
     { page: "system" },
+    { page: "usage" },
     { page: "members" },
     { page: "connections" },
     { page: "account" },

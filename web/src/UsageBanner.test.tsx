@@ -60,3 +60,17 @@ test("UsageBanner shows warning at 80%, alert at 100%, and re-appears on escalat
   render(<UsageBanner lang="en" workspaceId="ws-1" />);
   await screen.findByRole("alert");
 });
+
+test("UsageBanner opens the page that shows the usage", async () => {
+  for (const [selfHosted, path] of [
+    [false, "/usage"],
+    [true, "/system"],
+  ] as const) {
+    stubUsage(80, 100);
+    render(<UsageBanner lang="en" workspaceId="ws-1" selfHosted={selfHosted} />);
+    fireEvent.click(await screen.findByRole("button", { name: "View usage" }));
+    expect(window.location.pathname).toBe(path);
+    cleanup();
+  }
+  window.history.replaceState(null, "", "/");
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Pause, Play, RefreshCw, RotateCcw } from "lucide-react";
 import type { components } from "./api/schema";
 import { ApiError, request } from "./api/client";
@@ -37,6 +37,10 @@ export function EventSources({
   const [runs, setRuns] = useState<{ stream: string; items: Run[] } | null>(
     null,
   );
+  const openStreamRef = useRef<string | null>(null);
+  useEffect(() => {
+    openStreamRef.current = runs?.stream ?? null;
+  }, [runs?.stream]);
   const [reset, setReset] = useState<string | null>(null);
   const [resetTo, setResetTo] = useState("");
   const [busy, setBusy] = useState(true);
@@ -47,14 +51,23 @@ export function EventSources({
     value ? new Date(value).toLocaleString(lang) : "—";
 
   async function load() {
-    const [s, e, u] = await Promise.all([
+    const activeStream = openStreamRef.current;
+    const [s, e, u, r] = await Promise.all([
       request<{ items: Stream[] }>("polling-streams"),
       request<{ items: EventRecord[] }>("events"),
       request<{ items: Usage[] }>("api-usage?hours=24"),
+      activeStream
+        ? request<{ items: Run[] }>(`polling-streams/${activeStream}/runs`).catch(
+            () => null,
+          )
+        : Promise.resolve(null),
     ]);
     setStreams(s.items);
     setEvents(e.items);
     setUsage(u.items);
+    if (activeStream && openStreamRef.current === activeStream && r) {
+      setRuns({ stream: activeStream, items: r.items });
+    }
   }
   async function run(job: () => Promise<void>, done?: string) {
     setBusy(true);

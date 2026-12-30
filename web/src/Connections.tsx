@@ -736,7 +736,7 @@ export function Connections({
                     </button>
                   ) : (
                     <button
-                      className="secondary"
+                      className="secondary destructive"
                       disabled={busy}
                       onClick={() => setRemove(true)}
                     >
@@ -745,11 +745,52 @@ export function Connections({
                   )}
                 </div>
               )}
-              {projects !== null && (
-                <pre className="jiraResult">
-                  {JSON.stringify(projects, null, 2)}
-                </pre>
-              )}
+              {projects !== null && (() => {
+                const items = (
+                  projects as {
+                    values?: {
+                      id?: string;
+                      key?: string;
+                      name?: string;
+                      projectTypeKey?: string;
+                      style?: string;
+                    }[];
+                  }
+                )?.values;
+                if (Array.isArray(items)) {
+                  return (
+                    <div className="tableWrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>{t("jira_project_key")}</th>
+                            <th>{t("jira_project_name")}</th>
+                            <th>{t("jira_project_type")}</th>
+                            <th>{t("jira_project_style")}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {items.map((p, i) => (
+                            <tr key={p.id ?? p.key ?? i}>
+                              <td>
+                                <code>{p.key ?? "—"}</code>
+                              </td>
+                              <td>{p.name ?? "—"}</td>
+                              <td>{p.projectTypeKey ?? "—"}</td>
+                              <td>{p.style ?? "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                }
+                return (
+                  <pre className="jiraResult">
+                    {JSON.stringify(projects, null, 2)}
+                  </pre>
+                );
+              })()}
             </section>
           )}
         </div>

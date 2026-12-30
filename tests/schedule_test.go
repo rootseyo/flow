@@ -168,7 +168,8 @@ func TestScheduleTrigger(t *testing.T) {
 	call("GET", "/api/v1/events", nil, 200, nil)
 
 	call("DELETE", "/api/v1/workflows/"+w.ID+"/activation", nil, 204, nil)
-	call("GET", "/api/v1/workflows/"+w.ID+"/activation", nil, 404, nil)
+	call("GET", "/api/v1/workflows/"+w.ID+"/activation", nil, 204, nil)
+	call("GET", "/api/v1/workflows/00000000-0000-0000-0000-000000000000/activation", nil, 404, nil)
 
 	// Retention removes old events (keeping executions) but not recent ones.
 	p.Exec(ctx, `UPDATE normalized_events SET received_at = now() - interval '100 days' WHERE id = (SELECT id FROM normalized_events ORDER BY received_at LIMIT 1)`)

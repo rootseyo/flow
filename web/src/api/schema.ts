@@ -5575,6 +5575,13 @@ export interface operations {
         responses: {
             200: components["responses"]["Activation"];
             /** @description The workflow is not active */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description workflow_not_found */
             404: {
                 headers: {
                     [name: string]: unknown;

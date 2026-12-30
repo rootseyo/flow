@@ -113,7 +113,11 @@ func (h integrationRoutes) preview(w http.ResponseWriter, r *http.Request) {
 
 func (h integrationRoutes) activation(w http.ResponseWriter, r *http.Request) {
 	data, err := h.polling.Activation(r.Context(), actor(r).WorkspaceID, chi.URLParam(r, "id"))
-	replyIntegration(w, r, 200, data, err, "workflow_not_active")
+	code := 200
+	if data == nil {
+		code = 204
+	}
+	replyIntegration(w, r, code, data, err, "workflow_not_found")
 }
 
 func (h integrationRoutes) activate(w http.ResponseWriter, r *http.Request) {

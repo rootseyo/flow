@@ -294,7 +294,7 @@ export function Account({
             {account.sharedWorkspaces > 0 ? (
               <p role="alert">{t("shared_workspace")}</p>
             ) : !deleting ? (
-              <button className="secondary" onClick={() => setDeleting(true)}>
+              <button className="secondary destructive" onClick={() => setDeleting(true)}>
                 <Trash2 size={15} />
                 {t("delete_account")}
               </button>

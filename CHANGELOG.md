@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added a "Usage & limits" page (`/usage`) for hosted workspaces; the usage banner opens it. `/system` leads to the overview there.
+- `GET /api/v1/workflows/{id}/activation` answers 204 while a workflow is inactive (before: 404 `workflow_not_active`) and 404 `workflow_not_found` for an unknown workflow.
+- Approvals have tabs (all, pending, decided), a search and a decision filter for the 50 latest decisions, and links to the run.
+- An expired session leads to sign-in with an explanation and returns to the same page. Sign-in has a retry button when its options cannot be loaded.
+- Phones get a menu button and the workspace switcher. The sidebar stays in view on larger screens.
+- An empty or missing step value is explained with the step and field name; the technical text stays available. New workflows need a name that is not blank, and apps that the server lacks are marked. Failed steps ("Stop with failure") no longer get a following step by default.
+- Refreshed Jira projects show as a table. Refreshing event sources also refreshes the open polling runs.
+- Fixed the labels of the Jira update and transition fields, dark notices, line breaks and particles in Korean, select arrows, and tables on phones. Deleting an account or connection looks destructive.
 - Added a privacy policy and terms of service for the Atlassian connection, in English (`/atlassian/privacy`, `/atlassian/terms`) and Korean (`/atlassian/ko/privacy`, `/atlassian/ko/terms`), for registration with BrightFlow's Atlassian app. They explain the policies accepted at sign-up and do not replace them.
 - BrightFlow reports the Atlassian accounts whose personal data it stores to Atlassian's personal data reporting API once per cycle (7 days by default) and erases names, email addresses and account IDs when Atlassian says that an account was closed or changed. It runs only with BrightFlow's Atlassian app; `BRIGHTFLOW_ATLASSIAN_REPORT_CONNECTION` selects the app owner's connection. Jira search results now include `assigneeAccountId`. Migration 00032. See ADR 0033.
 - Only Administrators can delete a workflow with runs that reached an approval or agent task, or that still may (`administrator_required_to_delete`). The audit entry of a deletion now holds the workflow's name. See ADR 0032.

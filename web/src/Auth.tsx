@@ -15,9 +15,11 @@ function code(e: unknown) {
 /** Sign-in, sign-up, password reset and email verification messages. */
 export function Auth({
   lang,
+  noticeKey,
   onSignedIn,
 }: {
   lang: string;
+  noticeKey?: string;
   onSignedIn: () => Promise<void>;
 }) {
   const t = i18n.getFixedT(lang);
@@ -30,13 +32,30 @@ export function Auth({
   const [accepted, setAccepted] = useState(false);
   const [resetToken, setResetToken] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(noticeKey ?? "");
   const [unverified, setUnverified] = useState(false);
   const [busy, setBusy] = useState(false);
   // The second sign-in step: the challenge from the server and the code the
   // user received by email.
   const [challenge, setChallenge] = useState("");
   const [loginCode, setLoginCode] = useState("");
+
+  const [optionsError, setOptionsError] = useState(false);
+
+  useEffect(() => {
+    if (noticeKey) setNotice(noticeKey);
+  }, [noticeKey]);
+
+  function loadOptions() {
+    setOptionsError(false);
+    setError("");
+    request<Options>("auth/options")
+      .then(setOptions)
+      .catch(() => {
+        setOptionsError(true);
+        setError("failed");
+      });
+  }
 
   useEffect(() => {
     // Links from emails and the Google callback carry one-time parameters;
@@ -54,9 +73,7 @@ export function Auth({
       if (failure === "terms_required") setMode("signup");
     }
     if (params.toString()) window.history.replaceState(null, "", "/");
-    request<Options>("auth/options")
-      .then(setOptions)
-      .catch(() => setError("failed"));
+    loadOptions();
   }, []);
 
   function go(next: Mode) {
@@ -186,6 +203,11 @@ export function Auth({
           </p>
         )}
         {error && <p role="alert">{t(error)}</p>}
+        {optionsError && !options && (
+          <button type="button" className="secondary" onClick={loadOptions}>
+            {t("retry")}
+          </button>
+        )}
         {unverified && (
           <button
             type="button"

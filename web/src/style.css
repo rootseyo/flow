@@ -1,8 +1,13 @@
 :root {
   font-family:
+    "Pretendard Variable",
+    Pretendard,
     Inter,
     -apple-system,
     BlinkMacSystemFont,
+    "Apple SD Gothic Neo",
+    "Noto Sans KR",
+    "Malgun Gothic",
     "Segoe UI",
     sans-serif;
   color: #172c32;
@@ -32,6 +37,10 @@
 body {
   margin: 0;
 }
+:root[lang="ko"] body {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
 button,
 input,
 select {
@@ -41,9 +50,43 @@ button,
 select {
   cursor: pointer;
 }
+/* Pure CSS chevron avoids data: URIs (blocked by default-src 'self' CSP)
+   and prevents the native dropdown arrow from wrapping onto a second line. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  background-color: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 50%,
+    calc(100% - 10px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
 button {
   border: 0;
   border-radius: 7px;
+  white-space: nowrap;
+  word-break: keep-all;
+}
+/* Multi-line card and row buttons wrap between words, never mid-syllable. */
+button.connectionRow,
+button.kindOption,
+button.templateOption,
+button.aiCallRow,
+button.linkButton,
+button.link,
+.runList button {
+  white-space: normal;
+  word-break: keep-all;
 }
 button:focus-visible,
 select:focus-visible,
@@ -64,6 +107,24 @@ aside {
   padding: 31px 19px;
   display: flex;
   flex-direction: column;
+}
+.railTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mobileMenuToggle {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  min-height: 36px;
+  border: 1px solid #3c5c5d;
+  background: #1a3d40;
+  color: #e4efec;
+  font-size: 13px;
+  font-weight: 600;
 }
 .brand {
   display: flex;
@@ -93,6 +154,17 @@ aside {
 .railTitle {
   margin: 64px 12px 15px;
   color: #a3bdb7;
+}
+aside select.workspaceSelect {
+  min-width: 0;
+  padding: 8px 30px 8px 10px;
+  border: 1px solid #3c5c5d;
+  border-radius: 7px;
+  background-color: #1a3d40;
+  color: #e4efec;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
 }
 .railItem {
   display: flex;
@@ -173,9 +245,12 @@ header {
 .tools select,
 .icon,
 .pw button {
-  background: transparent;
+  background-color: transparent;
   color: var(--muted);
   border: none;
+}
+.tools select {
+  padding: 4px 24px 4px 4px;
 }
 .icon {
   display: grid;
@@ -287,6 +362,15 @@ input::placeholder {
   padding: 11px 16px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
+  word-break: keep-all;
+  flex-shrink: 0;
+}
+.primary svg,
+.secondary svg,
+.chip svg,
+.runButton svg {
+  flex-shrink: 0;
 }
 .primary {
   color: white;
@@ -394,6 +478,14 @@ dd {
 .notice {
   color: #165b47;
   background: #ddf5e9;
+}
+:root[data-theme="dark"] .error {
+  color: #ffb4ad;
+  background: rgb(194 65 59 / 24%);
+}
+:root[data-theme="dark"] .notice {
+  color: #8ce5c0;
+  background: rgb(23 138 93 / 22%);
 }
 .warning {
   padding: 10px;
@@ -535,11 +627,11 @@ fieldset select {
   width: 100%;
   margin-top: 8px;
   height: 42px;
-  background: var(--panel);
+  background-color: var(--panel);
   color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 0 8px;
+  padding: 0 32px 0 8px;
 }
 .nodeLog {
   margin-top: 6px;
@@ -610,11 +702,11 @@ textarea:focus-visible {
   width: 100%;
   margin-top: 8px;
   height: 40px;
-  background: var(--panel);
+  background-color: var(--panel);
   color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 0 8px;
+  padding: 0 32px 0 8px;
 }
 input.check {
   width: auto;
@@ -673,6 +765,7 @@ h2.spaced {
 .inspector {
   max-height: 620px;
   overflow: auto;
+  padding-bottom: 32px;
 }
 .step {
   min-width: 170px;
@@ -733,6 +826,7 @@ h2.spaced {
   font-size: 10px;
   color: var(--muted);
   pointer-events: none;
+  white-space: nowrap;
 }
 .edgeList {
   list-style: none;
@@ -760,6 +854,9 @@ h2.spaced {
 .runColumns {
   grid-template-columns: minmax(260px, 1fr) minmax(260px, 1.3fr);
 }
+.runColumns > .panel {
+  min-width: 0;
+}
 .nodeResults {
   list-style: none;
   padding: 0;
@@ -768,6 +865,7 @@ h2.spaced {
   gap: 8px;
 }
 .nodeResults li {
+  min-width: 0;
   border: 1px solid var(--border);
   border-left: 4px solid var(--accent);
   border-radius: 6px;
@@ -818,6 +916,9 @@ button.railItem:not(.active):hover {
 .tableWrap {
   overflow-x: auto;
   margin-top: 8px;
+}
+.tableWrap > table {
+  min-width: 560px;
 }
 table {
   width: 100%;
@@ -952,11 +1053,16 @@ button.link:hover {
 }
 .filters select {
   height: 36px;
-  background: var(--panel);
+  background-color: var(--panel);
   color: var(--ink);
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 0 8px;
+  padding: 0 30px 0 8px;
+}
+.runColumns .filters select {
+  width: auto;
+  margin-top: 0;
+  height: 36px;
 }
 .loadMore {
   margin-top: 12px;
@@ -1040,6 +1146,22 @@ button.link:hover {
 .primary.destructive:hover {
   background: #8f2722;
 }
+.secondary.destructive {
+  color: #a62b25;
+  background: #fdeceb;
+  border: 1px solid #f2c0bc;
+}
+.secondary.destructive:hover {
+  background: #fbd8d5;
+}
+:root[data-theme="dark"] .secondary.destructive {
+  color: #ff9d94;
+  background: rgb(194 65 59 / 20%);
+  border-color: rgb(255 157 148 / 35%);
+}
+:root[data-theme="dark"] .secondary.destructive:hover {
+  background: rgb(194 65 59 / 32%);
+}
 .checkOption input {
   width: auto;
   height: auto;
@@ -1109,9 +1231,9 @@ button.link:hover {
   margin-top: 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--panel);
+  background-color: var(--panel);
   color: var(--ink);
-  padding: 0 10px;
+  padding: 0 32px 0 10px;
 }
 .memberStack td select {
   height: 34px;
@@ -1772,7 +1894,7 @@ dialog.confirmDialog p {
 }
 .dashboardStats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
   gap: 12px;
 }
 .dashboardStat {
@@ -1953,7 +2075,7 @@ dialog.confirmDialog p {
   font-size: 0.85rem;
 }
 .sortSelect select {
-  padding: 5px 8px;
+  padding: 5px 28px 5px 8px;
 }
 .segmented {
   display: inline-flex;
@@ -2780,13 +2902,31 @@ dialog.confirmDialog p {
 }
 /* On phones the menu is a strip that scrolls sideways, so approvers reach the
    page without the email link. */
+@media (min-width: 651px) {
+  aside {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+}
 @media (max-width: 650px) {
+  .mobileMenuToggle {
+    display: inline-flex;
+  }
+  aside select.workspaceSelect {
+    display: block;
+    width: 100%;
+    margin: 12px 0 0;
+  }
   aside nav {
     display: flex;
     overflow-x: auto;
     margin: 12px -20px 0;
-    padding: 0 20px;
+    padding: 0 20px 4px;
+    gap: 4px;
     scrollbar-width: none;
+    scroll-snap-type: x proximity;
   }
   aside nav button.railItem {
     display: block;
@@ -2796,9 +2936,34 @@ dialog.confirmDialog p {
     margin: 0;
     padding: 8px 12px;
     white-space: nowrap;
+    scroll-snap-align: start;
   }
   aside nav .railIcon {
     display: none;
+  }
+  aside.menuOpen nav {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+    overflow: visible;
+    margin: 12px 0 0;
+    padding: 8px 0 4px;
+    border-top: 1px solid #315052;
+  }
+  aside.menuOpen nav button.railItem {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+  }
+  aside.menuOpen nav .railIcon {
+    display: grid;
+  }
+  aside.menuOpen .railFoot {
+    display: flex;
+    margin-top: 12px;
+    padding-top: 12px;
   }
 }
 .approvalPanel {
@@ -2815,9 +2980,83 @@ dialog.confirmDialog p {
 .reportForm input {
   margin-bottom: 0;
 }
+.reportForm input[type="date"] {
+  min-width: 170px;
+}
 .reportForm button {
   min-height: 44px;
 }
 .approvalPanel > h2 {
   margin-bottom: 14px;
+}
+.approvalFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.approvalFilters input[type="search"] {
+  flex: 1 1 200px;
+  max-width: 300px;
+}
+.usageGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin: 14px 0;
+}
+.usageCard {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.usageCard.warn {
+  border-color: #e6c675;
+}
+.usageCard.bad {
+  border-color: #c2413b88;
+}
+.usageCardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+}
+.usageCardHead span {
+  color: var(--muted);
+}
+.usageCardHead strong {
+  font-variant-numeric: tabular-nums;
+}
+.usageProgress.warn::-webkit-progress-value {
+  background: #d97706;
+}
+.usageProgress.bad::-webkit-progress-value {
+  background: #c2413b;
+}
+.usageCta {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 13px;
+}
+.usageCta p {
+  margin: 0;
+}
+.usageCta.warn {
+  background: #fff4d6;
+  color: #6b4700;
+  border: 1px solid #e6c675;
+}
+:root[data-theme="dark"] .usageCta.warn {
+  background: #422c06;
+  color: #fde68a;
+  border-color: #85580a;
 }

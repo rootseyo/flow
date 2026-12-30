@@ -84,3 +84,53 @@ test("a request someone else decided first is explained", async () => {
   fireEvent.click(screen.getByRole("button", { name: "반려" }));
   expect((await screen.findByRole("alert")).textContent).toBe("이미 결정됐거나 기한이 지난 요청입니다.");
 });
+
+test("tabs, decision filter, search, and execution link work on approvals history", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        open: [{ ...base, id: "open-1", title: "Waiting deploy", canDecide: true }],
+        recent: [
+          {
+            ...base,
+            id: "d-1",
+            title: "Billing rollout",
+            workflowName: "Billing Flow",
+            decision: "approved",
+            comment: "Ship it",
+            decidedBy: "Lee",
+            decidedAt: base.createdAt,
+          },
+          {
+            ...base,
+            id: "d-2",
+            title: "Risky hotfix",
+            workflowName: "Hotfix Flow",
+            decision: "rejected",
+            comment: "Hold",
+            decidedBy: "Park",
+            decidedAt: base.createdAt,
+          },
+        ],
+      }),
+    ),
+  );
+  render(<Approvals lang="en" back={() => undefined} />);
+  await screen.findByRole("tab", { name: "Decided (2)" });
+
+  fireEvent.click(screen.getByRole("tab", { name: "Decided (2)" }));
+  expect(screen.queryByRole("heading", { name: "Waiting deploy" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Billing Flow" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("radio", { name: /rejected/i }));
+  expect(screen.queryByText("Billing rollout")).toBeNull();
+  expect(screen.getByText(/Risky hotfix/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("radio", { name: "All" }));
+  fireEvent.change(screen.getByLabelText("Search approvals"), {
+    target: { value: "ship" },
+  });
+  expect(screen.getByText(/Billing rollout/)).toBeTruthy();
+  expect(screen.queryByText(/Risky hotfix/)).toBeNull();
+});

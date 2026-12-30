@@ -3,15 +3,15 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import type { components } from "./api/schema";
 import { ApiError, request } from "./api/client";
 import i18n from "./locale";
+import { UsagePanel, type WorkspaceUsage } from "./Usage";
 
 type Health = components["schemas"]["SystemHealth"];
-type Usage = components["schemas"]["WorkspaceUsage"];
 
 /** Operational checks for the instance and this workspace. */
 export function System({ lang, back }: { lang: string; back: () => void }) {
   const t = i18n.getFixedT(lang);
   const [health, setHealth] = useState<Health | null>(null);
-  const [usage, setUsage] = useState<Usage | null>(null);
+  const [usage, setUsage] = useState<WorkspaceUsage | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
 
@@ -20,7 +20,7 @@ export function System({ lang, back }: { lang: string; back: () => void }) {
     try {
       const [h, u] = await Promise.all([
         request<Health>("system/health"),
-        request<Usage>("workspace/usage"),
+        request<WorkspaceUsage>("workspace/usage"),
       ]);
       setHealth(h);
       setUsage(u);
@@ -82,35 +82,7 @@ export function System({ lang, back }: { lang: string; back: () => void }) {
           </button>
         </div>
       )}
-      {usage && (
-        <section className="panel" data-testid="workspace-usage">
-          <h2>{t("usage_title")}</h2>
-          <dl className="compact">
-            {(
-              [
-                ["usage_connections", "connections"],
-                ["usage_active_workflows", "activeWorkflows"],
-                ["usage_monthly_executions", "monthlyExecutions"],
-              ] as const
-            ).map(([label, key]) => (
-              <div key={key}>
-                <dt>{t(label)}</dt>
-                <dd>
-                  {usage.limits[key] > 0
-                    ? t("usage_of", {
-                        used: usage[key],
-                        limit: usage.limits[key],
-                      })
-                    : t("usage_unlimited", { used: usage[key] })}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {usage.limits.monthlyExecutions > 0 && (
-            <p className="hint">{t("usage_note")}</p>
-          )}
-        </section>
-      )}
+      {usage && <UsagePanel usage={usage} t={t} />}
       <div className="healthGrid">
         {health?.checks.map((c) => (
           <section

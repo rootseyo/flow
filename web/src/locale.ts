@@ -186,6 +186,10 @@ const en = {
   connection_test_account: "Connected to {{service}} as {{name}}.",
   connection_test_pass: "Connected to {{service}}.",
   jira_projects_loaded: "Project metadata refreshed.",
+  jira_project_key: "Key",
+  jira_project_name: "Name",
+  jira_project_type: "Type",
+  jira_project_style: "Style",
   jira_disabled:
     "Configure the credential encryption key on the BrightFlow server to enable connections.",
   invalid_jira_site: "Enter an HTTPS Jira Cloud site at atlassian.net.",
@@ -201,6 +205,32 @@ const en = {
   jira_rate_limited: "Jira is rate limiting requests. Try again later.",
   jira_unavailable: "BrightFlow could not reach Jira.",
   jira_request_rejected: "The connection request failed.",
+  jql_syntax_hint: "Check the JQL syntax, field names, and project key.",
+  connector_not_configured: "Not configured",
+  connector_not_configured_detail:
+    "This connector is not configured on this server yet. Ask an operator to enable it before creating a workflow with it.",
+  workflow_name_required: "Enter a workflow name.",
+  validation_empty_field:
+    'Step "{{node}}": enter a value for "{{field}}".',
+  validation_raw_detail: "Technical detail",
+  related_templates: "Other templates using this app",
+  usage_page: "Usage & limits",
+  usage_page_sub:
+    "Track workspace connections, active workflows, and monthly executions against your plan limits.",
+  usage_upgrade_hint:
+    "Need higher limits or machine agents? Contact BrightNetworks to discuss a plan upgrade.",
+  usage_upgrade_near:
+    "You are approaching a workspace limit. Contact BrightNetworks to raise your quota before runs are paused.",
+  approvals_tab_open: "Pending ({{count}})",
+  approvals_tab_decided: "Decided ({{count}})",
+  approvals_latest_only:
+    "Only the {{count}} latest decisions are listed and searched. The report has older ones.",
+  approvals_search: "Search approvals",
+  approvals_decision_filter: "Filter by decision",
+  approvals_recent_empty: "No decided approvals match the current filter.",
+  open_menu: "Menu",
+  close_menu: "Close",
+  session_expired: "Your session expired. Please sign in again.",
   workflows: "Workflows",
   workflows_sub:
     "Build workflows on a canvas, publish immutable versions and run them.",
@@ -415,6 +445,12 @@ const en = {
   field_fields: "Only when these fields change",
   field_fields_help:
     "Comma-separated field IDs, e.g. status, priority, customfield_10020. Leave empty for any change.",
+  field_jira_updateIssue_fields: "Fields to update (CEL map)",
+  field_jira_updateIssue_fields_help:
+    'CEL object matching Jira fields, e.g. {"labels": ["brightflow-triage"]}.',
+  field_jira_transitionIssue_fields: "Transition fields (CEL map, optional)",
+  field_jira_transitionIssue_fields_help:
+    'Optional CEL object sent with the transition, e.g. {"resolution": {"name": "Done"}}.',
   field_interval: "Polling interval (seconds)",
   field_interval_help: "Default 300. The administrator sets the minimum.",
   field_initialSync: "Initial sync",
@@ -639,8 +675,8 @@ const en = {
   yes: "Yes",
   no: "No",
   access_denied: "Sign-in was cancelled because the terms were not accepted.",
-  account_disabled: "This account is disabled. Contact Bright Networks.",
-  workspace_suspended: "This workspace is suspended. Contact Bright Networks.",
+  account_disabled: "This account is disabled. Contact BrightNetworks.",
+  workspace_suspended: "This workspace is suspended. Contact BrightNetworks.",
   auth_method_not_available:
     "This sign-in method is not available on the hosted service. Use OAuth 2.0 client credentials.",
   data_center_not_available:
@@ -658,7 +694,7 @@ const en = {
   sent_title_sub:
     "Open the link we sent to continue. It may take a minute to arrive.",
   pitch: "Workflow automation for Jira and your team's tools.",
-  tagline: "BrightFlow by Bright Networks",
+  tagline: "BrightFlow by BrightNetworks",
   your_name: "Your name",
   new_password: "New password",
   current_password: "Current password",
@@ -1498,6 +1534,10 @@ const ko: typeof en = {
   connection_test_account: "{{service}}에 {{name}} 계정으로 연결했습니다.",
   connection_test_pass: "{{service}}에 연결했습니다.",
   jira_projects_loaded: "프로젝트 메타데이터를 갱신했습니다.",
+  jira_project_key: "키",
+  jira_project_name: "이름",
+  jira_project_type: "유형",
+  jira_project_style: "스타일",
   jira_disabled:
     "BrightFlow 서버에 자격 증명 암호화 키를 설정하면 연결을 사용할 수 있습니다.",
   invalid_jira_site: "atlassian.net의 HTTPS Jira Cloud 사이트를 입력하세요.",
@@ -1512,6 +1552,32 @@ const ko: typeof en = {
   jira_rate_limited: "Jira 요청 제한에 도달했습니다. 잠시 후 다시 시도하세요.",
   jira_unavailable: "BrightFlow에서 Jira에 연결할 수 없습니다.",
   jira_request_rejected: "연결 요청을 처리하지 못했습니다.",
+  jql_syntax_hint: "JQL 문법, 필드 이름, 프로젝트 키를 확인해 주세요.",
+  connector_not_configured: "미설정",
+  connector_not_configured_detail:
+    "이 서버에는 해당 커넥터가 아직 설정되지 않았습니다. 운영자에게 활성화를 요청한 뒤 워크플로를 만들어 주세요.",
+  workflow_name_required: "워크플로 이름을 입력해 주세요.",
+  validation_empty_field:
+    '"{{node}}" 단계: "{{field}}" 값을 입력해 주세요.',
+  validation_raw_detail: "기술 상세",
+  related_templates: "이 앱을 사용하는 다른 트리거 템플릿",
+  usage_page: "사용량 및 한도",
+  usage_page_sub:
+    "워크스페이스의 연결 수, 활성 워크플로 수, 이번 달 실행 수를 한도와 비교해 확인합니다.",
+  usage_upgrade_hint:
+    "더 높은 한도나 머신 에이전트가 필요하면 BrightNetworks에 요금제 업그레이드를 문의해 주세요.",
+  usage_upgrade_near:
+    "워크스페이스 한도에 근접했습니다. 실행이 제한되기 전에 BrightNetworks에 한도 상향을 문의해 주세요.",
+  approvals_tab_open: "대기 중 ({{count}})",
+  approvals_tab_decided: "처리 완료 ({{count}})",
+  approvals_latest_only:
+    "최근 결정 {{count}}건만 표시하고 검색합니다. 이전 결정은 보고서에서 확인할 수 있습니다.",
+  approvals_search: "승인 이력 검색",
+  approvals_decision_filter: "결정 상태 필터",
+  approvals_recent_empty: "조건에 맞는 처리 완료 승인 요청이 없습니다.",
+  open_menu: "메뉴",
+  close_menu: "닫기",
+  session_expired: "세션이 만료되었습니다. 다시 로그인해 주세요.",
   workflows: "워크플로",
   workflows_sub:
     "캔버스에서 워크플로를 만들고, 변경할 수 없는 버전으로 게시한 뒤 실행합니다.",
@@ -1521,7 +1587,7 @@ const ko: typeof en = {
   empty_workflows: "아직 워크플로가 없습니다.",
   version_label: "버전 {{version}}",
   draft_revision: "초안 리비전 {{revision}}, 버전 {{version}} 기준",
-  matches_version: "게시된 버전 {{version}}과 같습니다",
+  matches_version: "게시된 버전 {{version}} 내용과 같습니다",
   unsaved: "저장하지 않은 변경 사항",
   discard_changes: "변경 사항 버리기",
   add_step: "단계 추가",
@@ -1597,7 +1663,7 @@ const ko: typeof en = {
   draft_saved: "초안을 저장했습니다.",
   draft_not_publishable: "초안은 저장했지만 아직 게시할 수 없습니다.",
   workflow_valid: "워크플로가 유효합니다.",
-  published: "버전 {{version}}을 게시했습니다.",
+  published: "버전 {{version}} 게시가 완료되었습니다.",
   invalid_workflow: "워크플로가 유효하지 않습니다.",
   stale_workflow_draft:
     "다른 사용자가 이 초안을 저장했습니다. 다시 불러온 뒤 계속하세요.",
@@ -1685,7 +1751,7 @@ const ko: typeof en = {
   navigation: "탐색",
   event_sources: "이벤트 소스",
   event_sources_sub:
-    "Polling 스트림이 Outbound HTTPS로 연결된 시스템의 변경을 수집합니다. Inbound 포트를 열 필요가 없습니다.",
+    "폴링 스트림이 아웃바운드 HTTPS로 연결된 시스템의 변경을 수집합니다. 인바운드 포트를 열 필요가 없습니다.",
   connection_status: "상태",
   last_tested: "마지막 테스트",
   account_time_zone: "계정 시간대",
@@ -1727,6 +1793,12 @@ const ko: typeof en = {
   field_fields: "다음 필드가 바뀔 때만",
   field_fields_help:
     "쉼표로 구분한 필드 ID입니다. 예: status, priority, customfield_10020. 비워 두면 모든 변경에 반응합니다.",
+  field_jira_updateIssue_fields: "수정할 필드 (CEL 맵)",
+  field_jira_updateIssue_fields_help:
+    'Jira 필드에 대응하는 CEL 객체입니다. 예: {"labels": ["brightflow-triage"]}.',
+  field_jira_transitionIssue_fields: "전환 필드 (CEL 맵, 선택)",
+  field_jira_transitionIssue_fields_help:
+    '상태 전환과 함께 보낼 선택 CEL 객체입니다. 예: {"resolution": {"name": "Done"}}.',
   field_interval: "Polling 주기(초)",
   field_interval_help: "기본값은 300입니다. 최소값은 관리자가 정합니다.",
   field_initialSync: "초기 동기화",
@@ -1947,9 +2019,9 @@ const ko: typeof en = {
   yes: "예",
   no: "아니요",
   access_denied: "약관에 동의하지 않아 로그인이 취소되었습니다.",
-  account_disabled: "비활성화된 계정입니다. Bright Networks에 문의하세요.",
+  account_disabled: "비활성화된 계정입니다. BrightNetworks에 문의하세요.",
   workspace_suspended:
-    "정지된 워크스페이스입니다. Bright Networks에 문의하세요.",
+    "정지된 워크스페이스입니다. BrightNetworks에 문의하세요.",
   auth_method_not_available:
     "호스팅 서비스에서는 이 인증 방식을 쓸 수 없습니다. OAuth 2.0 client credentials를 사용하세요.",
   data_center_not_available:
@@ -1967,7 +2039,7 @@ const ko: typeof en = {
   sent_title_sub:
     "보내 드린 링크를 열어 계속하세요. 도착까지 1분 정도 걸릴 수 있습니다.",
   pitch: "Jira와 팀의 도구를 위한 워크플로 자동화",
-  tagline: "BrightFlow by Bright Networks",
+  tagline: "BrightFlow by BrightNetworks",
   your_name: "이름",
   new_password: "새 비밀번호",
   current_password: "현재 비밀번호",
@@ -2428,7 +2500,7 @@ const ko: typeof en = {
   start_manual: "수동 실행",
   templates: "템플릿",
   template_agent_task: "에이전트 작업 실행",
-  template_agent_task_description: "Flow가 시작되면 지정한 에이전트에 설정된 작업을 실행합니다.",
+  template_agent_task_description: "워크플로가 시작되면 지정한 에이전트에 설정된 작업을 실행합니다.",
   template_blank: "빈 워크플로",
   template_blank_description: "트리거만 있는 상태로 시작합니다.",
   connection_for: "{{app}} 연결",
@@ -2555,7 +2627,7 @@ const ko: typeof en = {
   run_needs_publish: "실행하려면 먼저 버전을 게시하세요",
   run_workflow_title: "“{{name}}”을(를) 지금 실행할까요?",
   run_workflow_body:
-    "버전 {{version}}을(를) 빈 입력으로 한 번 실행합니다(수동 실행과 같음). 에이전트나 Jira를 호출하는 단계는 실제로 동작합니다.",
+    "버전 {{version}} 기준으로 빈 입력으로 한 번 실행합니다(수동 실행과 같음). 에이전트나 Jira를 호출하는 단계는 실제로 동작합니다.",
   workflow_run_started: "“{{name}}” 실행을 시작했습니다. 타일에서 진행 상태를 볼 수 있습니다.",
   col_actions: "작업",
   stat_active_detail: "활성 {{count}}개",
@@ -2613,7 +2685,7 @@ const ko: typeof en = {
   run_again: "다시 실행",
   run_again_title: "같은 입력으로 다시 실행할까요?",
   run_again_body:
-    "버전 {{version}}을 이 입력으로 새로 실행합니다. Jira, Confluence 등 다른 앱을 바꾸는 단계도 다시 실행되며, 이번 달 실행 수에 포함됩니다.",
+    "버전 {{version}} 기준으로 이 입력으로 새로 실행합니다. Jira, Confluence 등 다른 앱을 바꾸는 단계도 다시 실행되며, 이번 달 실행 수에 포함됩니다.",
   run_again_started: "새 실행을 시작했습니다.",
 };
 export function storedLanguage(): "en" | "ko" | null {

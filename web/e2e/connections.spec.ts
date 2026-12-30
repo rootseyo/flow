@@ -61,7 +61,7 @@ test("manage connections across services and see test results", async ({ page })
   );
   await expect(jiraRow).toContainText("Connected");
   await page.getByRole("button", { name: "Refresh projects" }).click();
-  await expect(page.getByText(/"key": "DEV"/)).toBeVisible();
+  await expect(page.getByRole("cell", { name: "DEV", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add connection" }).click();
   await page.getByRole("radio", { name: /^Confluence Cloud/ }).click();
   await page.getByLabel("Connection name").fill("Browser Confluence");

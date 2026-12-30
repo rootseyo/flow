@@ -73,6 +73,7 @@ import {
   type Option,
 } from "./SchemaForm";
 import { ActivationPanel, TestTrigger } from "./Activation";
+import { emptyFieldMessage } from "./validation";
 import { TestInput } from "./TestInput";
 import { download, fileName, workflowFile } from "./workflowFile";
 
@@ -354,9 +355,9 @@ export function Editor({
         },
       },
     ]);
-    if (anchor) {
+    if (anchor && anchor.data.type !== "core.fail") {
       // Continue from the selected step, preferring a branch that is still unused.
-      // The new ID is unique, so the edge cannot be a duplicate.
+      // Terminal failure nodes do not lead to follow-up steps.
       const branches = (schema.nodeTypes.find(
         (n) => n.type === anchor.data.type,
       )?.branches ?? []) as Branch[];
@@ -703,7 +704,25 @@ export function Editor({
       {error && (
         <div role="alert" className="error">
           <p>{t(error)}</p>
-          {detail && <code className="detail">{detail}</code>}
+          {detail && (() => {
+            const friendly = emptyFieldMessage(
+              detail,
+              (id) => nodes.find((n) => n.id === id)?.data.type,
+              t,
+            );
+            if (friendly) {
+              return (
+                <>
+                  <p>{friendly}</p>
+                  <details>
+                    <summary>{t("validation_raw_detail")}</summary>
+                    <code className="detail">{detail}</code>
+                  </details>
+                </>
+              );
+            }
+            return <code className="detail">{detail}</code>;
+          })()}
           {(error === "stale_workflow_draft" ||
             error === "stale_workflow_version") && (
             <button className="secondary" onClick={() => void run(reload)}>
@@ -1081,7 +1100,7 @@ function Inspector({
       {node.data.type === "jira.trigger" && (
         <TestTrigger config={node.data.config} t={t} disabled={disabled} />
       )}
-      {!isTrigger(node.data.type) && (
+      {!isTrigger(node.data.type) && node.data.type !== "core.fail" && (
         <div className="field">
           <label htmlFor="node-on-error">{t("on_error")}</label>
           <select

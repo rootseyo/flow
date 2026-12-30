@@ -793,7 +793,7 @@ func TestPollingEngine(t *testing.T) {
 	call("POST", "/api/v1/polling-streams/"+stream+"/reset", map[string]any{"checkpoint": time.Now().Add(-time.Hour)}, 409, nil)
 	call("POST", "/api/v1/polling-streams/"+stream+"/reset", map[string]any{"checkpoint": time.Now().Add(-time.Hour), "confirm": true}, 204, nil)
 	call("DELETE", "/api/v1/workflows/"+priority.ID+"/activation", nil, 204, nil)
-	call("GET", "/api/v1/workflows/"+priority.ID+"/activation", nil, 404, nil)
+	call("GET", "/api/v1/workflows/"+priority.ID+"/activation", nil, 204, nil)
 	call("DELETE", "/api/v1/workflows/"+all.ID+"/activation", nil, 204, nil)
 	if scalar(`SELECT count(*) FROM polling_streams WHERE status = 'paused'`) != 1 {
 		t.Fatal("a stream without subscriptions must pause")

@@ -134,7 +134,7 @@ export function UsageBanner({
         <button
           type="button"
           className="secondary"
-          onClick={() => navigate({ page: selfHosted ? "system" : "home" })}
+          onClick={() => navigate({ page: selfHosted ? "system" : "usage" })}
         >
           {t("usage_view")}
         </button>

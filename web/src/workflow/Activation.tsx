@@ -78,7 +78,10 @@ export function ActivationPanel({
     }
   }
   useEffect(() => {
-    void act(async () => setActivation(await request<Activation>(path)));
+    // An inactive workflow answers 204 without a body.
+    void act(async () =>
+      setActivation((await request<Activation | undefined>(path)) ?? null),
+    );
   }, [path]);
 
   const activate = (confirmHistorical: boolean) =>
@@ -141,7 +144,7 @@ export function ActivationPanel({
           <div className="toolbar">
             <button
               className="primary"
-              disabled={busy}
+              disabled={busy || activation?.version === version}
               onClick={() => void activate(false)}
             >
               <Power size={15} />
@@ -248,10 +251,12 @@ export function TestTrigger({
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState("");
+  const [detail, setDetail] = useState("");
   const [busy, setBusy] = useState(false);
   async function test() {
     setBusy(true);
     setError("");
+    setDetail("");
     setPreview(null);
     try {
       setPreview(
@@ -262,6 +267,7 @@ export function TestTrigger({
       );
     } catch (e) {
       setError(errorCode(e));
+      setDetail(e instanceof ApiError ? e.detail : "");
     } finally {
       setBusy(false);
     }
@@ -277,7 +283,15 @@ export function TestTrigger({
         <Search size={14} />
         {t("test_jql")}
       </button>
-      {error && <p className="error">{t(error)}</p>}
+      {error && (
+        <div className="error" role="alert">
+          <p>{t(error)}</p>
+          {detail && <code className="detail">{detail}</code>}
+          {!detail && error === "jira_request_rejected" && (
+            <small className="hint">{t("jql_syntax_hint")}</small>
+          )}
+        </div>
+      )}
       {preview && (
         <div className="preview" role="status">
           <p>{t("jql_matches", { count: preview.approximateCount ?? 0 })}</p>

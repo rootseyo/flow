@@ -206,30 +206,57 @@ export function NewWorkflow({
   const t = i18n.getFixedT(lang);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [connections, setConnections] = useState<ConnectionOption[]>([]);
+  const [connectors, setConnectors] = useState<
+    { type: string; available?: boolean }[]
+  >([]);
   const [start, setStart] = useState<Start | null>(null);
   const [choiceId, setChoiceId] = useState<string | null>(null);
   const [picked, setPicked] = useState<Partial<Record<App, string>>>({});
   const [agent, setAgent] = useState("");
   const [task, setTask] = useState("");
   const [name, setName] = useState("");
+  const [nameError, setNameError] = useState(false);
   useEffect(() => {
     void Promise.all([
       request<{ items: Template[] }>("workflow-templates"),
       request<{ items: ConnectionOption[] }>("connection-options"),
+      request<{ items: { type: string; available?: boolean }[] }>("connectors").catch(
+        () => ({ items: [] }),
+      ),
     ])
-      .then(([tpl, conn]) => {
+      .then(([tpl, conn, cat]) => {
         setTemplates(tpl.items);
         setConnections(conn.items);
+        setConnectors(cat.items);
       })
       .catch(() => undefined);
   }, []);
+  const unavailable = (id: Start): boolean => {
+    if (id !== "gmail" && id !== "confluence") return false;
+    const entry = connectors.find((c) => c.type === id);
+    return entry?.available === false;
+  };
   const visibleStarts = startsFor(connections);
   const base = start && blank(start);
-  const options = start
-    ? [base, ...(base ? [withAgentTask(base, agent, task)] : []), ...templatesFor(start, templates)].filter(
+  const startTrigger: Template["start"] | null =
+    start === "jira_cloud" || start === "jira_dc"
+      ? "jira"
+      : start === "schedule" || start === "webhook" || start === "manual"
+        ? start
+        : null;
+  const matchedTemplates = start ? templatesFor(start, templates) : [];
+  const primaryTemplates = startTrigger
+    ? matchedTemplates.filter((tpl) => tpl.start === startTrigger)
+    : matchedTemplates;
+  const relatedTemplates = startTrigger
+    ? matchedTemplates.filter((tpl) => tpl.start !== startTrigger)
+    : [];
+  const primaryOptions = start
+    ? [base, ...(base ? [withAgentTask(base, agent, task)] : []), ...primaryTemplates].filter(
         (tpl): tpl is Template => tpl !== null,
       )
     : [];
+  const options = [...primaryOptions, ...relatedTemplates];
   const choice = options.find((tpl) => tpl.id === choiceId);
   function choose(tpl: Template) {
     setChoiceId(tpl.id);
@@ -240,14 +267,21 @@ export function NewWorkflow({
     }
     setPicked(next);
     setName(tpl.id === BLANK ? "" : t("template_" + tpl.id));
+    setNameError(false);
   }
   const missing = choice ? choice.apps.filter((app) => !picked[app]) : [];
   function create(e: FormEvent) {
     e.preventDefault();
     if (!choice || missing.length) return;
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setNameError(true);
+      return;
+    }
+    setNameError(false);
     run(async () => {
       const workflow = await request<Workflow>("workflows", "POST", {
-        name,
+        name: trimmed,
         definition: instantiate(choice, picked, (key) => t(key)),
         layout: choice.layout,
       });
@@ -264,55 +298,99 @@ export function NewWorkflow({
           role="radiogroup"
           aria-label={t("start_question")}
         >
-          {visibleStarts.map(({ id, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={start === id}
-              className={"kindOption" + (start === id ? " active" : "")}
-              onClick={() => {
-                setStart(id);
-                setChoiceId(null);
-              }}
-            >
-              <Icon size={16} />
-              <strong>{t("start_" + id)}</strong>
-            </button>
-          ))}
-        </div>
-        {start && (
-          <div
-            className="templateList"
-            role="radiogroup"
-            aria-label={t("templates")}
-          >
-            {options.map((tpl) => (
+          {visibleStarts.map(({ id, icon: Icon }) => {
+            const disabledStart = unavailable(id);
+            return (
               <button
-                key={tpl.id}
+                key={id}
                 type="button"
                 role="radio"
-                aria-checked={choice?.id === tpl.id}
+                aria-checked={start === id}
                 className={
-                  "templateOption" + (choice?.id === tpl.id ? " active" : "")
+                  "kindOption" +
+                  (start === id ? " active" : "") +
+                  (disabledStart ? " disabled" : "")
                 }
-                onClick={() => choose(tpl)}
+                onClick={() => {
+                  setStart(id);
+                  setChoiceId(null);
+                  setNameError(false);
+                }}
               >
-                <strong>
-                  {t(
-                    tpl.id === BLANK ? "template_blank" : "template_" + tpl.id,
-                  )}
-                </strong>
-                <small>
-                  {t(
-                    tpl.id === BLANK
-                      ? "template_blank_description"
-                      : "template_" + tpl.id + "_description",
-                  )}
-                </small>
+                <Icon size={16} />
+                <strong>{t("start_" + id)}</strong>
+                {disabledStart && (
+                  <small className="hint">{t("connector_not_configured")}</small>
+                )}
               </button>
-            ))}
-          </div>
+            );
+          })}
+        </div>
+        {start && unavailable(start) && (
+          <p className="notice warning" role="status">
+            {t("connector_not_configured_detail")}
+          </p>
+        )}
+        {start && !unavailable(start) && (
+          <>
+            <div
+              className="templateList"
+              role="radiogroup"
+              aria-label={t("templates")}
+            >
+              {primaryOptions.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={choice?.id === tpl.id}
+                  className={
+                    "templateOption" + (choice?.id === tpl.id ? " active" : "")
+                  }
+                  onClick={() => choose(tpl)}
+                >
+                  <strong>
+                    {t(
+                      tpl.id === BLANK ? "template_blank" : "template_" + tpl.id,
+                    )}
+                  </strong>
+                  <small>
+                    {t(
+                      tpl.id === BLANK
+                        ? "template_blank_description"
+                        : "template_" + tpl.id + "_description",
+                    )}
+                  </small>
+                </button>
+              ))}
+            </div>
+            {relatedTemplates.length > 0 && (
+              <>
+                <p className="hint">{t("related_templates")}</p>
+                <div
+                  className="templateList"
+                  role="radiogroup"
+                  aria-label={t("related_templates")}
+                >
+                  {relatedTemplates.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={choice?.id === tpl.id}
+                      className={
+                        "templateOption" + (choice?.id === tpl.id ? " active" : "")
+                      }
+                      onClick={() => choose(tpl)}
+                    >
+                      <strong>{t("template_" + tpl.id)}</strong>
+                      <small>{t("template_" + tpl.id + "_description")}</small>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
         )}
         {choice && (
           <>
@@ -360,9 +438,16 @@ export function NewWorkflow({
               <input
                 required
                 maxLength={120}
+                aria-invalid={nameError || undefined}
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (nameError && e.target.value.trim()) setNameError(false);
+                }}
               />
+              {nameError && (
+                <small className="error">{t("workflow_name_required")}</small>
+              )}
             </label>
             {choice.id !== BLANK && (
               <p className="hint">{t("template_review_hint")}</p>

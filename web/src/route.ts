@@ -8,6 +8,7 @@ export type Route =
   | { page: "approvals" }
   | { page: "agents" }
   | { page: "system" }
+  | { page: "usage" }
   | { page: "members" }
   | { page: "connections" }
   | { page: "account" };
@@ -18,6 +19,7 @@ const topPages = new Set([
   "events",
   "agents",
   "system",
+  "usage",
   "members",
   "connections",
   "account",
@@ -87,6 +89,7 @@ export function parseRoute(pathname: string): Route {
         | "approvals"
         | "agents"
         | "system"
+        | "usage"
         | "members"
         | "connections"
         | "account",

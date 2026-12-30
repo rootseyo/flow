@@ -529,3 +529,71 @@ test("shows System health menu on self-hosted servers", async () => {
   });
   await screen.findByRole("button", { name: /^System health$/ });
 });
+
+test("SaaS mode shows Usage & limits and mobile menu toggle opens and closes on Escape", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("auth/me")) {
+        return Response.json({
+          userId: "u1",
+          role: "Administrator",
+          workspace: "Demo",
+          workspaceId: "demo",
+          selfHosted: false,
+        });
+      }
+      if (url.endsWith("workspace/usage")) {
+        return Response.json({
+          connections: 1,
+          activeWorkflows: 1,
+          monthlyExecutions: 10,
+          limits: {
+            connections: 20,
+            activeWorkflows: 20,
+            monthlyExecutions: 10000,
+          },
+        });
+      }
+      return Response.json({ items: [] });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), {
+    target: { value: "en" },
+  });
+  await screen.findByRole("button", { name: /^Usage & limits$/ });
+  expect(screen.queryByRole("button", { name: /^System health$/ })).toBeNull();
+
+  const toggle = screen.getByRole("button", { name: "Menu" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("an expired session returns to sign-in and keeps the page", async () => {
+  let expired = false;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      if (url.endsWith("auth/options"))
+        return Response.json({ signup: false, email: true, google: false, passwordReset: false });
+      if (expired)
+        return Response.json({ error: "sign_in_required" }, { status: 401 });
+      if (url.endsWith("auth/me"))
+        return Response.json({ role: "Administrator", workspace: "Demo", workspaceId: "demo" });
+      return Response.json({ items: [], open: [], recent: [] });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText(/Language|언어/), { target: { value: "en" } });
+  await screen.findByRole("button", { name: /^Approvals$/ });
+  expired = true;
+  fireEvent.click(screen.getByRole("button", { name: /^Approvals$/ }));
+  await screen.findByRole("heading", { name: "Sign in to BrightFlow" });
+  await screen.findByText("Your session expired. Please sign in again.");
+  expect(window.location.pathname).toBe("/approvals");
+  window.history.replaceState(null, "", "/");
+});

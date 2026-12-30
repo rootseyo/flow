@@ -185,7 +185,7 @@ func New(store *auth.Store, assets fs.FS, secure bool, jira *connection.Service,
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		http.ServeContent(w, r, "index.html", time.Time{}, rs)
 	}
-	for _, p := range []string{"/workflows", "/workflows/{id}", "/executions", "/executions/{id}", "/events", "/approvals", "/agents", "/system", "/members", "/connections", "/account"} {
+	for _, p := range []string{"/workflows", "/workflows/{id}", "/executions", "/executions/{id}", "/events", "/approvals", "/agents", "/system", "/usage", "/members", "/connections", "/account"} {
 		r.Get(p, spa)
 	}
 	r.Get("/assets/*", files.ServeHTTP)
