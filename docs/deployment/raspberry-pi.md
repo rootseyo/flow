@@ -78,7 +78,29 @@ cd ~/services/brightflow && sh app/scripts/restore-db.sh backups/brightflow-<tim
 
 - The dump holds connection secrets encrypted with `secrets/credential-key`, which is not in the dump. Keep a copy of the key apart from the dumps; a restore needs the same key.
 - A fresh installation restores into an empty database after the first start (the app role is created then); the `brightflow_credentials` volume and its database password are regenerated and need no restore.
-- Dumps stay on the Pi. Copy them off the host (for example `scp` to another machine) until off-host copies are automated.
+
+### Encrypted copies on a Mac
+
+`scripts/pull-backup.sh` copies the dumps to `~/Backups/brightflow` on the owner's Mac. The Pi encrypts them, the Mac decrypts each one in memory and compares its SHA-256 before keeping it, and copies older than 14 days are deleted. The LaunchAgent `kr.brightnetworks.brightflow-backup` runs it hourly at :40 (after waking if the Mac slept) and a notification appears when the newest copy is older than 48 hours. It connects over the LAN only: an expired Cloudflare Access login cannot be answered unattended.
+
+Installed 2026-12-31 in `~/Library/Application Support/brightflow-backup/` (`pull-backup.sh`, `backup-cert.pem`, `pull.log`). The installed script is a copy: repeat the `install` after changing it.
+
+```
+D="$HOME/Library/Application Support/brightflow-backup"
+mkdir -p "$D" && install -m 700 scripts/pull-backup.sh "$D/pull-backup.sh"
+"$D/pull-backup.sh" setup                               # once: key in the keychain, certificate in $D
+"$D/pull-backup.sh"                                     # copy now
+BRIGHTFLOW_BACKUP_HOST=pi-server "$D/pull-backup.sh"    # copy now from outside the LAN
+```
+
+The private key is the keychain item "BrightFlow backup key". Keep it and the Pi's `secrets/credential-key` in a password manager; if the Mac is lost, the key on it is lost too. To read a copy on another machine, save the key as `key.b64` and use OpenSSL 3 or later:
+
+```
+openssl base64 -d -A -in key.b64 | openssl pkey -inform DER -out key.pem
+openssl cms -decrypt -binary -inform DER -in <copy>.dump.cms -inkey key.pem -out <copy>.dump
+```
+
+To restore from a copy on this Mac: `"$D/pull-backup.sh" decrypt <copy>.dump.cms <copy>.dump`, copy the dump to the server and run `restore-db.sh`. Delete the decrypted files afterwards. During an outage of many days, move one copy out of `~/Backups/brightflow` before it expires.
 
 ## Usage limits
 

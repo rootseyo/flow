@@ -47,5 +47,9 @@ the dump and must be kept separately.
 
 - Per-workspace overrides (plans, operator adjustments in the admin console) are a follow-up: a column per limit on
   `workspaces`, with NULL meaning the installation default.
-- Off-host copies of the dumps are not automated; until they are, a failure of the Pi's storage loses the backups too.
+- Off-host copies (added 2026-12-31): a Mac pulls the dumps hourly with `scripts/pull-backup.sh`. The server encrypts
+  each dump with a public certificate (CMS, RSA-3072 OAEP, AES-256-GCM); the private key is in the Mac's login keychain.
+  Pulling means the server holds no credentials for the copies. The Mac deletes copies after 14 days, like the server,
+  because the privacy policies promise at most 15 days. While the Mac is off or away from the LAN, copies are late.
+  If the server stays down for 14 days, the last copies expire too: move one aside during a long outage.
 - Events suppressed at the limit are lost for that workflow; the Event sources page counts them.

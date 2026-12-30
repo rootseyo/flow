@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added `scripts/pull-backup.sh`: a Mac keeps encrypted copies of the server's database backups for 14 days and shows a notification when they are too old.
 - Added a "Usage & limits" page (`/usage`) for hosted workspaces; the usage banner opens it. `/system` leads to the overview there.
 - `GET /api/v1/workflows/{id}/activation` answers 204 while a workflow is inactive (before: 404 `workflow_not_active`) and 404 `workflow_not_found` for an unknown workflow.
 - Approvals have tabs (all, pending, decided), a search and a decision filter for the 50 latest decisions, and links to the run.
