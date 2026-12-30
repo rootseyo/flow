@@ -4,17 +4,23 @@ import i18n from "./locale";
 import { ApiError } from "./api/client";
 import { download } from "./workflow/workflowFile";
 
-const day = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+/** Today as YYYY-MM-DD in the workspace time zone, in which the server reads the period. */
+function today(timezone?: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: timezone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find((p) => p.type === type)?.value;
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
 
 /** Approval and execution report for auditors, for Administrators (ADR 0031). */
-export function ReportExport({ lang }: { lang: string }) {
+export function ReportExport({ lang, timezone }: { lang: string; timezone?: string }) {
   const t = i18n.getFixedT(lang);
-  const [from, setFrom] = useState(() => {
-    const now = new Date();
-    return day(new Date(now.getFullYear(), now.getMonth(), 1));
-  });
-  const [to, setTo] = useState(() => day(new Date()));
+  const [from, setFrom] = useState(() => today(timezone).slice(0, 8) + "01");
+  const [to, setTo] = useState(() => today(timezone));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 

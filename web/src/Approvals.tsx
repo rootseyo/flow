@@ -22,10 +22,12 @@ export function Approvals({
   lang,
   back,
   role = "",
+  timezone,
 }: {
   lang: string;
   back: () => void;
   role?: string;
+  timezone?: string;
 }) {
   const t = i18n.getFixedT(lang);
   const [list, setList] = useState<List | null>(null);
@@ -316,7 +318,7 @@ export function Approvals({
           )}
         </section>
       )}
-      {role === "Administrator" && <ReportExport lang={lang} />}
+      {role === "Administrator" && <ReportExport lang={lang} timezone={timezone} />}
       {confirmDialog}
     </>
   );

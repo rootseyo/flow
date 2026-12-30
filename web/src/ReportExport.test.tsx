@@ -4,6 +4,7 @@ import { ReportExport } from "./ReportExport";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -36,4 +37,14 @@ test("a refused period is explained", async () => {
   render(<ReportExport lang="en" />);
   fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
   expect((await screen.findByRole("alert")).textContent).toContain("366 days");
+});
+
+test.each([
+  ["Asia/Seoul", "2027-01-01", "2027-01-01"],
+  ["UTC", "2026-12-01", "2026-12-31"],
+])("the period starts as this month in the workspace time zone %s", (timezone, from, to) => {
+  vi.useFakeTimers({ now: new Date("2026-12-31T16:04:00Z") });
+  render(<ReportExport lang="en" timezone={timezone} />);
+  expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe(from);
+  expect((screen.getByLabelText("To") as HTMLInputElement).value).toBe(to);
 });

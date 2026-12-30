@@ -466,7 +466,13 @@ export function App() {
           ) : page === "usage" ? (
             <Usage lang={lang} back={home} />
           ) : page === "approvals" ? (
-            <Approvals key={identity.workspaceId} lang={lang} back={home} role={identity.role} />
+            <Approvals
+              key={identity.workspaceId}
+              lang={lang}
+              back={home}
+              role={identity.role}
+              timezone={identity.timezone}
+            />
           ) : page === "events" ? (
             <EventSources lang={lang} role={identity.role} back={home} />
           ) : page === "account" ? (
