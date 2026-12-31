@@ -79,6 +79,18 @@ cd ~/services/brightflow && sh app/scripts/restore-db.sh backups/brightflow-<tim
 - The dump holds connection secrets encrypted with `secrets/credential-key`, which is not in the dump. Keep a copy of the key apart from the dumps; a restore needs the same key.
 - A fresh installation restores into an empty database after the first start (the app role is created then); the `brightflow_credentials` volume and its database password are regenerated and need no restore.
 
+### Email when a backup fails
+
+`scripts/backup-and-alert.sh` runs `backup-db.sh` and emails the operator through Resend if it fails or takes longer than 30 minutes (`BRIGHTFLOW_BACKUP_TIMEOUT`, in seconds). It uses the application's `BRIGHTFLOW_MAIL_FROM` and `BRIGHTFLOW_RESEND_API_KEY_PATH`. The email holds the host name, time, exit code and newest dump; the error stays in `backups/backup.log`. To install it after deploying the script:
+
+1. Add `BRIGHTFLOW_ALERT_EMAIL=<recipient>` to `.env`. Resend receives this address.
+2. Run `sh app/scripts/backup-and-alert.sh --test` in `~/services/brightflow` and check that the email arrives.
+3. Change the crontab line to:
+
+```
+30 3 * * * cd $HOME/services/brightflow && sh app/scripts/backup-and-alert.sh >> backups/backup.log 2>&1
+```
+
 ### Encrypted copies on a Mac
 
 `scripts/pull-backup.sh` copies the dumps to `~/Backups/brightflow` on the owner's Mac. The Pi encrypts them, the Mac decrypts each one in memory and compares its SHA-256 before keeping it, and copies older than 14 days are deleted. The LaunchAgent `kr.brightnetworks.brightflow-backup` runs it hourly at :40 (after waking if the Mac slept) and a notification appears when the newest copy is older than 48 hours. It connects over the LAN only: an expired Cloudflare Access login cannot be answered unattended.

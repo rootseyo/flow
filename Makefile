@@ -11,6 +11,7 @@ lint:
 	cd web && npm run lint
 test:
 	go test -race ./...
+	sh scripts/backup-and-alert_test.sh
 	cd web && npm test
 integration:
 	@test -n "$(PG_BIN)" || { echo "Set PG_BIN to the directory containing initdb and pg_ctl"; exit 1; }

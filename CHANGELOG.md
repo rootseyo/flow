@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added `scripts/backup-and-alert.sh`: runs the database backup and emails the operator through Resend when it fails or hangs (`BRIGHTFLOW_ALERT_EMAIL`).
 - The approval report starts with the current month in the workspace time zone. With a browser in another time zone, today's runs could be missing from it.
 - Added `scripts/pull-backup.sh`: a Mac keeps encrypted copies of the server's database backups for 14 days and shows a notification when they are too old.
 - Added a "Usage & limits" page (`/usage`) for hosted workspaces; the usage banner opens it. `/system` leads to the overview there.

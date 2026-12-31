@@ -52,4 +52,8 @@ the dump and must be kept separately.
   Pulling means the server holds no credentials for the copies. The Mac deletes copies after 14 days, like the server,
   because the privacy policies promise at most 15 days. While the Mac is off or away from the LAN, copies are late.
   If the server stays down for 14 days, the last copies expire too: move one aside during a long outage.
+- Failure alerts (added 2026-12-31): cron runs `scripts/backup-and-alert.sh`, which emails the operator through Resend
+  when `backup-db.sh` fails or hangs. It calls the API with curl instead of going through the application, so it also
+  works while the application or the database is down. It cannot report a host that is down or a cron job that never
+  starts; the Mac's notification about old copies covers those.
 - Events suppressed at the limit are lost for that workflow; the Event sources page counts them.
