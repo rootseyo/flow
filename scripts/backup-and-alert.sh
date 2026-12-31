@@ -45,12 +45,22 @@ send() {
   printf '{"from":"%s","to":["%s"],"subject":"%s","text":"%s"}' "$from" "$to" "$1" "$2" > "$body"
   # The key goes through standard input, so that it is not in the process list.
   # The idempotency key keeps a retry from sending the email twice.
-  status=$(printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '\r\n' < "$key_file")" |
-    curl -q -sS -K - -o /dev/null -w '%{http_code}' --max-time 20 \
-      --retry 5 --retry-delay "${BRIGHTFLOW_ALERT_RETRY_DELAY:-30}" --retry-all-errors \
-      -H 'Content-Type: application/json' -H 'User-Agent: BrightFlow' \
-      -H "Idempotency-Key: brightflow-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$" \
-      --data-binary "@$body" "${BRIGHTFLOW_ALERT_ENDPOINT:-https://api.resend.com/emails}")
+  # The loop replaces curl's --retry, which some versions give up on when the
+  # response goes to /dev/null.
+  id="brightflow-backup-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+  try=1
+  while :; do
+    status=$(printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '\r\n' < "$key_file")" |
+      curl -q -sS -K - -o /dev/null -w '%{http_code}' --max-time 20 \
+        -H 'Content-Type: application/json' -H 'User-Agent: BrightFlow' -H "Idempotency-Key: $id" \
+        --data-binary "@$body" "${BRIGHTFLOW_ALERT_ENDPOINT:-https://api.resend.com/emails}")
+    case $status in
+      '' | 000 | 408 | 429 | 5??) [ "$try" -lt 6 ] || break ;;
+      *) break ;;
+    esac
+    try=$((try + 1))
+    sleep "${BRIGHTFLOW_ALERT_RETRY_DELAY:-30}"
+  done
   rm -f "$body"
   # Only the status: Resend's message can repeat the recipient.
   case $status in

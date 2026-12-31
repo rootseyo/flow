@@ -57,6 +57,10 @@ check "the log holds no key or address" '! grep -qE "re_test_key|ops@example" "$
 
 echo "500 429" > "$tmp/codes"; run
 check "retries with the same idempotency key" '[ $code -eq 1 ] && [ "$(mail "[x[\"code\"] for x in r], len({x[\"id\"] for x in r})")" = "([500, 429, 200], 1)" ] && grep -q "Alert sent" "$tmp/out"'
+echo "500 500 500 500 500 500 500" > "$tmp/codes"; run; : > "$tmp/codes"
+check "gives up after six attempts" '[ $code -eq 1 ] && [ "$(sent)" = 6 ] && grep -q "status 500" "$tmp/out"'
+endpoint=$BRIGHTFLOW_ALERT_ENDPOINT; BRIGHTFLOW_ALERT_ENDPOINT=http://127.0.0.1:1/; run; BRIGHTFLOW_ALERT_ENDPOINT=$endpoint
+check "an unreachable mail service is logged" '[ $code -eq 1 ] && grep -q "Alert not sent" "$tmp/out"'
 echo "403" > "$tmp/codes"; run
 check "a refused email is logged without details" '[ $code -eq 1 ] && [ "$(sent)" = 1 ] && grep -q "status 403" "$tmp/out" && ! grep -q secret-recipient "$tmp/out"'
 
@@ -65,7 +69,7 @@ check "without a recipient the failure is only logged" '[ $code -eq 1 ] && [ "$(
 env_file 'BRIGHTFLOW_ALERT_EMAIL=ops@example.test'; rm "$tmp/broken"
 
 if command -v timeout >/dev/null 2>&1; then
-  touch "$tmp/hang"; BRIGHTFLOW_BACKUP_TIMEOUT=1 run; rm "$tmp/hang"
+  touch "$tmp/hang"; export BRIGHTFLOW_BACKUP_TIMEOUT=1; run; unset BRIGHTFLOW_BACKUP_TIMEOUT; rm "$tmp/hang"
   check "a hanging backup is stopped and mailed" '[ $code -eq 124 ] && [ "$(sent)" = 1 ]'
 else
   echo "skip a hanging backup is stopped and mailed (no timeout command)"
