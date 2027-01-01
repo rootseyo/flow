@@ -64,10 +64,10 @@ Migrations run on start. Roll back by restoring `app.old` and rebuilding; a sche
 
 ## Backups
 
-`scripts/backup-db.sh` (ADR 0017) runs from `~/services/brightflow`, dumps the database through the `postgres` service into `backups/` (0600, custom format), checks the dump with `pg_restore --list` and deletes dumps older than 14 days (`BRIGHTFLOW_BACKUP_KEEP_DAYS`). It runs daily at 03:30 from the user's crontab (installed 2026-12-27); check `backups/backup.log` for the last run:
+`scripts/backup-db.sh` (ADR 0017) runs from `~/services/brightflow`, dumps the database through the `postgres` service into `backups/` (0600, custom format), checks the dump with `pg_restore --list` and deletes dumps older than 14 days (`BRIGHTFLOW_BACKUP_KEEP_DAYS`). It runs daily at 03:30 from the user's crontab through `backup-and-alert.sh` (since 2027-01-01, see below); check `backups/backup.log` for the last run:
 
 ```
-30 3 * * * cd $HOME/services/brightflow && sh app/scripts/backup-db.sh >> backups/backup.log 2>&1
+30 3 * * * cd $HOME/services/brightflow && sh app/scripts/backup-and-alert.sh >> backups/backup.log 2>&1
 ```
 
 Restore stops the application, replaces the database in one transaction and starts it again:
@@ -81,15 +81,11 @@ cd ~/services/brightflow && sh app/scripts/restore-db.sh backups/brightflow-<tim
 
 ### Email when a backup fails
 
-`scripts/backup-and-alert.sh` runs `backup-db.sh` and emails the operator through Resend if it fails or takes longer than 30 minutes (`BRIGHTFLOW_BACKUP_TIMEOUT`, in seconds). It uses the application's `BRIGHTFLOW_MAIL_FROM` and `BRIGHTFLOW_RESEND_API_KEY_PATH`. The email holds the host name, time, exit code and newest dump; the error stays in `backups/backup.log`. To install it after deploying the script:
+`scripts/backup-and-alert.sh` runs `backup-db.sh` and emails the operator through Resend if it fails or takes longer than 30 minutes (`BRIGHTFLOW_BACKUP_TIMEOUT`, in seconds). It uses the application's `BRIGHTFLOW_MAIL_FROM` and `BRIGHTFLOW_RESEND_API_KEY_PATH`. The email holds the host name, time, exit code and newest dump; the error stays in `backups/backup.log`. To install it after deploying the script (done on the Pi 2027-01-01):
 
 1. Add `BRIGHTFLOW_ALERT_EMAIL=<recipient>` to `.env`. Resend receives this address.
 2. Run `sh app/scripts/backup-and-alert.sh --test` in `~/services/brightflow` and check that the email arrives.
-3. Change the crontab line to:
-
-```
-30 3 * * * cd $HOME/services/brightflow && sh app/scripts/backup-and-alert.sh >> backups/backup.log 2>&1
-```
+3. Use the crontab line above.
 
 ### Encrypted copies on a Mac
 
