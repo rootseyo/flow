@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { detectLanguage, storedLanguage } from "./locale";
+import { detectLanguage, en, ko, storedLanguage } from "./locale";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -29,4 +29,32 @@ test("storedLanguage ignores invalid values and storage errors", () => {
   });
   expect(storedLanguage()).toBeNull();
   vi.restoreAllMocks();
+});
+
+function placeholders(text: string): string[] {
+  const matches = text.match(/\{\{\s*[^}]+\s*\}\}/g) ?? [];
+  return [...new Set(matches.map((m) => m.replace(/\s+/g, "")))].sort();
+}
+
+test("en and ko locales have identical keys and no empty values", () => {
+  const enKeys = Object.keys(en).sort();
+  const koKeys = Object.keys(ko).sort();
+  expect(koKeys).toEqual(enKeys);
+
+  const emptyEn = enKeys.filter((k) => en[k as keyof typeof en].trim() === "");
+  const emptyKo = koKeys.filter((k) => ko[k as keyof typeof ko].trim() === "");
+  expect(emptyEn).toEqual([]);
+  expect(emptyKo).toEqual([]);
+});
+
+test("en and ko translations preserve the same interpolation placeholders", () => {
+  const mismatches: string[] = [];
+  for (const key of Object.keys(en) as (keyof typeof en)[]) {
+    const enVars = placeholders(en[key]);
+    const koVars = placeholders(ko[key]);
+    if (JSON.stringify(enVars) !== JSON.stringify(koVars)) {
+      mismatches.push(`${key}: en=${JSON.stringify(enVars)} ko=${JSON.stringify(koVars)}`);
+    }
+  }
+  expect(mismatches).toEqual([]);
 });
