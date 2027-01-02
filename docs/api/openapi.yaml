@@ -745,6 +745,29 @@ paths:
             text/csv: {schema: {type: string}}
         '403': {description: permission_denied (Administrators only)}
         '422': {description: invalid_report_period}
+  /api/v1/audit-logs:
+    get:
+      operationId: listAuditLogs
+      description: >-
+        Paginated workspace audit log ordered newest first. Administrators only.
+      security: [{session: []}]
+      parameters:
+        - {name: action, in: query, schema: {type: string, maxLength: 64}, description: Optional literal prefix filter (for example workflow., agent., member.)}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+        - {name: cursor, in: query, schema: {type: string}, description: Opaque cursor returned as next}
+      responses:
+        '200':
+          description: Audit log page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AuditLogEntry'}}
+                  next: {type: string}
+        '400': {description: invalid_limit, invalid_action_filter or invalid_cursor}
+        '403': {description: permission_denied (Administrators only)}
   /api/v1/members:
     get:
       operationId: listMembers
@@ -2497,6 +2520,18 @@ components:
         origin: {type: string, enum: [external, brightflow], description: brightflow marks changes caused by BrightFlow's own actions}
         deliveries: {type: integer, description: Workflow executions started by the event}
         suppressed: {type: integer, description: Deliveries withheld as self-caused or beyond the per-resource loop limit}
+    AuditLogEntry:
+      type: object
+      required: [id, action, actor, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        action: {type: string}
+        actor: {type: string, enum: [user, operator]}
+        actorName: {type: string}
+        actorEmail: {type: string}
+        resourceId: {type: string, format: uuid}
+        detail: {type: object, additionalProperties: true}
+        createdAt: {type: string, format: date-time}
   securitySchemes:
     session:
       type: apiKey

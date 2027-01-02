@@ -686,6 +686,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Paginated workspace audit log ordered newest first. Administrators only. */
+        get: operations["listAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members": {
         parameters: {
             query?: never;
@@ -2287,6 +2304,22 @@ export interface components {
             /** @description Deliveries withheld as self-caused or beyond the per-resource loop limit */
             suppressed: number;
         };
+        AuditLogEntry: {
+            /** Format: uuid */
+            id: string;
+            action: string;
+            /** @enum {string} */
+            actor: "user" | "operator";
+            actorName?: string;
+            actorEmail?: string;
+            /** Format: uuid */
+            resourceId?: string;
+            detail?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
     };
     responses: {
         /** @description Active trigger subscription */
@@ -3803,6 +3836,49 @@ export interface operations {
             };
             /** @description invalid_report_period */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listAuditLogs: {
+        parameters: {
+            query?: {
+                /** @description Optional literal prefix filter (for example workflow. */
+                action?: string;
+                limit?: number;
+                /** @description Opaque cursor returned as next */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audit log page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AuditLogEntry"][];
+                        next?: string;
+                    };
+                };
+            };
+            /** @description invalid_limit */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description permission_denied (Administrators only) */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

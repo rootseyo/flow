@@ -6,6 +6,7 @@ import type { components } from "./api/schema";
 import { useConfirm } from "./ConfirmDialog";
 import { FailureAlerts } from "./FailureAlerts";
 import { WorkspacePolicies } from "./WorkspacePolicies";
+import { AuditLogs } from "./AuditLogs";
 
 type Member = components["schemas"]["Member"];
 type Invitation = components["schemas"]["Invitation"];
@@ -285,6 +286,7 @@ export function Members({
             </section>
             <WorkspacePolicies lang={lang} />
             <FailureAlerts lang={lang} />
+            <AuditLogs lang={lang} />
           </>
         )}
       </div>

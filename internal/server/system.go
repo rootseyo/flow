@@ -34,6 +34,7 @@ func (a *api) registerSystem(r chi.Router, health *system.Service) {
 	r.With(a.signedIn).Get("/api/v1/workspace/policies", a.policies)
 	r.With(a.signedIn).Put("/api/v1/workspace/policies", requireRole(administrators, a.setPolicies))
 	r.With(a.signedIn).Get("/api/v1/reports/approvals", requireRole(administrators, a.exportReport))
+	r.With(a.signedIn).Get("/api/v1/audit-logs", requireRole(administrators, a.listAuditLogs))
 }
 
 // notificationSettings is the workspace's failure email setting (ADR 0024).
