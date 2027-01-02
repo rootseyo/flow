@@ -647,6 +647,41 @@ fieldset select {
 .nodeLog summary button {
   padding: 2px 4px;
 }
+.copyButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.copyButton button {
+  display: inline-flex;
+  margin: 0;
+  padding: 4px;
+}
+.nodeResults li > .copyBlock {
+  display: block;
+  position: relative;
+}
+.copyBlock > .copyButton {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  border-radius: 6px;
+  background: var(--bg);
+}
+.copyBlock > pre {
+  min-height: 44px;
+  padding-right: 44px;
+}
+.policyList {
+  margin: 0;
+  padding-left: 18px;
+}
+.policyList a {
+  color: var(--accent);
+}
 .logText {
   max-height: 480px;
   overflow: auto;
@@ -1860,8 +1895,25 @@ dialog.confirmDialog p {
   gap: 12px;
 }
 .workflowSearch {
+  position: relative;
   width: 100%;
   margin: 8px 0 12px;
+}
+.workflowSearch input {
+  width: 100%;
+  margin: 0;
+}
+.workflowSearch svg {
+  position: absolute;
+  top: calc(50% - 8px);
+  right: 30px;
+  color: var(--muted);
+  pointer-events: none;
+  animation: spin 1.2s linear infinite;
+}
+/* Results of the previous search while the next ones load. */
+.staleResults {
+  opacity: 0.5;
 }
 .workflowRow {
   align-items: flex-start;
@@ -2341,9 +2393,11 @@ dialog.confirmDialog p {
   margin: 0 0 12px;
 }
 .runLogs {
-  width: min(1100px, 100vw);
+  /* Leaves the 244px sidebar in view behind the backdrop. */
+  width: min(1100px, calc(100vw - 244px));
   max-width: none;
   height: 100vh;
+  height: 100dvh;
   max-height: none;
   margin: 0 0 0 auto;
   padding: 0;
@@ -2354,7 +2408,24 @@ dialog.confirmDialog p {
   box-shadow: -16px 0 40px rgb(0 0 0 / 18%);
 }
 .runLogs::backdrop {
-  background: rgb(10 20 22 / 35%);
+  background: rgb(10 20 22 / 55%);
+}
+:root[data-theme="dark"] .runLogs::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+@media (max-width: 980px) {
+  .runLogs {
+    width: calc(100vw - 48px);
+  }
+}
+@media (max-width: 650px) {
+  .runLogs {
+    width: 100vw;
+    border-left: 0;
+  }
+  .runLogs .runLogsPanel {
+    padding: 14px 16px;
+  }
 }
 .runLogsPanel {
   display: flex;
@@ -2367,7 +2438,9 @@ dialog.confirmDialog p {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  height: auto;
   margin-bottom: 12px;
+  padding: 0 0 12px;
 }
 .runLogsHead h2 {
   margin: 2px 0 0;
@@ -2419,6 +2492,7 @@ dialog.confirmDialog p {
 .runDetail {
   min-width: 0;
   overflow: auto;
+  overscroll-behavior: contain;
 }
 .runDetail > .hint {
   margin-top: 0;

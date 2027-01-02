@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Workflow search shows that it is running, dims the earlier results, and ignores a slower answer to older text.
+- Run details have buttons to copy the input, a step's output and a log.
+- The account page shows which terms and privacy policy versions were accepted and when (`termsVersion`, `privacyVersion`, `policiesAcceptedAt` in `GET /api/v1/account`).
+- Sign-in no longer jumps when its options load, and the run log panel leaves the sidebar in view behind a darker backdrop.
 - Added `scripts/backup-and-alert.sh`: runs the database backup and emails the operator through Resend when it fails or hangs (`BRIGHTFLOW_ALERT_EMAIL`).
 - The approval report starts with the current month in the workspace time zone. With a browser in another time zone, today's runs could be missing from it.
 - Added `scripts/pull-backup.sh`: a Mac keeps encrypted copies of the server's database backups for 14 days and shows a notification when they are too old.

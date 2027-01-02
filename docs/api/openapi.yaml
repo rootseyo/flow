@@ -2161,6 +2161,9 @@ components:
         google: {type: boolean}
         createdAt: {type: string, format: date-time}
         sharedWorkspaces: {type: integer, description: Workspaces with other members; they block deletion}
+        termsVersion: {type: string, description: Terms version the account accepted last; absent if none}
+        privacyVersion: {type: string, description: Privacy policy version the account accepted last; absent if none}
+        policiesAcceptedAt: {type: string, format: date-time}
     ExecutionSummary:
       type: object
       required: [id, workflowId, workflowName, version, status, trigger, createdAt]

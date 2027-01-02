@@ -104,3 +104,47 @@ test("ExecutionDetail shows multi-line output fields as downloadable logs", () =
   click.mockRestore();
   vi.unstubAllGlobals();
 });
+
+test("ExecutionDetail copies the input, a step's output and its log", async () => {
+  const t = i18n.getFixedT("en");
+  const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const { container } = render(
+    <ExecutionDetail
+      execution={{
+        ...baseExecution,
+        nodes: [
+          {
+            nodeId: "build",
+            position: 1,
+            finishedAt: "2026-12-08T00:00:01Z",
+            status: "succeeded",
+            output: { exitCode: 0, log: "one\ntwo\n" },
+          },
+        ],
+      }}
+      t={t}
+    />,
+  );
+  const copy = async (name: string) => {
+    fireEvent.click(screen.getByLabelText(name));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    const text = writeText.mock.calls[0][0];
+    writeText.mockClear();
+    return text;
+  };
+  expect(JSON.parse(await copy("Copy Input"))).toEqual(baseExecution.input);
+  await screen.findByText("Copied");
+  // Copying does not open the collapsed input.
+  expect(
+    container.querySelector<HTMLDetailsElement>(".executionInput")!.open,
+  ).toBe(false);
+  expect(JSON.parse(await copy("Copy build output"))).toEqual({ exitCode: 0 });
+  expect(await copy("Copy build log")).toBe("one\ntwo\n");
+
+  // Plain HTTP offers no clipboard.
+  vi.stubGlobal("navigator", {});
+  fireEvent.click(screen.getByLabelText("Copy build log"));
+  await screen.findByText(/Could not copy/);
+  vi.unstubAllGlobals();
+});

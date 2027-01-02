@@ -421,6 +421,9 @@ func TestAccountsAndOperator(t *testing.T) {
 	if account.HasPassword || !account.Google || account.Email != "bob@example.test" {
 		t.Fatalf("google account %+v", account)
 	}
+	if account.TermsVersion != "2026-11" || account.PrivacyVersion != "2026-11" || account.PoliciesAcceptedAt == nil || time.Since(*account.PoliciesAcceptedAt) > time.Hour {
+		t.Fatalf("accepted policies %+v", account)
+	}
 	api("PUT", "/api/v1/account", alice, map[string]string{"name": "Alice Kim"}, 204, nil)
 	api("POST", "/api/v1/account/password", alice, map[string]string{"current": "wrong password!", "password": "another long password"}, 403, nil)
 	// Changing the password ends every other session and renews the caller's.

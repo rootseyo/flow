@@ -421,3 +421,52 @@ test("Run asks first, starts the active version and shows the run at once", asyn
     ).disabled,
   ).toBe(true);
 });
+
+test("A search says it is running and drops the slower answer to older text", async () => {
+  localStorage.removeItem("brightflow.workflows.view");
+  const item = (id: string, name: string) => ({
+    id,
+    name,
+    latestVersion: 1,
+    createdAt: "2026-12-01T00:00:00Z",
+  });
+  const answers: Record<string, (r: Response) => void> = {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string) => {
+      const q = new URL(url, "http://localhost").searchParams.get("q");
+      if (!q)
+        return Promise.resolve(Response.json({ items: [item("w1", "First")] }));
+      return new Promise<Response>((resolve) => (answers[q] = resolve));
+    }),
+  );
+  render(<Workflows lang="en" role="Editor" back={() => {}} />);
+  await screen.findByText("First");
+  const input = screen.getByRole("searchbox", { name: "Search workflows" });
+  const busy = () => document.querySelector(".staleResults") !== null;
+  expect(busy()).toBe(false);
+
+  // Said at once, before the request is even sent.
+  fireEvent.change(input, { target: { value: "a" } });
+  expect(busy()).toBe(true);
+  expect(screen.getByText("Searching…")).toBeTruthy();
+  await vi.waitFor(() => expect(answers.a).toBeTruthy());
+  fireEvent.change(input, { target: { value: "ab" } });
+  await vi.waitFor(() => expect(answers.ab).toBeTruthy());
+
+  answers.ab(Response.json({ items: [item("w2", "Newer")] }));
+  await screen.findByText("Newer");
+  await screen.findByText("1 workflow found");
+  expect(busy()).toBe(false);
+  answers.a(Response.json({ items: [item("w3", "Older")] }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByText("Older")).toBeNull();
+  expect(screen.getByText("Newer")).toBeTruthy();
+
+  // A failed search stops waiting and says so.
+  fireEvent.change(input, { target: { value: "abc" } });
+  await vi.waitFor(() => expect(answers.abc).toBeTruthy());
+  answers.abc(Response.json({ error: "failed" }, { status: 500 }));
+  await screen.findByRole("alert");
+  await vi.waitFor(() => expect(busy()).toBe(false));
+});

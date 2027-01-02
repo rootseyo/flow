@@ -3,6 +3,7 @@ import { FileDown, RotateCcw } from "lucide-react";
 import type { TFunction } from "i18next";
 import { ApiError } from "../api/client";
 import { useConfirm } from "../ConfirmDialog";
+import { CopyButton } from "../CopyButton";
 import i18n from "../locale";
 import { statusKey, type Execution } from "./model";
 import { download } from "./workflowFile";
@@ -39,10 +40,12 @@ export function splitLogs(output: unknown): {
 function NodeOutput({
   output,
   name,
+  step,
   t,
 }: {
   output: unknown;
   name: string;
+  step: string;
   t: TFunction;
 }) {
   const { rest, logs } = splitLogs(output);
@@ -54,7 +57,14 @@ function NodeOutput({
   return (
     <>
       {!restEmpty && (
-        <pre className="jiraResult">{JSON.stringify(rest, null, 2)}</pre>
+        <div className="copyBlock">
+          <CopyButton
+            text={JSON.stringify(rest, null, 2)}
+            name={t("step_output", { step })}
+            t={t}
+          />
+          <pre className="jiraResult">{JSON.stringify(rest, null, 2)}</pre>
+        </div>
       )}
       {logs.map(([key, text]) => (
         <details key={key} className="nodeLog" open>
@@ -63,6 +73,7 @@ function NodeOutput({
             {t("log_lines", {
               count: text.replace(/\n$/, "").split("\n").length,
             })}
+            <CopyButton text={text} name={step + " " + key} t={t} />
             <button
               type="button"
               className="quiet"
@@ -170,7 +181,14 @@ export function ExecutionDetail({
         )}
       </dl>
       <details className="executionInput">
-        <summary>{t("execution_input")}</summary>
+        <summary>
+          {t("execution_input")}
+          <CopyButton
+            text={JSON.stringify(execution.input ?? {}, null, 2)}
+            name={t("execution_input")}
+            t={t}
+          />
+        </summary>
         <pre className="jiraResult">
           {JSON.stringify(execution.input ?? {}, null, 2)}
         </pre>
@@ -192,6 +210,7 @@ export function ExecutionDetail({
               <NodeOutput
                 output={n.output}
                 name={execution.id.slice(0, 8) + "-" + n.nodeId}
+                step={n.nodeId}
                 t={t}
               />
             )}

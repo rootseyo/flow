@@ -144,7 +144,9 @@ func TestMembersAndInvitations(t *testing.T) {
 		expect(send("GET", path, alice, nil), 403, "policies_acceptance_required")
 	}
 	expect(send("POST", "invitations", alice, map[string]string{"email": "x@example.test", "role": "Editor"}), 403, "policies_acceptance_required")
-	expect(send("GET", "account", alice, nil), 200, "alice@example.test")
+	if body := expect(send("GET", "account", alice, nil), 200, "alice@example.test").body; strings.Contains(body, "termsVersion") || strings.Contains(body, "policiesAcceptedAt") {
+		t.Fatalf("an account that accepted nothing reports accepted policies: %s", body)
+	}
 	expect(send("POST", "account/policies", alice, map[string]string{"termsVersion": "2026-10", "privacyVersion": "2026-11"}), 422, "terms_required")
 	expect(send("POST", "account/policies", alice, map[string]string{"termsVersion": "2026-11"}), 422, "terms_required")
 	expect(send("POST", "account/policies", alice, map[string]string{"termsVersion": "2026-11", "privacyVersion": "2026-11"}), 204, "")
@@ -189,6 +191,9 @@ func TestMembersAndInvitations(t *testing.T) {
 	}
 	if code, _ := onNext("POST", "account/policies", `{"termsVersion":"2026-12","privacyVersion":"2026-11"}`); code != 204 {
 		t.Fatalf("new terms not accepted: %d", code)
+	}
+	if _, body := onNext("GET", "account", ""); !strings.Contains(body, `"termsVersion":"2026-12"`) || !strings.Contains(body, `"privacyVersion":"2026-11"`) {
+		t.Fatalf("account does not show the accepted versions: %s", body)
 	}
 	if code, _ := onNext("GET", "workflows", ""); code != 200 {
 		t.Fatalf("accepted account still refused: %d", code)

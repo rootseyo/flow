@@ -7,6 +7,42 @@ import type { components } from "./api/schema";
 type Options = components["schemas"]["AuthOptions"];
 type Mode = "signin" | "signup" | "forgot" | "reset" | "sent" | "code";
 
+type Shape = Pick<Options, "signup" | "google" | "passwordReset">;
+const SHAPE_KEY = "brightflow.auth.options";
+
+/**
+ * Which optional controls this server showed last time. Until the options
+ * arrive their space is kept free, so the form does not jump. A first visit
+ * assumes the hosted service, which shows all of them.
+ */
+function expectedShape(): Shape {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(SHAPE_KEY) ?? "");
+    if (saved && typeof saved === "object") {
+      const shape = saved as Partial<Shape>;
+      return {
+        signup: shape.signup === true,
+        google: shape.google === true,
+        passwordReset: shape.passwordReset === true,
+      };
+    }
+  } catch {
+    // Nothing remembered, or storage is not available.
+  }
+  return { signup: true, google: true, passwordReset: true };
+}
+
+function rememberShape({ signup, google, passwordReset }: Options) {
+  try {
+    localStorage.setItem(
+      SHAPE_KEY,
+      JSON.stringify({ signup, google, passwordReset }),
+    );
+  } catch {
+    // Private browsing: the next visit uses the default.
+  }
+}
+
 function code(e: unknown) {
   const reason = e instanceof ApiError ? e.message : "failed";
   return i18n.exists(reason) ? reason : "failed";
@@ -41,6 +77,10 @@ export function Auth({
   const [loginCode, setLoginCode] = useState("");
 
   const [optionsError, setOptionsError] = useState(false);
+  const [expected] = useState(expectedShape);
+  const shape: Shape | null = options ?? (optionsError ? null : expected);
+  // Space only: not visible, not focusable and not announced.
+  const reserved = options ? undefined : ({ visibility: "hidden" } as const);
 
   useEffect(() => {
     if (noticeKey) setNotice(noticeKey);
@@ -50,7 +90,10 @@ export function Auth({
     setOptionsError(false);
     setError("");
     request<Options>("auth/options")
-      .then(setOptions)
+      .then((loaded) => {
+        rememberShape(loaded);
+        setOptions(loaded);
+      })
       .catch(() => {
         setOptionsError(true);
         setError("failed");
@@ -158,7 +201,7 @@ export function Auth({
       setNotice("check_email_signup");
     });
 
-  const google = options?.google && (mode === "signin" || mode === "signup");
+  const google = shape?.google && (mode === "signin" || mode === "signup");
   const title = {
     signin: "welcome",
     signup: "signup_title",
@@ -346,7 +389,7 @@ export function Auth({
           </form>
         )}
         {google && (
-          <div className="authAlt">
+          <div className="authAlt" style={reserved}>
             <span className="hint">{t("or")}</span>
             <button
               type="button"
@@ -368,13 +411,13 @@ export function Auth({
         <div className="authLinks">
           {mode === "signin" && (
             <>
-              {options?.signup && (
-                <button className="link" onClick={() => go("signup")}>
+              {shape?.signup && (
+                <button className="link" style={reserved} onClick={() => go("signup")}>
                   {t("no_account")}
                 </button>
               )}
-              {options?.passwordReset && (
-                <button className="link" onClick={() => go("forgot")}>
+              {shape?.passwordReset && (
+                <button className="link" style={reserved} onClick={() => go("forgot")}>
                   {t("forgot_password")}
                 </button>
               )}

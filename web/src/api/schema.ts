@@ -1923,6 +1923,12 @@ export interface components {
             createdAt: string;
             /** @description Workspaces with other members; they block deletion */
             sharedWorkspaces: number;
+            /** @description Terms version the account accepted last; absent if none */
+            termsVersion?: string;
+            /** @description Privacy policy version the account accepted last; absent if none */
+            privacyVersion?: string;
+            /** Format: date-time */
+            policiesAcceptedAt?: string;
         };
         ExecutionSummary: {
             /** Format: uuid */

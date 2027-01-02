@@ -51,6 +51,7 @@ UPDATE users SET password_hash = $2 WHERE id = $1;
 
 -- name: GetAccount :one
 SELECT u.id, u.email, u.name, coalesce(u.password_hash, '')::text AS password_hash, u.created_at,
+    u.terms_version, u.privacy_version, u.accepted_at,
     EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id AND i.provider = 'google')::bool AS google
 FROM users u WHERE u.id = $1;
 

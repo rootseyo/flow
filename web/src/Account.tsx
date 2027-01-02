@@ -288,6 +288,38 @@ export function Account({
               </>
             )}
           </section>
+          {account.termsVersion && account.privacyVersion && (
+            <section className="panel" data-testid="accepted-policies">
+              <h2>{t("accepted_policies")}</h2>
+              <ul className="policyList">
+                {(
+                  [
+                    ["terms", account.termsVersion, options?.termsUrl, options?.termsVersion],
+                    ["privacy", account.privacyVersion, options?.privacyUrl, options?.privacyVersion],
+                  ] as const
+                ).map(([key, version, url, published]) => (
+                  <li key={key}>
+                    {/* The published page is linked only if it is the accepted version. */}
+                    {url && published === version ? (
+                      <a href={url} target="_blank" rel="noreferrer">
+                        {t(key)}
+                      </a>
+                    ) : (
+                      t(key)
+                    )}{" "}
+                    <span className="badge">({t("policy_version", { version })})</span>
+                  </li>
+                ))}
+              </ul>
+              {account.policiesAcceptedAt && (
+                <p className="hint">
+                  {t("policies_accepted_on", {
+                    date: new Date(account.policiesAcceptedAt).toLocaleString(lang),
+                  })}
+                </p>
+              )}
+            </section>
+          )}
           <section className="panel danger">
             <h2>{t("delete_account")}</h2>
             <p className="hint">{t("delete_account_hint")}</p>

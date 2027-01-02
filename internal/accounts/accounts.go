@@ -374,6 +374,10 @@ type Account struct {
 	CreatedAt   time.Time `json:"createdAt"`
 	// SharedWorkspaces counts workspaces with other members; they block deletion.
 	SharedWorkspaces int `json:"sharedWorkspaces"`
+	// The policy versions the account accepted last; empty if it never did.
+	TermsVersion       string     `json:"termsVersion,omitempty"`
+	PrivacyVersion     string     `json:"privacyVersion,omitempty"`
+	PoliciesAcceptedAt *time.Time `json:"policiesAcceptedAt,omitempty"`
 }
 
 func (s *Service) Account(ctx context.Context, user string) (Account, error) {
@@ -386,7 +390,11 @@ func (s *Service) Account(ctx context.Context, user string) (Account, error) {
 	if err != nil {
 		return Account{}, err
 	}
-	out := Account{Email: row.Email, Name: row.Name, HasPassword: row.PasswordHash != "", Google: row.Google, CreatedAt: row.CreatedAt.Time}
+	out := Account{Email: row.Email, Name: row.Name, HasPassword: row.PasswordHash != "", Google: row.Google, CreatedAt: row.CreatedAt.Time,
+		TermsVersion: row.TermsVersion, PrivacyVersion: row.PrivacyVersion}
+	if row.AcceptedAt.Valid {
+		out.PoliciesAcceptedAt = &row.AcceptedAt.Time
+	}
 	for _, w := range workspaces {
 		if w.Members > 1 {
 			out.SharedWorkspaces++

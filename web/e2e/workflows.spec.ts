@@ -297,9 +297,10 @@ test("build, validate, publish and run a workflow visually", async ({
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(imported)),
   });
-  await expect(page.getByRole("status")).toContainText(
-    "Imported 1 of 1 workflows.",
-  );
+  // The search box has a status of its own.
+  await expect(
+    page.getByRole("status").filter({ hasText: "Imported" }),
+  ).toContainText("Imported 1 of 1 workflows.");
   await page.getByRole("button", { name: /Imported nightly/ }).click();
   await expect(
     page.getByRole("heading", { name: "Imported nightly" }),

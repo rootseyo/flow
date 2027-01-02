@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -106,6 +106,12 @@ export function Workflows({
   const [open, setOpen] = useState<Workflow | null>(null);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const [querying, setQuerying] = useState(false);
+  // Typed text that the list does not answer yet.
+  const searching = search.trim() !== query || (querying && query !== "");
+  // The query on screen; a slower answer to an older one is dropped.
+  const latestQuery = useRef(query);
+  latestQuery.current = query;
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -233,6 +239,7 @@ export function Workflows({
     if (cursor) params.set("cursor", cursor);
     const qs = params.toString();
     const data = await request<Page>("workflows" + (qs ? "?" + qs : ""));
+    if (q !== latestQuery.current) return;
     if (!cursor && !q && data.items.length === 0) setCreating(true);
     setUpdatedAt(new Date());
     setNow(new Date());
@@ -255,8 +262,14 @@ export function Workflows({
   useEffect(() => {
     if (!id) {
       setOpen(null);
-      void run(() => load(undefined, query));
-      return;
+      let current = true;
+      setQuerying(true);
+      void run(() => load(undefined, query)).finally(() => {
+        if (current) setQuerying(false);
+      });
+      return () => {
+        current = false;
+      };
     }
     if (open?.id === id) return;
     void run(async () => {
@@ -426,14 +439,23 @@ export function Workflows({
         </div>
       )}
       <div className="dashboardFilters">
-        <input
-          type="search"
-          className="workflowSearch"
-          aria-label={t("search_workflows")}
-          placeholder={t("search_workflows")}
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <div className="workflowSearch">
+          <input
+            type="search"
+            aria-label={t("search_workflows")}
+            placeholder={t("search_workflows")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {searching && <Loader size={15} aria-hidden="true" />}
+          <span role="status" className="srOnly">
+            {searching
+              ? t("searching")
+              : query && !error && shown.length > 0
+                ? t("search_results", { count: shown.length })
+                : ""}
+          </span>
+        </div>
         <div
           role="radiogroup"
           aria-label={t("filter_workflows")}
@@ -497,8 +519,8 @@ export function Workflows({
       </div>
       {shown.length === 0 && (
         <p className="hint">
-          {busy
-            ? t("working")
+          {busy || searching
+            ? t(searching ? "searching" : "working")
             : query
               ? t("no_workflow_match", { q: query })
               : list.items.length > 0
@@ -506,45 +528,50 @@ export function Workflows({
                 : t("empty_workflows")}
         </p>
       )}
-      {view === "table" && shown.length > 0 && (
-        <WorkflowTable
-          items={shown}
-          t={t}
-          lang={lang}
-          now={now}
-          disabled={busy}
-          canDelete={canCreate}
-          canRun={canRun}
-          start={(w) => void start(w)}
-          logs={(w) => setLogsFor(w)}
-          open={(w) => {
-            setOpen(w);
-            navigate({ page: "workflows", id: w.id });
-          }}
-          remove={(w) => void remove(w)}
-        />
-      )}
-      <div className="workflowGrid" hidden={view === "table"}>
-        {view === "grid" &&
-          shown.map((w) => (
-            <WorkflowTile
-              key={w.id}
-              w={w}
-              t={t}
-              lang={lang}
-              now={now}
-              disabled={busy}
-              canDelete={canCreate}
-              canRun={canRun}
-              start={() => void start(w)}
-              logs={() => setLogsFor(w)}
-              open={() => {
-                setOpen(w);
-                navigate({ page: "workflows", id: w.id });
-              }}
-              remove={() => void remove(w)}
-            />
-          ))}
+      <div
+        className={searching ? "staleResults" : undefined}
+        aria-busy={searching}
+      >
+        {view === "table" && shown.length > 0 && (
+          <WorkflowTable
+            items={shown}
+            t={t}
+            lang={lang}
+            now={now}
+            disabled={busy}
+            canDelete={canCreate}
+            canRun={canRun}
+            start={(w) => void start(w)}
+            logs={(w) => setLogsFor(w)}
+            open={(w) => {
+              setOpen(w);
+              navigate({ page: "workflows", id: w.id });
+            }}
+            remove={(w) => void remove(w)}
+          />
+        )}
+        <div className="workflowGrid" hidden={view === "table"}>
+          {view === "grid" &&
+            shown.map((w) => (
+              <WorkflowTile
+                key={w.id}
+                w={w}
+                t={t}
+                lang={lang}
+                now={now}
+                disabled={busy}
+                canDelete={canCreate}
+                canRun={canRun}
+                start={() => void start(w)}
+                logs={() => setLogsFor(w)}
+                open={() => {
+                  setOpen(w);
+                  navigate({ page: "workflows", id: w.id });
+                }}
+                remove={() => void remove(w)}
+              />
+            ))}
+        </div>
       </div>
       {list.next && (
         <button
