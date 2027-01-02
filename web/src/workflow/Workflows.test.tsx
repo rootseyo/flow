@@ -469,4 +469,17 @@ test("A search says it is running and drops the slower answer to older text", as
   answers.abc(Response.json({ error: "failed" }, { status: 500 }));
   await screen.findByRole("alert");
   await vi.waitFor(() => expect(busy()).toBe(false));
+
+  // A slower failure for an older query does not replace newer results with an error.
+  fireEvent.change(input, { target: { value: "old" } });
+  await vi.waitFor(() => expect(answers.old).toBeTruthy());
+  fireEvent.change(input, { target: { value: "new" } });
+  await vi.waitFor(() => expect(answers.new).toBeTruthy());
+  answers.new(Response.json({ items: [item("w4", "Latest")] }));
+  await screen.findByText("Latest");
+  expect(screen.queryByRole("alert")).toBeNull();
+  answers.old(Response.json({ error: "failed" }, { status: 500 }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("Latest")).toBeTruthy();
 });

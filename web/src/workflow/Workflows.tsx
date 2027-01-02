@@ -238,7 +238,13 @@ export function Workflows({
     if (q) params.set("q", q);
     if (cursor) params.set("cursor", cursor);
     const qs = params.toString();
-    const data = await request<Page>("workflows" + (qs ? "?" + qs : ""));
+    let data: Page;
+    try {
+      data = await request<Page>("workflows" + (qs ? "?" + qs : ""));
+    } catch (e) {
+      if (q !== latestQuery.current) return;
+      throw e;
+    }
     if (q !== latestQuery.current) return;
     if (!cursor && !q && data.items.length === 0) setCreating(true);
     setUpdatedAt(new Date());
