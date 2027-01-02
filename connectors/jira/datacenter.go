@@ -32,6 +32,9 @@ func (c *Client) search(ctx context.Context, config Config, auth connector.AuthP
 	if fields, ok := body["fields"]; ok {
 		request["fields"] = fields
 	}
+	if properties, ok := body["properties"]; ok {
+		request["properties"] = properties
+	}
 	data, err := c.call(ctx, config, auth, http.MethodPost, "/search", request, false)
 	if err != nil {
 		return nil, err

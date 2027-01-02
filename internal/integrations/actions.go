@@ -18,6 +18,7 @@ import (
 )
 
 const (
+	JiraCreateIssue     = "jira.createIssue"
 	JiraUpdateIssue     = "jira.updateIssue"
 	JiraTransitionIssue = "jira.transitionIssue"
 	JiraAddComment      = "jira.addComment"
@@ -49,6 +50,9 @@ func expression(defaultValue string) map[string]any {
 }
 
 var actionProperties = map[string]any{
+	"project":      expression(""),
+	"summary":      expression(""),
+	"issueType":    expression("'Task'"),
 	"issue":        expression("input.resourceKey"),
 	"fields":       expression(""),
 	"targetStatus": expression(""),
@@ -85,6 +89,10 @@ func actionSchema(connectorType string, required []string, optional ...string) j
 }
 
 func registerActions() {
+	workflow.Register(workflow.Extension{
+		Type: JiraCreateIssue, Schema: actionSchema("jira", []string{"project", "summary", "issueType"}, "fields"),
+		Action: createIssue{}, Expressions: []string{"project", "summary", "issueType", "fields"},
+	})
 	workflow.Register(workflow.Extension{
 		Type: JiraUpdateIssue, Schema: actionSchema("jira", []string{"issue", "fields"}),
 		Action: updateIssue{}, Expressions: []string{"issue", "fields"},
@@ -219,6 +227,91 @@ func fields(call workflow.ActionCall) (map[string]json.RawMessage, error) {
 		result[key] = data
 	}
 	return result, nil
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func createIssueFields(call workflow.ActionCall) (string, map[string]json.RawMessage, error) {
+	project, _ := call.Params["project"].(string)
+	summary, _ := call.Params["summary"].(string)
+	issueType, _ := call.Params["issueType"].(string)
+	if project == "" {
+		return "", nil, &workflow.ActionError{Code: "invalid_project_id", Permanent: true}
+	}
+	if summary == "" {
+		return "", nil, &workflow.ActionError{Code: "missing_fields", Permanent: true}
+	}
+	if issueType == "" {
+		return "", nil, &workflow.ActionError{Code: "missing_fields", Permanent: true}
+	}
+	values, err := fields(call)
+	if err != nil {
+		return "", nil, err
+	}
+	if values == nil {
+		values = make(map[string]json.RawMessage, 3)
+	}
+	if isDigits(project) {
+		values["project"], _ = json.Marshal(map[string]string{"id": project})
+	} else {
+		values["project"], _ = json.Marshal(map[string]string{"key": project})
+	}
+	values["summary"], _ = json.Marshal(summary)
+	if isDigits(issueType) {
+		values["issuetype"], _ = json.Marshal(map[string]string{"id": issueType})
+	} else {
+		values["issuetype"], _ = json.Marshal(map[string]string{"name": issueType})
+	}
+	return project, values, nil
+}
+
+// createIssue is not idempotent; the issue carries the key in an entity
+// property and reconciliation searches recent issues in the project for it.
+type createIssue struct{}
+
+func (createIssue) Perform(ctx context.Context, call workflow.ActionCall) (any, error) {
+	t, err := resolveConnection(ctx, call, "jira")
+	if err != nil {
+		return nil, err
+	}
+	_, values, err := createIssueFields(call)
+	if err != nil {
+		return nil, err
+	}
+	started := time.Now()
+	created, err := t.deps.connections.Jira().CreateIssueOnce(ctx, t.rt.Config, t.rt.Auth, values, call.IdempotencyKey)
+	if err := t.observe(ctx, started, err); err != nil {
+		return nil, err
+	}
+	t.issue = created.ID
+	version, err := t.remember(ctx, call)
+	return output("create", version, false, map[string]any{"issue": created.Key, "issueId": created.ID}), err
+}
+
+func (createIssue) Reconcile(ctx context.Context, call workflow.ActionCall) (any, bool, error) {
+	t, err := resolveConnection(ctx, call, "jira")
+	if err != nil {
+		return nil, false, err
+	}
+	project, _ := call.Params["project"].(string)
+	started := time.Now()
+	created, found, err := t.deps.connections.Jira().FindCreatedIssue(ctx, t.rt.Config, t.rt.Auth, project, call.IdempotencyKey)
+	if err := t.observe(ctx, started, err); err != nil || !found {
+		return nil, false, err
+	}
+	t.issue = created.ID
+	version, err := t.remember(ctx, call)
+	return output("create", version, true, map[string]any{"issue": created.Key, "issueId": created.ID}), true, err
 }
 
 // updateIssue sets field values. Setting values is idempotent, so a retry repeats the same request.

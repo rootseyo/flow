@@ -111,3 +111,73 @@ func (c *Client) FindComment(ctx context.Context, config Config, auth connector.
 	}
 	return "", false, nil
 }
+
+// CreatedIssue identifies a newly created Jira issue.
+type CreatedIssue struct {
+	ID  string
+	Key string
+}
+
+// CreateIssueOnce creates an issue tagged with BrightFlow's idempotency key in
+// an entity property so an uncertain write can be reconciled without polling
+// side effects or modifying visible fields.
+func (c *Client) CreateIssueOnce(ctx context.Context, config Config, auth connector.AuthProvider, fields map[string]json.RawMessage, key string) (CreatedIssue, error) {
+	if len(fields) == 0 {
+		return CreatedIssue{}, ErrInput("missing_fields")
+	}
+	if _, exists := fields["status"]; exists {
+		return CreatedIssue{}, ErrInput("use_transition")
+	}
+	data, err := c.call(ctx, config, auth, http.MethodPost, "/issue", map[string]any{
+		"fields":     fields,
+		"properties": []map[string]any{{"key": IdempotencyProperty, "value": map[string]string{"idempotencyKey": key}}},
+	}, true)
+	if err != nil {
+		return CreatedIssue{}, err
+	}
+	var created CreatedIssue
+	if json.Unmarshal(data, &created) != nil || created.ID == "" {
+		return CreatedIssue{}, &UpstreamError{Status: 200}
+	}
+	return created, nil
+}
+
+// FindCreatedIssue searches recent issues in project for the entity property
+// written by CreateIssueOnce.
+func (c *Client) FindCreatedIssue(ctx context.Context, config Config, auth connector.AuthProvider, project, key string) (CreatedIssue, bool, error) {
+	if !regexpProject.MatchString(project) && !numericID.MatchString(project) {
+		return CreatedIssue{}, false, ErrInput("invalid_project_id")
+	}
+	data, err := c.search(ctx, config, auth, map[string]any{
+		"jql":        "project = " + project + " ORDER BY created DESC",
+		"maxResults": 50,
+		"fields":     []string{"summary"},
+		"properties": []string{IdempotencyProperty},
+	})
+	if err != nil {
+		return CreatedIssue{}, false, err
+	}
+	var page struct {
+		Issues []struct {
+			ID         string                     `json:"id"`
+			Key        string                     `json:"key"`
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"issues"`
+	}
+	if json.Unmarshal(data, &page) != nil {
+		return CreatedIssue{}, false, &UpstreamError{Status: 200}
+	}
+	for _, issue := range page.Issues {
+		raw, ok := issue.Properties[IdempotencyProperty]
+		if !ok {
+			continue
+		}
+		var marker struct {
+			IdempotencyKey string `json:"idempotencyKey"`
+		}
+		if json.Unmarshal(raw, &marker) == nil && marker.IdempotencyKey == key {
+			return CreatedIssue{ID: issue.ID, Key: issue.Key}, true, nil
+		}
+	}
+	return CreatedIssue{}, false, nil
+}
