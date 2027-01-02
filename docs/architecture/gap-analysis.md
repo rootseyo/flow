@@ -39,7 +39,7 @@ Initial review on 2026-11-25. The service-account OAuth and 3LO guidance was rec
 | Connection status, health, last test/success/error | REFACTOR | Columns added to `connections` instead of a new `connector_connections` table. | Done |
 | Connector type on connections | REFACTOR | `connector` column, default `jira`. | Done |
 | Connection options for non-administrators | ADD | Read-only list for workflow editors (no secrets). | Done |
-| Generic REST / Bearer / Basic / API key / no-auth providers | ADD | Provider interface defined; generic HTTP connector is the next connector. | Interface only |
+| Generic REST / Bearer / Basic / API key / no-auth providers | ADD | Implemented via `http.request` step and encrypted HTTP connections (ADR 0021) with SSRF-safe transport, no redirects, and Idempotency-Key-gated retries on POST/PATCH. | Done (mock) |
 
 ### Event ingestion and processing
 
@@ -64,7 +64,7 @@ Initial review on 2026-11-25. The service-account OAuth and 3LO guidance was rec
 | DSL, registry, CEL budgets, version pinning, checkpointed execution | KEEP | Unchanged semantics. | — |
 | Single `core.trigger` requirement | REFACTOR | Generalised to "exactly one trigger node" (`core.trigger` or `jira.trigger`). | Done |
 | `jira.trigger` node with connection, events, JQL scope, fields, interval, initial sync | ADD | Schema-driven; renders in the existing editor. | Done |
-| Jira action nodes (update, transition, comment) | ADD | Recorded attempts with idempotency keys, reconciliation of uncertain or interrupted writes (ADR 0012). Create-issue deferred. | Done |
+| Jira action nodes (create, update, transition, comment) | ADD | Recorded attempts with idempotency keys, reconciliation of uncertain or interrupted writes (ADR 0012). `jira.createIssue` uses entity-property (`brightflow.action`) reconciliation via `POST /search/jql`. | Done (`createIssue` unit-tested; live tenant pending) |
 | Loop prevention for BrightFlow-originated Jira changes | ADD | Own writes recorded and recognised when polled back; per-resource run cap. | Done |
 | Editor, drafts, layout, SSE | KEEP | | — |
 | Agent tasks in the workflow editor | ADD | Manual, scheduled and Jira starters can include a connected `agent.run` step for a named task. The Agents page manages execution hosts. | Manual and scheduled starters verified in Chrome. The Jira starter definition is covered by a unit test. |
@@ -79,7 +79,7 @@ Initial review on 2026-11-25. The service-account OAuth and 3LO guidance was rec
 | API request metrics | ADD | Hourly counters per connection and request kind. | Done |
 | Rate limiting | REFACTOR | `Retry-After` and `X-RateLimit-Reset` honoured; quota 429s pause the connection, burst and per-issue 429s only the failing request; `X-RateLimit-NearLimit` slows polling (ADR 0027); exponential backoff with jitter, per-connection concurrency cap. Circuit breaker and request budgets open. | Partial |
 | Polling management page, event history, API usage | ADD | | Done (basic) |
-| Full navigation (Executions, Connectors, Schedules, Templates, Administration…) | ADD | Only pages with working backends are added. Executions and System health are in place. Deep links for top-level pages, workflows and executions. | Partial |
+| Full navigation (Executions, Connectors, Schedules, Templates, Administration…) | ADD | Only pages with working backends are added. Executions, System health, Usage & limits, and an Administrator-only workspace Audit Log viewer (inside Members, `GET /api/v1/audit-logs`) are in place. Deep links for top-level pages, workflows and executions. | Partial |
 | Tailwind CSS, shadcn/ui, TanStack Query | REQUIRES_VERIFICATION | Listed in the revised stack but not used today; migrating the existing UI is a separate decision. | Open |
 | Per-workspace usage limits | ADD | Connections, active workflows, monthly executions (ADR 0017). Overrides per workspace open. | Done |
 | Database backup and restore | ADD | `scripts/backup-db.sh`, `scripts/restore-db.sh`, `scripts/pull-backup.sh` (ADR 0017). Daily on the Pi, encrypted copies on a Mac. `scripts/backup-and-alert.sh` emails failures. | Partial |

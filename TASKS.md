@@ -123,7 +123,8 @@ Workflow and UI
 - [x] Connections UI with OAuth, status and compliance notices; trigger configuration with connection picker, event checkboxes and Test JQL; activation panel; Event sources page (streams, runs, events, API usage); side navigation.
 - [x] Jira action nodes (update, transition, comment) with recorded attempts, reconciliation of uncertain or interrupted writes, 429 snooze, self-caused change suppression and a per-issue loop limit. Verified by TestJiraActions (500 after apply, 503 before apply, crash after write, permanent failure, 429, loop limit, manual run) and in the browser.
 - [x] Scheduled trigger (`core.schedule`) with one run per tick under concurrent dispatchers, no replay of missed ticks, and operation without a credential key; daily retention of events, write records, polling runs and usage counters. Verified by TestScheduleTrigger.
-- [ ] Jira create-issue action (needs a reconciliation strategy).
+- [x] Jira create-issue action (`jira.createIssue`): creates issues via `POST /issue` with an entity property (`brightflow.action`) carrying the idempotency key and reconciles uncertain writes via `POST /search/jql` (`properties: ["brightflow.action"]`); supports project keys/IDs, issue type names/IDs and extra `fields` (refuses `status`). Verified by `TestCreateIssueOnceAndReconcile` (`connectors/jira/create_test.go`) and `TestJiraCreateIssueFieldsAndRegistration` (`internal/integrations/create_test.go`). Not verified: PostgreSQL action-attempt integration run, live Jira Cloud tenant, and browser editor test.
+- [x] Workspace audit log API and viewer (`GET /api/v1/audit-logs`, `AuditLogs.tsx` on Members for Administrators): keyset pagination, literal action-prefix filtering, actor resolution including operator and deleted accounts, OpenAPI/sqlc generated. Verified by `TestAuditCursorAndLikeEscape` (`internal/server/audit_test.go`) and `AuditLogs.test.tsx`. Not verified: PostgreSQL integration test of `ListAuditLogs` query and browser E2E test.
 - [x] Executions page: workspace-wide history (newest first, 50 per page with an opaque keyset cursor, status and workflow filters), trigger kind kept after event retention, first failed step, and per-step detail that follows a running execution. Verified by TestExecutionHistoryAndHealth and in the browser.
 - [x] System health page and `GET /api/v1/system/health`: database latency and schema version; River backlog, retries, discards and worker liveness (a live River leader); stalled executions; late or failing polling streams; late schedules; unhealthy or rate-limited connections. Verified by TestExecutionHistoryAndHealth (no worker → workers_offline, stalled run → warning, worker started → online) and in the browser.
 - [ ] Administration pages (users and roles, retention settings).
@@ -201,7 +202,7 @@ Hosted operation readiness (backlog 2026-11-28, see IMPLEMENTATION_PLAN.md)
 - [ ] Keep the approvals and runs of workflows that an Administrator deletes, so that the report has them.
 - [ ] List the active workflows that run agent tasks from a version no Administrator published when the rule is turned on; until then an Administrator has to find them.
 - [ ] Observability: OpenTelemetry and alerting.
-- [ ] Update gap-analysis.md to the SaaS decision (ADR 0015).
+- [x] Update gap-analysis.md to the SaaS decision (ADR 0015), `http.request` (ADR 0021), `jira.createIssue` and the workspace audit log viewer.
 
 Operations
 - [x] Corporate proxy (CONNECT with Basic credentials, NO_PROXY) and custom CA support; verified against a local authenticating proxy and a TLS server with a private CA; untrusted certificates and non-proxy private addresses stay rejected.
